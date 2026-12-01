@@ -8,12 +8,10 @@ const bus = createBus('player');
 const canvas = document.getElementById('gl');
 const black = document.getElementById('black');
 const overlay = document.getElementById('overlay');
-const overlayMsg = document.getElementById('overlay-msg');
 
 const stage = new Stage({
   videos: { A: document.getElementById('deckA'), B: document.getElementById('deckB') },
   canvas,
-  overlay: { host: document.getElementById('stage'), before: black },
   onEvent: (e) => {
     if (e.type === 'loadfail') log.error('deck.loadfail', `deck ${e.deck}: ${e.why}`, { title: e.meta && e.meta.title, url: e.meta && e.meta.url });
     else if (e.type === 'error') log.error('deck.error', `deck ${e.deck}: ${e.why}`);
@@ -55,9 +53,7 @@ bus.on('restart', (m) => stage.restart(m.deck));
 bus.on('seek', (m) => stage.seek(m.deck, m.time));
 bus.on('deck', (m) => stage.setParams(m.deck, m.params));
 bus.on('master', (m) => { stage.setMaster(m.params); applyBlackout(); });
-bus.on('overlay', (m) => { log.info('overlay', m.source ? `overlay <- ${m.source.name}` : 'overlay cleared'); stage.setOverlay(m.source); });
 bus.on('sync', (m) => {
-  if ('overlay' in m) stage.setOverlay(m.overlay);
   for (const name of ['A', 'B']) {
     const s = m.decks[name];
     if (!s) continue;
@@ -70,14 +66,21 @@ bus.on('sync', (m) => {
 bus.on('ping', () => status());
 bus.on('state?', () => { bus.send('state', stage.status()); });
 
-setInterval(() => {
-  if (Date.now() - controllerSeen > 3000 && !document.fullscreenElement) {
-    overlayMsg.textContent = controllerSeen
-      ? 'Controller tab went quiet. Reopen controller.html in this browser.'
-      : 'Waiting for a controller. Open controller.html in another tab of this browser.';
-    overlay.classList.remove('hidden');
+// Is the controller still there? Silence does not say: a controller tab in the background or
+// minimised has its timers throttled, down to one tick a minute, and is quiet while perfectly
+// alive. The controller holds a Web Lock for as long as its tab is open, and that can be asked
+// for directly. (Without Web Locks: only a silence too long for throttling counts.) The start
+// panel shows until a controller first talks; after that a closed controller only puts a small
+// line in the corner, and nothing at all in fullscreen.
+const note = document.getElementById('note');
+async function checkController() {
+  let open = Date.now() - controllerSeen < 90000;
+  if (navigator.locks && navigator.locks.query) {
+    try { open = (await navigator.locks.query()).held.some((l) => l.name === 'vj-elato-controller'); } catch { /* keep the guess */ }
   }
-}, 1000);
+  note.classList.toggle('hidden', !controllerSeen || open || !!document.fullscreenElement);
+}
+setInterval(checkController, 2000);
 
 // ---------- local interaction ----------
 function toggleFullscreen() {

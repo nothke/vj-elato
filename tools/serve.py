@@ -488,6 +488,109 @@ class Cache:
 
 cache = Cache(CACHE_DIR, CACHE_CAP, RESERVE) if (CACHE_ON and PROXY_ON) else None
 
+# ---------- keeping a clip ----------
+# "Keep" makes a streamed clip a permanent part of the library: the file goes into the clips
+# folder (a Destockd shot next to the other Destockd shots, anything else under kept/<source>/),
+# its thumbnail beside it, and vj-elato-kept.json remembers which address it came from, so the
+# catalogs show it as local. A clip the cache already holds is moved, not downloaded again;
+# unlike the cache, kept clips are never removed to make room.
+KEPT_FILE = "vj-elato-kept.json"
+def safe_name(s, n=80): return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", s or "").strip(" .")[:n] or "clip"
+
+class Keeper:
+    def __init__(self):
+        self.lock = threading.RLock()
+        self.jobs = {}               # address -> {state: working | done | error, got, size, file, how, error}
+
+    def read(self):
+        try: return json.load(open(os.path.join(STICK, KEPT_FILE), encoding="utf-8")).get("clips", {})
+        except Exception: return {}
+    def write(self, clips):
+        tmp = os.path.join(STICK, KEPT_FILE + ".tmp")
+        json.dump({"clips": clips, "saved": time.strftime("%Y-%m-%dT%H:%M:%S")}, open(tmp, "w", encoding="utf-8"), indent=1)
+        os.replace(tmp, os.path.join(STICK, KEPT_FILE))
+    def full(self, rel): return os.path.join(STICK, rel.replace("/", os.sep))
+
+    def listed(self):
+        """Kept clips whose files are there, for the library scan."""
+        return [{"url": u, "file": e["file"], "title": e.get("title"), "kept": True} for u, e in self.read().items() if os.path.isfile(self.full(e["file"]))]
+    def file_for(self, url):
+        e = self.read().get(url)
+        return self.full(e["file"]) if e and stick_present() and os.path.isfile(self.full(e["file"])) else None
+
+    def dest_for(self, url, title, source):
+        p = urllib.parse.urlparse(url)
+        vid = youtube_id(url)
+        if vid:
+            slug = re.sub(r"[^A-Za-z0-9]+", "-", title or "").strip("-")[:60]
+            return f"kept/youtube/{vid}{'-' + slug if slug else ''}.mp4"
+        parts = [urllib.parse.unquote(x) for x in p.path.split("/") if x]
+        base, ext = os.path.splitext(safe_name(parts[-1] if parts else "video"))
+        if ext.lower() not in VIDEO_EXT: ext = ".mp4"
+        if (p.hostname or "").endswith("destockd.com") and len(parts) >= 2:
+            return f"destockd/{safe_name(parts[-2])}/{base}{ext}"          # where download_destockd.py puts them too
+        return f"kept/{safe_name(source or p.hostname or 'web', 40)}/{base}-{Cache.key(url)[:8]}{ext}"
+
+    def keep(self, url, title=None, source=None, thumb=None):
+        if not re.match(r"^https?://", url or ""): return {"state": "error", "error": "not a web address"}
+        if READ_ONLY or not stick_present(): return {"state": "error", "error": "the clips folder cannot be written right now"}
+        src = url
+        if youtube_id(url):
+            info = resolve_youtube(url)
+            if "error" in info: return {"state": "error", "error": info["error"]}
+            url, src, title = info["key"], info["url"], info["title"]
+        with self.lock:
+            j = self.jobs.get(url)
+            if j and j["state"] == "working": return j
+            j = self.jobs[url] = {"state": "working", "url": url, "got": 0, "size": 0}
+        threading.Thread(target=self._run, args=(j, url, src, title, source, thumb), daemon=True).start()
+        return j
+
+    def _run(self, j, url, src, title, source, thumb):
+        try:
+            rel = self.dest_for(url, title, source); full = self.full(rel)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            if os.path.isfile(full): j["how"] = "already there"
+            else:
+                part = full + ".part"
+                cached = cache.complete_file(url) if cache else None
+                if cached:
+                    try: os.replace(cached, full)
+                    except OSError:                        # another drive, or the file is being played: copy, the cache keeps its own
+                        shutil.copyfile(cached, part); os.replace(part, full)
+                    else:
+                        with cache.lock: cache.entries.pop(cache.key(url), None); cache.save()
+                    j["how"] = "moved from the cache"
+                else:
+                    size = upstream_size(src) or 0; j["size"] = size
+                    if size and shutil.disk_usage(STICK).free - size < 200e6: raise OSError("not enough room in the clips folder")
+                    t0 = time.time()
+                    with upstream(src) as r, open(part, "wb") as f:
+                        while True:
+                            chunk = r.read(CHUNK)
+                            if not chunk: break
+                            f.write(chunk); j["got"] += len(chunk)
+                    speed.record(src, j["got"], time.time() - t0)
+                    if size and j["got"] != size:
+                        os.remove(part); raise OSError(f"download broke off ({j['got']} of {size} bytes)")
+                    os.replace(part, full); j["how"] = "downloaded"
+            if thumb and re.match(r"^https?://", thumb) and not any(os.path.isfile(os.path.splitext(full)[0] + e) for e in IMAGE_EXT):
+                try:
+                    with upstream(thumb) as r: data = r.read(3_000_000)
+                    if data: open(os.path.splitext(full)[0] + ".jpg", "wb").write(data)
+                except Exception: pass                     # a card without a picture grabs a frame instead
+            with self.lock:
+                clips = self.read()
+                clips[url] = {"file": rel, "title": title, "source": source, "added": time.strftime("%Y-%m-%dT%H:%M:%S")}
+                self.write(clips)
+            j.update(state="done", file=rel)
+            logev("info", "keep", f"kept {rel} ({j['how']})", url=url[:120])
+        except Exception as e:
+            j.update(state="error", error=str(e))
+            logev("error", "keep", f"could not keep {url[:80]}: {e}")
+
+keeper = Keeper() if PROXY_ON else None
+
 # ---------- the stick, served ----------
 # With the server running, the controller takes its clip library from here instead of the
 # browser's folder picker: no permission prompts, works in any browser, and the player gets
@@ -520,7 +623,8 @@ def scan_stick():
     own = (read_json(COLLECTIONS_FILE) or {}).get("collections", {})
     return {"root": STICK, "writable": not READ_ONLY and os.access(STICK, os.W_OK), "files": files,
             "index": read_json("destockd-index.json"), "own": own,
-            "cache": [{"url": e["url"], "file": "cache/" + e["file"], "title": e.get("title")} for e in (cache.entries.values() if cache else []) if e.get("complete")]}
+            "cache": [{"url": e["url"], "file": "cache/" + e["file"], "title": e.get("title")} for e in (cache.entries.values() if cache else []) if e.get("complete")]
+                     + (keeper.listed() if keeper else [])}
 
 def stick_path(rel):
     rel = urllib.parse.unquote(rel)
@@ -651,6 +755,9 @@ class Handler(SimpleHTTPRequestHandler):
                 except OSError: out[where] = []
             return self.json(out)
         if u.path == "/stick/index": return self.json(scan_stick())
+        if u.path == "/stick/keep":                    # how a keep is going
+            url = urllib.parse.parse_qs(u.query).get("url", [""])[0]
+            return self.json((keeper.jobs.get(url) if keeper else None) or {"state": "none"})
         if u.path.startswith("/stick/"):
             full = stick_path(u.path[len("/stick/"):])
             if not full: return self.send_error(404)
@@ -661,7 +768,7 @@ class Handler(SimpleHTTPRequestHandler):
                 finally: f.close()
             return
         if u.path == "/proxy": return self.proxy(u)
-        if u.path == "/proxy/info": return self.json({"proxy": True, "cache": cache.info() if cache else {"enabled": False}, "fetchOnPlay": bool(cache and cache.fetch_on_play), "stick": STICK, "youtube": bool(YTDLP), "speed": speed.mbps(), "adapt": ADAPT, "ytMax": YT_MAX, "stickLibrary": True, "stickPresent": stick_present(), "stickPath": STICK, "version": VERSION, "log": slog.name if slog else None})
+        if u.path == "/proxy/info": return self.json({"proxy": True, "cache": cache.info() if cache else {"enabled": False}, "fetchOnPlay": bool(cache and cache.fetch_on_play), "stick": STICK, "youtube": bool(YTDLP), "speed": speed.mbps(), "adapt": ADAPT, "ytMax": YT_MAX, "stickLibrary": True, "keep": bool(keeper) and not READ_ONLY, "stickPresent": stick_present(), "stickPath": STICK, "version": VERSION, "log": slog.name if slog else None})
         if u.path == "/proxy/resolve":
             url = urllib.parse.parse_qs(u.query).get("url", [""])[0]
             info = resolve_youtube(url)
@@ -702,6 +809,10 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.json({"saved": True})
             except OSError as e:
                 return self.json({"saved": False, "error": str(e)})
+        if u.path == "/stick/keep" and keeper:
+            try: data = json.loads(body)
+            except Exception: data = {}
+            return self.json(keeper.keep(data.get("url"), data.get("title"), data.get("source"), data.get("thumb")))
         if u.path == "/proxy/clear" and cache:
             cache.clear(); return self.json({"cleared": True, "cache": cache.info()})
         self.send_error(404)
@@ -722,6 +833,14 @@ class Handler(SimpleHTTPRequestHandler):
             info = resolve_youtube(url)
             if "error" in info: logev("error", "youtube.resolve", f"{url[:80]}: {info['error']}"); self.send_error(502, f"YouTube: {info['error']}"); return
             url, source, title = info["key"], info["url"], info["title"]
+        kept = keeper.file_for(url) if keeper else None     # a clip kept while it plays goes on from its file
+        if kept:
+            f = self.send_file_head(kept)
+            if f:
+                try: self.copyfile(f, self.wfile)
+                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError): pass
+                finally: f.close()
+            return
         if cache:
             local = cache.complete_file(url)
             if local:
@@ -730,7 +849,8 @@ class Handler(SimpleHTTPRequestHandler):
                     try: self.copyfile(f, self.wfile)
                     finally: f.close()
                 return
-            if cache.fetch_on_play: cache.fetch(url, source, title)
+            # a still picture passes through uncached: the cache holds clips, and would file it as one
+            if cache.fetch_on_play and not re.search(r"\.(png|jpe?g|gif|webp|avif|svg|bmp)$", urllib.parse.urlparse(url).path, re.I): cache.fetch(url, source, title)
         rng = self.headers.get("Range")
         try:
             r = upstream(source, rng)

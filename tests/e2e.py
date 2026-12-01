@@ -23,7 +23,8 @@ OUT = os.path.join(ROOT, "tests", "_out")
 PORT = 8799
 BASE = f"http://127.0.0.1:{PORT}/"
 DESTOCKD_STREAM = "https://clips.destockd.com/clips/Universal%20Newsreel%20Volume%2021%2C%20Release%20160/shot_026.mp4"
-CHROME_ARGS = ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required"]
+CHROME_ARGS = ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required",
+               "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"]      # a camera that is a test pattern, and no question asked
 
 # ---------- helpers ----------
 def find_clip():
@@ -141,7 +142,7 @@ async def smoke(ctx, check, logs):
     looks = {}
     for k, v in (("palette", "2"), ("edges", "1"), ("halftone", "0.6"), ("dither", "0.6"), ("ledWall", "0.6"), ("ripple", "1"), ("spiral", "0.6"), ("glitch", "1"),
                  ("ascii", "0.3"), ("riso", "0.5"), ("warp", "0.8"), ("radialBlur", "0.8"), ("stretch", "0.45"), ("stretchGrid", "1"),
-                 ("interference", "0.8"), ("grain", "1"), ("lumalines", "0.5"), ("scanMod", "0.5"), ("fisheye", "0.8"), ("photocopy", "0.6"), ("glow", "0.8"), ("rays", "0.8")):
+                 ("interference", "0.8"), ("grain", "1"), ("lumalines", "0.5"), ("scanMod", "0.5"), ("fisheye", "0.8"), ("photocopy", "0.6"), ("glow", "0.8"), ("rays", "0.8"), ("glass", "0.8"), ("rim", "0.8"), ("colorCast", "0.6")):
         await ctrl.evaluate(SET_PARAM, ["A", k, v]); await ctrl.wait_for_timeout(500)
         looks[k] = round(diff(plain, gray(await player.screenshot())), 2)
         await ctrl.evaluate(SET_PARAM, ["A", k, "0"])
@@ -153,23 +154,8 @@ async def smoke(ctx, check, logs):
     check("LED wall and halftone layer instead of one replacing the other", min(diff(grids[2], grids[0]), diff(grids[2], grids[1])) > 1, [diff(grids[2], grids[0]), diff(grids[2], grids[1])])
     await ctrl.evaluate(SET_PARAM, ["A", "ledWall", "0"]); await ctrl.evaluate(SET_PARAM, ["A", "halftone", "0"])
     await ctrl.wait_for_timeout(500)
-    check("each of the 22 deck looks changes the picture", min(looks.values()) > 1, looks)
+    check("each of the 25 deck looks changes the picture", min(looks.values()) > 1, looks)
     check("and leave it untouched when back at zero", diff(plain, gray(await player.screenshot())) < 0.3, diff(plain, gray(await player.screenshot())))
-    # image overlay: a white square over the output, moved, bouncing, then cleared
-    from PIL import Image
-    logo = os.path.join(OUT, "overlay-test.png"); Image.new("RGB", (200, 200), (255, 255, 255)).save(logo)
-    await ctrl.set_input_files("#ov-file", logo); await ctrl.wait_for_timeout(700)
-    centred = gray(await player.screenshot())
-    await ctrl.evaluate(SET_MASTER, ["ovX", "1"]); await ctrl.wait_for_timeout(400)
-    right = gray(await player.screenshot())
-    await ctrl.evaluate(SET_MASTER, ["ovBounce", "3"]); await ctrl.wait_for_timeout(300)
-    b1 = gray(await player.screenshot()); await ctrl.wait_for_timeout(600); b2 = gray(await player.screenshot())
-    st = await ctrl.evaluate(PLAYER_STATUS)
-    pv = await ctrl.evaluate("() => { const i = document.querySelector('.pane[data-pane=out] .overlay-image'); return !!i && i.style.display === 'block'; }")
-    check("image overlay shows on the output and in the preview, moves and bounces", diff(plain, centred) > 1 and diff(centred, right) > 1 and diff(b1, b2) > 0.5 and st.get("overlay") == "overlay-test.png" and pv, [diff(plain, centred), diff(centred, right), diff(b1, b2), st.get("overlay"), pv])
-    await ctrl.click("#ov-clear"); await ctrl.evaluate(SET_MASTER, ["ovBounce", "0"]); await ctrl.evaluate(SET_MASTER, ["ovX", "0"]); await ctrl.wait_for_timeout(500)
-    cleared = gray(await player.screenshot())
-    check("clearing the overlay brings back the plain picture", diff(plain, cleared) < 0.3, diff(plain, cleared))
     for k, v in (("kaleido", "5"), ("hue", "90"), ("pixelate", "0.3")): await ctrl.evaluate(SET_PARAM, ["A", k, v])
     await ctrl.wait_for_timeout(600)
     fx = gray(await player.screenshot())
@@ -196,14 +182,14 @@ async def smoke(ctx, check, logs):
     await ctrl.evaluate(SET_MASTER, ["crossfade", "0"])
     await ctrl.click(".tabs button[data-tab=gen]")
     try:
-        await ctrl.wait_for_function("document.querySelectorAll('#results .card').length === 11 && [...document.querySelectorAll('#results .card img')].every(i => i.src.startsWith('data:'))", timeout=20000)
+        await ctrl.wait_for_function("document.querySelectorAll('#results .card').length === 13 && [...document.querySelectorAll('#results .card img')].every(i => i.src.startsWith('data:'))", timeout=20000)
         listed = True
     except Exception:
         listed = False
-    check("generators tab lists eleven generators with drawn thumbnails", listed, await ctrl.evaluate("[...document.querySelectorAll('#results .card img')].map(i => i.src.slice(0, 5))"))
+    check("generators tab lists thirteen generators with drawn thumbnails", listed, await ctrl.evaluate("[...document.querySelectorAll('#results .card img')].map(i => i.src.slice(0, 5))"))
     gens = {}
     await ctrl.select_option("#target-deck", "A")       # the A / B buttons only show on hover: click the card itself
-    for g in ("tunnel", "starfield", "grid", "bars", "nebula", "fractalgrid", "moire", "rug", "logo", "text", "plasma"):
+    for g in ("tunnel", "starfield", "grid", "bars", "nebula", "fractalgrid", "moire", "rug", "ridges", "rosette", "logo", "text", "plasma"):
         await ctrl.click(f"#results .card[data-key='gen:{g}'] img"); await ctrl.wait_for_timeout(700)
         a = gray(await player.screenshot()); await ctrl.wait_for_timeout(800); b = gray(await player.screenshot())
         gens[g] = [max(a), diff(a, b)]
@@ -304,6 +290,38 @@ async def proxy(ctx, check, logs):
     await ctrl.evaluate("fetch('proxy/settings', {method:'POST', body: JSON.stringify({fetchOnPlay:false})})"); await ctrl.wait_for_timeout(500)
     info = json.load(urllib.request.urlopen(BASE + "proxy/info", timeout=10))
     check("fetch-on-play toggle reaches the server", info["fetchOnPlay"] is False)
+    # keep: the cached clip is moved into the clips folder, a clip that is not cached is downloaded there
+    def keep_job(url):
+        return json.load(urllib.request.urlopen(BASE + "stick/keep?url=" + urllib.parse.quote(url, safe=""), timeout=10))
+    req = urllib.request.Request(BASE + "stick/keep", data=json.dumps({"url": DESTOCKD_STREAM, "title": "test", "source": "destockd"}).encode(), method="POST")
+    job = json.load(urllib.request.urlopen(req, timeout=20))
+    for _ in range(30):
+        if job.get("state") != "working": break
+        await ctrl.wait_for_timeout(500); job = keep_job(DESTOCKD_STREAM)
+    lib = os.path.join(site, "clips")
+    moved = job.get("state") == "done" and job.get("how") == "moved from the cache" and os.path.isfile(os.path.join(lib, job["file"])) and job["file"].startswith("destockd/")
+    still_cached = any(e["url"] == DESTOCKD_STREAM for e in json.load(urllib.request.urlopen(BASE + "proxy/list", timeout=10))["entries"])
+    idx = json.load(urllib.request.urlopen(BASE + "stick/index", timeout=10))
+    check("keep moves a cached clip out of the cache into the clips folder and the library lists it as kept", moved and not still_cached and any(e.get("kept") and e["url"] == DESTOCKD_STREAM for e in idx["cache"]), job)
+    await load_url(ctrl, "A", DESTOCKD_STREAM); await ctrl.wait_for_timeout(1500)
+    st = await ctrl.evaluate(PLAYER_STATUS)
+    badge = await ctrl.evaluate("document.querySelector('.pane[data-pane=A] .badge').textContent")
+    # (the controller was not told, so it still asks the proxy, which now answers from the kept file)
+    check("the kept clip still plays on WebGL though the cache no longer has it", st["decks"]["A"]["mode"] == "gl" and not st["decks"]["A"]["error"] and (st["decks"]["A"]["duration"] or 0) > 1, f"mode={st['decks']['A']['mode']} badge={badge}")
+    # through the card's button, on the first catalog clip that is not local yet
+    await ctrl.click(".tabs button[data-tab=destockd]"); await ctrl.fill("#search", "")
+    await ctrl.wait_for_function("document.querySelectorAll('#results .card').length > 20")
+    n = await ctrl.evaluate("[...document.querySelectorAll('#results .card')].findIndex(c => !c.querySelector('.local'))")
+    name = await ctrl.evaluate("(n) => document.querySelectorAll('#results .card')[n].querySelector('.sub').textContent", n)
+    await ctrl.hover(f"#results .card >> nth={n}"); await ctrl.click(f"#results .card >> nth={n} >> button.keep")
+    try:
+        await ctrl.wait_for_function("(n) => { const c = document.querySelectorAll('#results .card')[n]; return c && c.querySelector('.local') && !c.querySelector('button.keep'); }", arg=n, timeout=90000)
+        local = True
+    except Exception:
+        local = False
+    kept = json.load(open(os.path.join(lib, "vj-elato-kept.json"), encoding="utf-8"))["clips"] if os.path.isfile(os.path.join(lib, "vj-elato-kept.json")) else {}
+    files = [e["file"] for e in kept.values()]
+    check("the card's keep button downloads a clip into the clips folder and the card turns local", local and len(kept) == 2 and all(os.path.isfile(os.path.join(lib, f)) for f in files), {"card": name, "local": local, "files": files})
 
 YOUTUBE_TEST = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"     # Big Buck Bunny, Blender Foundation, CC-BY
 
@@ -378,6 +396,16 @@ async def search(ctx, check, logs):
     check("a search result loads and plays through the proxy on WebGL", st["decks"]["B"]["mode"] == "gl" and (st["decks"]["B"]["duration"] or 0) > 10, f"mode={st['decks']['B']['mode']} dur={st['decks']['B']['duration']}")
     r = json.load(urllib.request.urlopen(BASE + "proxy/resolve?url=" + urllib.parse.quote(YOUTUBE_TEST, safe=""), timeout=200))
     check("resolve carries a SponsorBlock segment list", isinstance(r.get("segments"), list), r.get("segments"))
+    # Random IMG: a search for one random iPhone file name; the results are listed, nothing is played
+    await ctrl.click("#yt-random")
+    q = await ctrl.evaluate("document.querySelector('#search').value")
+    await ctrl.wait_for_function("/^\\d+ results$|YouTube:/.test(document.querySelector('#yt-status').textContent)", timeout=120000)
+    status = await ctrl.evaluate("document.querySelector('#yt-status').textContent")
+    titles = await ctrl.evaluate("[...document.querySelectorAll('#results .card .name')].map(e => e.textContent)")
+    import re as _re
+    check("Random IMG searches a random IMG_nnnn and lists what comes back", bool(_re.fullmatch(r'"IMG_\d{4}"', q)) and _re.fullmatch(r"\d+ results", status) and len(titles) >= 1, [q, status, titles[:4]])
+    sel = await ctrl.evaluate("() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('.mixer-scroll')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); const n = String(s).length; s.removeAllRanges(); return [n, getComputedStyle(document.body).userSelect, getComputedStyle(document.querySelector('#search')).userSelect]; }")
+    check("the page's text cannot be selected, a text box's can", sel[1] == "none" and sel[2] == "text", sel)
 
 async def unplug(ctx, check, logs):
     """Simulates pulling the stick (the server's --unplug-flag file) and plugging it back."""
@@ -464,9 +492,14 @@ async def midi(ctx, check, logs):
     c = dev["controls"]
     send = lambda name, val: ctrl.evaluate("([n,v]) => window.vjMidi.handle([0xB0, n, v])", [c[name]["num"], val])
     note = lambda name, on: ctrl.evaluate("([n,v]) => window.vjMidi.handle([0x90, n, v])", [c[name]["num"], 127 if on else 0])
-    # every absolute control needs to pass the on-screen value once (soft takeover): the crossfade is at 0
-    await send("xfader", 0); await send("xfader", 64); await ctrl.wait_for_timeout(200)
-    check("crossfader moves the master crossfade", abs(float(await ctrl.evaluate("document.querySelector('#crossfade').value")) - 0.5) < 0.02)
+    # every absolute control needs to pass the on-screen value once (soft takeover): the crossfade is at 0,
+    # which on this unit's inverted crossfader is the value 127
+    await send("xfader", 127); await send("xfader", 64); await ctrl.wait_for_timeout(200)
+    mid = float(await ctrl.evaluate("document.querySelector('#crossfade').value"))
+    await send("xfader", 0); await ctrl.wait_for_timeout(200)
+    end = float(await ctrl.evaluate("document.querySelector('#crossfade').value"))
+    await send("xfader", 64); await ctrl.wait_for_timeout(200)
+    check("crossfader moves the master crossfade, inverted (0 is deck B)", abs(mid - 0.5) < 0.02 and end > 0.98, [mid, end])
     # soft takeover: opacity is 1.0, a fader sitting at 10 must not jump it; passing through engages
     await send("A.fader", 10); await ctrl.wait_for_timeout(100)
     op1 = await ctrl.evaluate("document.querySelector('.deck[data-deck=A] [data-param=opacity]').value")
@@ -490,6 +523,18 @@ async def midi(ctx, check, logs):
     check("holding scratch shifts the treble knob to zoom and leaves hue alone", z["zoom"] > 2.5 and z["hue"] == 0, (z["zoom"], z["hue"]))
     await note("A.play", True); await note("A.play", False); await ctrl.wait_for_timeout(500)
     check("play button pauses the running deck", (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]["paused"] is True)
+    # the jog turns the picture 6 degrees a message here: 40 of them are 240 degrees, which runs past 180 and on from -180
+    for _ in range(40): await send("A.jog", 3)
+    await ctrl.wait_for_timeout(300)
+    r1 = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]["params"]["rotate"]
+    for _ in range(30): await send("A.jog", 125)
+    await ctrl.wait_for_timeout(300)
+    r2 = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]["params"]["rotate"]
+    shown = float(await ctrl.evaluate("document.querySelector('.deck[data-deck=A] [data-param=rotate]').value"))
+    check("jog wheel turns the picture round and round, both ways, instead of stopping at 180", r1 == -120 and r2 == 60 and shown == 60, (r1, r2, shown))
+    fill = await ctrl.evaluate("import('./js/gl.js').then((m) => [0, 45, 90, 180, 270].map((d) => m.rotateFill(d, 16 / 9, 16 / 9, true)).concat([m.rotateFill(0, 16 / 9, 4 / 3, false), m.rotateFill(90, 16 / 9, 4 / 3, false)]))")
+    ok = abs(fill[0] - 1) < 1e-6 and abs(fill[2] - 16 / 9) < 1e-3 and abs(fill[3] - 1) < 1e-3 and abs(fill[4] - 16 / 9) < 1e-3 and 1 < fill[1] and abs(fill[5] - 1) < 1e-6 and abs(fill[6] - 16 / 9) < 1e-3
+    check("a turned picture is grown just enough to fill the screen, and not at all upright", ok, [round(f, 3) for f in fill])
     await ctrl.click(".tabs button[data-tab=destockd]"); await ctrl.wait_for_function("document.querySelectorAll('#results .card').length > 20")
     for _ in range(3): await send("browse.turn", 1)
     sel = await ctrl.evaluate("[...document.querySelectorAll('#results .card')].findIndex(c => c.classList.contains('selected'))")
@@ -526,7 +571,93 @@ async def lightshow(ctx, check, logs):
         await ctrl.select_option("#show-anim", name); await ctrl.wait_for_timeout(1200)
         await ctrl.locator("#lightshow").screenshot(path=os.path.join(OUT, f"lightshow_{name}.png"))
 
-SCENARIOS = {"smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "lightshow": lightshow}
+async def picture(ctx, check, logs):
+    """A link to a picture in the URL tab loads as a still: a one-frame clip on WebGL."""
+    from PIL import Image
+    im = Image.new("RGB", (400, 300), (0, 0, 0)); im.paste((255, 255, 255), (0, 0, 200, 300)); im.save(os.path.join(SITE, "vj-elato", "still.png"))   # left half white
+    player, ctrl = await open_pages(ctx, logs)
+    await ctrl.click(".tabs button[data-tab=url]"); await ctrl.select_option("#target-deck", "A")
+    await ctrl.fill("#url-input", BASE + "still.png"); await ctrl.click("#url-load")
+    await ctrl.wait_for_function("document.querySelector('.deck[data-deck=A] .mode').textContent === 'webgl'", timeout=40000)
+    await ctrl.wait_for_timeout(800)
+    a = gray(await player.screenshot())
+    st = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]
+    ui = await ctrl.evaluate("() => ({ badge: document.querySelector('.pane[data-pane=A] .badge').textContent, scrub: document.querySelector('.deck[data-deck=A] .scrub').disabled, title: document.querySelector('.deck[data-deck=A] .title').textContent })")
+    left, right = mean([a[y * 96 + 30] for y in range(54)]), mean([a[y * 96 + 66] for y in range(54)])     # contain: a 4:3 picture in the middle of 16:9
+    check("a picture link plays as a still on the player through WebGL", left > 200 and right < 30 and st["mode"] == "gl" and not st["error"] and st["ready"] and ui == {"badge": "picture", "scrub": True, "title": "still.png"}, [left, right, st["mode"], st["error"], ui])
+    pv = gray(await ctrl.locator(".preview-strip").screenshot())
+    check("the preview shows it too", max(pv) > 200, max(pv))
+    await ctrl.evaluate(SET_PARAM, ["A", "invert", "1"]); await ctrl.wait_for_timeout(500)
+    b = gray(await player.screenshot())
+    l2 = mean([b[y * 96 + 30] for y in range(54)])
+    await ctrl.evaluate(SET_PARAM, ["A", "invert", "0"])
+    check("a deck look changes the still", l2 < 60, l2)
+    await player.reload(); await ctrl.wait_for_timeout(5000)
+    c = gray(await player.screenshot())
+    check("a reloaded player gets the picture back", diff(a, c) < 1 and max(c) > 200, [diff(a, c), max(c)])
+    # an animated GIF plays as a looping clip: two frames, white then black, 0.3 s each
+    f1 = Image.new("RGB", (200, 150), (255, 255, 255)); f2 = Image.new("RGB", (200, 150), (0, 0, 0))
+    f1.save(os.path.join(SITE, "vj-elato", "blink.gif"), save_all=True, append_images=[f2], duration=300, loop=0)
+    await ctrl.fill("#url-input", BASE + "blink.gif"); await ctrl.click("#url-load")
+    await ctrl.wait_for_function("document.querySelector('.deck[data-deck=A] .title').textContent === 'blink.gif'", timeout=40000)
+    await ctrl.wait_for_timeout(2500)
+    seen = []
+    for i in range(10): seen.append(max(gray(await player.screenshot()))); await ctrl.wait_for_timeout(110 + 23 * i)
+    await ctrl.evaluate(CLICK_CMD, ["A", "pause"]); await ctrl.wait_for_timeout(600)
+    held = []
+    for i in range(6): held.append(max(gray(await player.screenshot()))); await ctrl.wait_for_timeout(150)
+    await ctrl.evaluate(CLICK_CMD, ["A", "play"])
+    check("an animated GIF plays its frames in a loop, and pause holds one", max(seen) > 200 and min(seen) < 30 and len(set(held)) == 1, [seen, held])
+    # then a clip on the same deck takes over from the still
+    await load_url(ctrl, "A", BASE + "test.mp4"); await ctrl.wait_for_timeout(1500)
+    st = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]
+    d = gray(await player.screenshot())
+    check("a clip loaded after it replaces the still", st["duration"] and st["time"] > 0 and diff(a, d) > 1, [st["duration"], st["time"], diff(a, d)])
+    # the bouncing logo, kept as a picture to look at
+    await ctrl.click(".tabs button[data-tab=gen]"); await ctrl.wait_for_selector("#results .card[data-key='gen:logo']")
+    await ctrl.click("#results .card[data-key='gen:logo'] img"); await ctrl.wait_for_timeout(1200)
+    await ctrl.evaluate(SET_PARAM, ["A", "genA", "1"]); await ctrl.wait_for_timeout(500)
+    await player.screenshot(path=os.path.join(OUT, "logo_player.png"))
+
+async def camera(ctx, check, logs):
+    """A live camera as a deck source, with Chrome's fake capture device (a moving test pattern) standing in."""
+    player, ctrl = await open_pages(ctx, logs)
+    await ctrl.click(".tabs button[data-tab=cam]")
+    try:
+        await ctrl.wait_for_function("document.querySelectorAll('#results .card[data-key^=\"cam:\"]').length >= 1", timeout=20000); listed = True
+    except Exception:
+        listed = False
+    check("cameras tab lists the camera by name", listed, await ctrl.evaluate("document.querySelector('#results').innerText.slice(0, 120)"))
+    if not listed: return
+    await ctrl.select_option("#target-deck", "A")
+    await ctrl.click("#results .card .meta")
+    await ctrl.wait_for_function("document.querySelector('.deck[data-deck=A] .mode').textContent === 'webgl'", timeout=40000)
+    await ctrl.wait_for_timeout(1500)
+    a = gray(await player.screenshot()); await ctrl.wait_for_timeout(1000); b = gray(await player.screenshot())
+    st = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]
+    ui = await ctrl.evaluate("() => ({ badge: document.querySelector('.pane[data-pane=A] .badge').textContent, scrub: document.querySelector('.deck[data-deck=A] .scrub').disabled, pv: document.querySelector('#pvA') ? 1 : 0 })")
+    check("the camera plays live on the player through WebGL", max(a) > 60 and diff(a, b) > 0.05 and st["mode"] == "gl" and not st["error"] and st["meta"]["key"].startswith("cam:") and "camera" in ui["badge"] and ui["scrub"],
+          [max(a), diff(a, b), st["mode"], st["error"], ui])
+    await ctrl.evaluate(SET_PARAM, ["A", "kaleido", "5"]); await ctrl.wait_for_timeout(500)
+    c = gray(await player.screenshot())
+    await ctrl.evaluate(SET_PARAM, ["A", "kaleido", "0"])
+    await ctrl.evaluate(CLICK_CMD, ["A", "pause"]); await ctrl.wait_for_timeout(700)
+    p1 = gray(await player.screenshot()); await ctrl.wait_for_timeout(1000); p2 = gray(await player.screenshot())
+    check("a deck look changes the camera picture, and pause freezes the frame", diff(b, c) > 1 and diff(p1, p2) < 0.05, [diff(b, c), diff(p1, p2)])
+    # the same camera on the other deck as well, then a reloaded player gets it back
+    await ctrl.select_option("#target-deck", "B")
+    await ctrl.click("#results .card .meta")
+    await ctrl.wait_for_function("document.querySelector('.deck[data-deck=B] .mode').textContent === 'webgl'", timeout=40000)
+    await ctrl.evaluate(CLICK_CMD, ["A", "play"]); await ctrl.wait_for_timeout(800)
+    st = (await ctrl.evaluate(PLAYER_STATUS))["decks"]
+    check("both decks show the one camera at once", all(st[n]["mode"] == "gl" and not st[n]["error"] and st[n]["ready"] and not st[n]["paused"] for n in "AB"), {n: [st[n]["mode"], st[n]["error"], st[n]["ready"], st[n]["paused"]] for n in "AB"})
+    await player.reload(); await ctrl.wait_for_timeout(5000)
+    st = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]
+    a = gray(await player.screenshot()); await ctrl.wait_for_timeout(1000); b = gray(await player.screenshot())
+    check("a reloaded player opens the camera again", st["mode"] == "gl" and not st["error"] and st["ready"] and diff(a, b) > 0.05, [st["mode"], st["error"], st["ready"], diff(a, b)])
+    await ctrl.screenshot(path=os.path.join(OUT, "camera_controller.png"))
+
+SCENARIOS = {"picture": picture, "camera": camera, "smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "lightshow": lightshow}
 
 async def run(names, keep):
     from playwright.async_api import async_playwright

@@ -506,7 +506,8 @@
  "roles": {
   "xfader": {
    "do": "master",
-   "param": "crossfade"
+   "param": "crossfade",
+   "invert": true
   },
   "cuegain": {
    "do": "master",

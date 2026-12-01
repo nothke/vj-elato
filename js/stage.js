@@ -14,10 +14,9 @@
 // times out leaves the current picture untouched and reports the error, so a
 // bad link never turns the projector black.
 
-import { createRenderer, crossfadeWeights } from './gl.js';
+import { createRenderer, crossfadeWeights, rotateFill } from './gl.js';
 import { TV_DEFAULTS } from './tv.js';
-import { OVERLAY_DEFAULTS, createOverlay } from './overlay.js';
-import { GEN_DEFAULTS, GEN_BY_ID, drawText } from './generators.js';
+import { GEN_DEFAULTS, GEN_BY_ID, drawText, drawLogo } from './generators.js';
 
 export const DEFAULT_PARAMS = {
   opacity: 1, speed: 1, loop: true, fit: 'contain', blend: 'normal',
@@ -26,7 +25,7 @@ export const DEFAULT_PARAMS = {
   zoom: 1, rotate: 0, pixelate: 0, rgbShift: 0, posterize: 0, threshold: 0, mirror: 0, kaleido: 0,
   cropX: 0, cropY: 0,
   palette: 0, edges: 0, halftone: 0, dither: 0, ledWall: 0, ripple: 0, spiral: 0, glitch: 0,
-  ascii: 0, riso: 0, warp: 0, radialBlur: 0, stretch: 0, stretchGrid: 0, interference: 0, grain: 0, lumalines: 0, scanMod: 0, fisheye: 0, photocopy: 0, glow: 0, rays: 0,
+  ascii: 0, riso: 0, warp: 0, radialBlur: 0, stretch: 0, stretchGrid: 0, interference: 0, grain: 0, lumalines: 0, scanMod: 0, fisheye: 0, photocopy: 0, glow: 0, rays: 0, glass: 0, rim: 0, colorCast: 0,
   ...GEN_DEFAULTS,     // a generator's three sliders and its text: genA, genB, genC, genText
 };
 export const DEFAULT_MASTER = {
@@ -35,7 +34,6 @@ export const DEFAULT_MASTER = {
   vhs: 0, vhsTrack: 0,                                // worn tape and its mistracking band
   crt: 0, crtCurve: 0,                                // picture tube: scanlines and mask, bulge
   ...TV_DEFAULTS,      // the TV set: tvSignal, tvVHold, tvHHold, tvGhost, tvDelay, tvHum, tvBright
-  ...OVERLAY_DEFAULTS, // the image overlay: ovOpacity, ovSize, ovX, ovY, ovBlend, ovBounce
 };
 
 // Hosts known to send CORS headers on their video files. archive.org is NOT
@@ -44,7 +42,7 @@ export const DEFAULT_MASTER = {
 const CORS_HOSTS = [];
 
 export function canUseGl(source) {
-  if (source.kind === 'file' || source.kind === 'gen') return true;
+  if (source.kind === 'file' || source.kind === 'gen' || source.kind === 'cam' || source.kind === 'image') return true;
   try {
     const u = new URL(source.url, location.href);
     if (u.origin === location.origin) return true;
@@ -53,13 +51,12 @@ export function canUseGl(source) {
 }
 
 const cssBlend = (b) => (b === 'add' ? 'plus-lighter' : b);
-const LOAD_TIMEOUT = { file: 15000, url: 45000 };
+const ANIMATED_RE = /^[^?#]*\.(gif|webp|png|apng|avif)([?#]|$)/i;      // the picture formats that can hold an animation
+const LOAD_TIMEOUT = { file: 15000, url: 45000, cam: 30000 };
 
 export class Stage {
-  // opts: { videos: {A, B}, canvas, layout: (stage) => ({ canvas: [w, h], fbo: [w, h], panes: {out, A?, B?} }), onEvent?,
-  //         overlay?: { host, zIndex?, before? } – where the image overlay goes: host's box is the output picture }
+  // opts: { videos: {A, B}, canvas, layout: (stage) => ({ canvas: [w, h], fbo: [w, h], panes: {out, A?, B?} }), onEvent? }
   constructor(opts) {
-    this.overlay = opts.overlay ? createOverlay(opts.overlay.host, opts.overlay.zIndex, opts.overlay.before) : null;
     this.videos = opts.videos;                      // the active element per deck
     this.standby = {};                              // the element the next clip loads into
     this.canvas = opts.canvas;
@@ -113,6 +110,7 @@ export class Stage {
   _release(v) {
     v.pause();
     if (v._objectUrl) { URL.revokeObjectURL(v._objectUrl); v._objectUrl = null; }
+    if (v.srcObject) { for (const t of v.srcObject.getTracks()) t.stop(); v.srcObject = null; }      // lets go of a camera
     v.removeAttribute('src'); v.load();
     v.style.opacity = 0; v.style.visibility = '';
   }
@@ -132,15 +130,18 @@ export class Stage {
     if (d.pending) { d.pending.cancel(); d.pending = null; }
     const token = ++d.loadSeq;
     if (source.kind === 'gen') { this._loadGen(name, source, meta || null); return; }
+    if (source.kind === 'image') { this._loadImage(name, source, meta || null, token); return; }
     this._release(nv);
     const wantGl = !!this.renderer && canUseGl(source);
     if (wantGl && source.kind === 'url') nv.crossOrigin = 'anonymous'; else nv.removeAttribute('crossorigin');
-    if (source.kind === 'file') { nv._objectUrl = URL.createObjectURL(source.file); nv.src = nv._objectUrl; }
+    const cam = source.kind === 'cam';
+    if (cam) { /* the stream is asked for below, once there is a pending load to hand it to */ }
+    else if (source.kind === 'file') { nv._objectUrl = URL.createObjectURL(source.file); nv.src = nv._objectUrl; }
     else nv.src = source.url;
-    nv.load();
+    if (!cam) nv.load();
     // seek to the start position once the metadata is in: set earlier, the load algorithm
     // that is still running from load() can reset it to 0
-    const startAt = (meta && meta.time) || (meta && meta.in) || 0;
+    const startAt = cam ? 0 : (meta && meta.time) || (meta && meta.in) || 0;
     if (startAt) {
       const seekStart = () => { nv.currentTime = startAt; };
       if (nv.readyState >= 1) seekStart(); else nv.addEventListener('loadedmetadata', seekStart, { once: true });
@@ -157,7 +158,108 @@ export class Stage {
     nv.addEventListener('canplay', onReady);
     nv.addEventListener('error', onError);
     d.pending = { token, source, meta: meta || null, wantGl, el: nv, cancel: () => { finish(); this._release(nv); } };
-    if (nv.readyState >= 3) onReady();
+    if (cam) this._openCamera(name, source, nv, token, fail);
+    else if (nv.readyState >= 3) onReady();
+  }
+
+  // A live camera: the browser hands over a stream, the element plays it like a clip without an
+  // end. Each load opens its own stream, so both decks (and the preview) can show one camera.
+  _openCamera(name, source, nv, token, fail) {
+    const d = this.decks[name], md = navigator.mediaDevices;
+    if (!md || !md.getUserMedia) { fail('this browser gives no camera access here'); return; }
+    const stop = (s) => { for (const t of s.getTracks()) t.stop(); };
+    md.getUserMedia({ audio: false, video: { deviceId: source.deviceId ? { exact: source.deviceId } : undefined, width: { ideal: 1280 }, height: { ideal: 720 } } }).then((stream) => {
+      if (!d.pending || d.pending.token !== token) { stop(stream); return; }      // another load took over meanwhile
+      nv.srcObject = stream;
+      const track = stream.getVideoTracks()[0];
+      if (track) track.addEventListener('ended', () => {
+        if (this.videos[name] !== nv || nv.srcObject !== stream) return;
+        d.error = 'camera disconnected';
+        if (this.onEvent) this.onEvent({ deck: name, type: 'error', why: d.error });
+      });
+      const p = nv.play(); if (p) p.catch(() => {});
+    }, (e) => {
+      const why = e && e.name === 'NotAllowedError' ? 'camera access was not allowed in this tab'
+        : e && (e.name === 'NotFoundError' || e.name === 'OverconstrainedError') ? 'camera not found (unplugged?)'
+        : e && e.name === 'NotReadableError' ? 'camera is in use by another program'
+        : 'camera: ' + ((e && e.message) || e);
+      fail(why);
+    });
+  }
+
+  // A still picture as a deck's source: a one-frame clip. It is read into the deck's texture once
+  // and then takes the looks, the crossfader and the master chain like any clip. WebGL has to be
+  // allowed to read it, so a picture from another site is asked for with CORS (the controller
+  // sends it through the local proxy when there is one, which makes it same-origin).
+  _loadImage(name, source, meta, token) {
+    const d = this.decks[name];
+    const fail = (why) => {
+      if (!d.pending || d.pending.token !== token) return;
+      clearTimeout(timer); d.pending = null; d.error = why;
+      if (this.onEvent) this.onEvent({ deck: name, type: 'loadfail', why, meta });
+    };
+    const img = new Image();
+    const timer = setTimeout(() => fail('no data from the source (timed out)'), LOAD_TIMEOUT.url);
+    d.pending = { token, source, meta, wantGl: true, el: null, cancel: () => { clearTimeout(timer); img.onload = img.onerror = null; img.removeAttribute('src'); } };
+    if (!this.renderer) { fail('pictures need WebGL'); return; }
+    let cross = false;
+    try { cross = new URL(source.url, location.href).origin !== location.origin; } catch { /* a bad URL fails below */ }
+    if (cross) img.crossOrigin = 'anonymous';
+    img.onerror = () => fail(cross ? 'could not load the picture (its site may not let other pages read it; the local server gets round that)' : 'could not load the picture');
+    img.onload = () => {
+      if (!d.pending || d.pending.token !== token) return;
+      clearTimeout(timer); d.pending = null;
+      this._release(this.videos[name]);
+      d.meta = meta; d.error = null; d.source = source; d.in = 0; d.out = null; d.skips = []; d.mode = 'gl'; d.gen = null;
+      this._dropStill(name);
+      d.still = { el: img, paused: !!(meta && meta.paused), drawn: false, anim: null };
+      if (ANIMATED_RE.test(source.url) || /[?&]url=[^&]*\.(gif|webp|png|apng|avif)(&|$)/i.test(source.url)) this._animate(name, source.url, d.still);
+      this.applyCss(name);
+      if (this.onEvent) this.onEvent({ deck: name, type: 'loaded', meta });
+    };
+    img.src = source.url;
+  }
+
+  _dropStill(name) {
+    const st = this.decks[name].still;
+    if (st && st.anim) { try { st.anim.decoder.close(); } catch { /* already closed */ } }
+    this.decks[name].still = null;
+  }
+  // An animated picture (GIF, animated WebP, APNG, AVIF) plays like a clip that loops: the
+  // browser's ImageDecoder hands out its frames one by one with their own durations, and each is
+  // read into the deck's texture when its time comes. The still shown meanwhile is its first
+  // frame; where ImageDecoder is missing, or the picture has one frame, it simply stays a still.
+  async _animate(name, url, still) {
+    if (typeof ImageDecoder === 'undefined') return;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return;
+      const type = (res.headers.get('content-type') || '').split(';')[0].trim() || 'image/gif';
+      if (!(await ImageDecoder.isTypeSupported(type))) return;
+      const decoder = new ImageDecoder({ data: await res.arrayBuffer(), type });
+      await decoder.tracks.ready; await decoder.completed;      // the track list first, then the frame count is final
+      const track = decoder.tracks.selectedTrack;
+      if (this.decks[name].still !== still || !track || !track.animated || track.frameCount < 2) { decoder.close(); return; }
+      // t: the animation's own clock in seconds; due: when the frame `next` is to be shown
+      still.anim = { decoder, count: track.frameCount, next: 0, t: 0, due: 0, last: performance.now(), busy: false };
+    } catch (e) { console.warn('animated picture: stays a still', e); }
+  }
+  _stepAnim(name, now) {
+    const d = this.decks[name], still = d.still, a = still.anim;
+    if (!still.paused) a.t += Math.max(0, now - a.last) / 1000 * (d.params.speed || 1);
+    a.last = now;
+    if (a.busy || a.t < a.due) return;
+    if (a.t - a.due > 1) a.due = a.t;                 // was not drawn for a while (hidden tab, faded out): go on from here
+    a.busy = true;
+    a.decoder.decode({ frameIndex: a.next }).then((r) => {
+      const f = r.image;
+      if (d.still === still) {
+        this.renderer.upload(name, f);
+        a.due += Math.max(0.02, (f.duration || 100000) / 1e6);      // a frame without a duration gets the customary tenth of a second
+        a.next = (a.next + 1) % a.count;
+      }
+      f.close(); a.busy = false;
+    }, () => { a.busy = false; a.next = 0; a.due = a.t + 0.5; });
   }
 
   // A generator needs no loading: it takes the deck at once, and the clip that was there is let go.
@@ -169,7 +271,7 @@ export class Stage {
       return;
     }
     this._release(this.videos[name]);
-    d.meta = meta; d.error = null; d.source = source; d.in = 0; d.out = null; d.skips = []; d.mode = 'gl';
+    d.meta = meta; d.error = null; d.source = source; d.in = 0; d.out = null; d.skips = []; d.mode = 'gl'; this._dropStill(name);
     d.gen = { id: source.gen, t: (meta && meta.time) || 0, at: Date.now(), paused: !this.enabled || !!(meta && meta.paused) };
     this.applyCss(name);
     if (this.onEvent) this.onEvent({ deck: name, type: 'loaded', meta });
@@ -190,8 +292,9 @@ export class Stage {
   _genFrame(name) {
     const d = this.decks[name], g = GEN_BY_ID[d.gen.id], p = d.params;
     let image = null;
-    if (g.uses === 'overlay' && this.overlay && this.overlay.size) {
-      image = { el: this.overlay.el, w: this.overlay.size[0], h: this.overlay.size[1], stamp: 'ov:' + this.overlay.el.src };
+    if (g.uses === 'logo') {
+      const cv = d.gen.canvas || (d.gen.canvas = drawLogo(document.createElement('canvas')));
+      image = { el: cv, w: cv.width, h: cv.height, stamp: 'logo' };
     } else if (g.uses === 'text') {
       const text = String(p.genText ?? '');
       if (d.gen.text !== text) { d.gen.text = text; d.gen.canvas = drawText(d.gen.cv || (d.gen.cv = document.createElement('canvas')), text); }
@@ -205,6 +308,7 @@ export class Stage {
     if (!this.renderer || !g) return '';
     let image = null;
     if (g.uses === 'text') { const cv = drawText(document.createElement('canvas'), GEN_DEFAULTS.genText); image = { el: cv, w: cv.width, h: cv.height, stamp: 'thumb-text' }; }
+    if (g.uses === 'logo') { const cv = drawLogo(document.createElement('canvas')); image = { el: cv, w: cv.width, h: cv.height, stamp: 'logo' }; }
     const px = this.renderer.genThumb({ id, time: 4.2, a: 0.5, b: 0.5, c: 0.5, image }, w, h);
     if (!px) return '';
     const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
@@ -231,7 +335,7 @@ export class Stage {
     d.meta = p.meta; d.error = null; d.source = p.source;
     d.in = (p.meta && p.meta.in) || 0; d.out = (p.meta && p.meta.out) || null;
     d.skips = (p.meta && p.meta.skips) || [];
-    d.mode = p.wantGl ? 'gl' : 'css'; d.gen = null;
+    d.mode = p.wantGl ? 'gl' : 'css'; d.gen = null; this._dropStill(name);
     this._release(old);
     this._watchActive(name, nv);
     this.applyCss(name);
@@ -240,13 +344,14 @@ export class Stage {
   }
 
   play(name) {
-    const g = this.decks[name].gen;
+    const g = this.decks[name].gen, st = this.decks[name].still;
+    if (st) { st.paused = false; return; }                 // a still has nothing to run; the flag only answers the play button
     if (g) { if (g.paused) this._genSet(name, g.t, false); return; }
     const p = this.videos[name].play(); if (p) p.catch(() => {});
   }
-  pause(name) { if (this.decks[name].gen) this._genSet(name, this._genTime(name), true); else this.videos[name].pause(); }
-  restart(name) { if (this.decks[name].gen) this._genSet(name, 0, false); else { this.videos[name].currentTime = this.decks[name].in; this.play(name); } }
-  seek(name, t) { if (this.decks[name].gen) this._genSet(name, t); else this.videos[name].currentTime = t; }
+  pause(name) { const d = this.decks[name]; if (d.still) d.still.paused = true; else if (d.gen) this._genSet(name, this._genTime(name), true); else this.videos[name].pause(); }
+  restart(name) { const d = this.decks[name]; if (d.still) d.still.paused = false; else if (d.gen) this._genSet(name, 0, false); else { this.videos[name].currentTime = d.in; this.play(name); } }
+  seek(name, t) { const d = this.decks[name]; if (d.still) return; if (d.gen) this._genSet(name, t); else this.videos[name].currentTime = t; }
   setParams(name, params) {
     if ('speed' in params && this.decks[name].gen) this._genSet(name, this._genTime(name));   // the time so far was at the old speed
     Object.assign(this.decks[name].params, params); this.applyCss('A'); this.applyCss('B');
@@ -261,10 +366,7 @@ export class Stage {
     this.enabled = on;
     for (const name of ['A', 'B']) { if (on) { if (this.decks[name].meta) this.play(name); } else this.pause(name); }
     if (!on && this.renderer) this.renderer.clear();
-    if (!on && this.overlay) this.overlay.update(this.master, false);
   }
-  // source: { file, name } | { url, name } | null
-  setOverlay(source) { if (this.overlay) this.overlay.set(source); }
 
   // CSS side: opacity/filters on the video layers, and the canvas blend mode
   // when deck B is on the canvas above a CSS deck A.
@@ -291,7 +393,9 @@ export class Stage {
       const cx = Math.min(0.45, p.cropX || 0), cy = Math.min(0.45, p.cropY || 0);
       const k = p.fit === 'cover' ? 1 / (1 - 2 * Math.max(cx, cy)) : 1;
       v.style.clipPath = cx || cy ? `inset(${cy * 100}% ${cx * 100}%)` : '';
-      v.style.transform = `scale(${(p.zoom || 1) * k}) rotate(${p.rotate || 0}deg)`;
+      const ca = v.clientWidth / v.clientHeight, ta = (v.videoWidth * (1 - 2 * cx)) / (v.videoHeight * (1 - 2 * cy));
+      const fill = rotateFill(p.rotate || 0, ca, ta, p.fit === 'cover');     // grown so a turned picture leaves no corner bare
+      v.style.transform = `scale(${(p.zoom || 1) * k * fill}) rotate(${p.rotate || 0}deg)`;
     }
     this.standby[name].style.opacity = 0;
     v.playbackRate = p.speed;
@@ -334,7 +438,6 @@ export class Stage {
       if (this.decks[name].mode === 'css') v.style.visibility = lit ? '' : 'hidden';
       else if (v.style.visibility) v.style.visibility = '';
     }
-    if (this.overlay) this.overlay.update(this.master, lit);
     if (!this.renderer) return;
     const decks = {};
     let anyGl = false;
@@ -349,6 +452,9 @@ export class Stage {
       if (!seen) { /* skipped */ }
       else if (d.gen) {                                      // a generator: its own clock, at the deck's speed
         gen = this._genFrame(name); active = true;
+      } else if (d.still) {                                  // a still: read into the deck's texture once
+        if (!d.still.drawn && !this.renderer.upload(name, d.still.el)) { d.error = 'the picture cannot be read by WebGL'; d.still = null; d.meta = null; }
+        else { d.still.drawn = true; active = true; if (d.still.anim) this._stepAnim(name, now); }
       } else if (d.mode === 'gl' && v.readyState >= 2) {
         if (this.renderer.upload(name, v)) active = true;
         else { d.mode = 'css'; this.applyCss(name); }      // tainted after all: fall back
@@ -367,12 +473,12 @@ export class Stage {
     for (const name of ['A', 'B']) {
       const d = this.decks[name], v = this.videos[name];
       decks[name] = {
-        time: d.gen ? this._genTime(name) : v.currentTime, duration: d.gen || !isFinite(v.duration) ? null : v.duration,
-        paused: d.gen ? d.gen.paused : v.paused, ready: d.gen ? true : v.readyState >= 2, error: d.error, mode: d.mode,
+        time: d.still ? (d.still.anim ? d.still.anim.t : 0) : d.gen ? this._genTime(name) : v.currentTime, duration: d.still || d.gen || !isFinite(v.duration) ? null : v.duration,
+        paused: d.still ? d.still.paused : d.gen ? d.gen.paused : v.paused, ready: d.still || d.gen ? true : v.readyState >= 2, error: d.error, mode: d.mode,
         loading: d.pending ? (d.pending.meta && d.pending.meta.key) || true : null,
         meta: d.meta, params: d.params,
       };
     }
-    return { decks, master: this.master, fps: this.fps, gpu: this.info, overlay: this.overlay ? this.overlay.name : null };
+    return { decks, master: this.master, fps: this.fps, gpu: this.info };
   }
 }

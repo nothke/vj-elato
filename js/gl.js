@@ -46,6 +46,8 @@ uniform vec2 crop;          // fraction trimmed from each side (x) and top/botto
 //   scanMod     scan lines that swell with brightness
 //   photocopy   a photocopied print: sharpened, grain under a steep curve, warm ink on cream paper
 //   glow, rays  light bleeding around bright areas; streaks of it from the middle of the picture
+//   glass, rim  the picture's brightness taken as relief: refracted through it; lit from the side
+//   colorCast   a coloured gel, the slider picks the colour
 /*LOOKS*/
 
 // 5x5 glyphs, sparse to dense: space . : - + = o % @ #  (bit = row * 5 + column, row 0 on top)
@@ -125,6 +127,13 @@ vec3 lightAt(vec2 t, float lod, float knee) {
   vec4 sm = textureLod(tex, crop + t * (1.0 - 2.0 * crop), lod);
   vec3 v = (sm.rgb * brightness - 0.5) * contrast + 0.5;
   return max(v, 0.0) * sm.a * smoothstep(knee, knee + 0.35, luma(v));
+}
+// The picture's brightness as a landscape, for glass and rim light: its slope at t, read from a
+// soft mip level so film grain does not count as terrain. r is the reach of the probe, in picture uv.
+vec2 slopeAt(vec2 t, vec2 r, float lod) {
+  vec2 a = crop + clamp(t, 0.0, 1.0) * (1.0 - 2.0 * crop), k = r * (1.0 - 2.0 * crop);
+  return vec2(luma(textureLod(tex, a + vec2(k.x, 0.0), lod).rgb) - luma(textureLod(tex, a - vec2(k.x, 0.0), lod).rgb),
+              luma(textureLod(tex, a + vec2(0.0, k.y), lod).rgb) - luma(textureLod(tex, a - vec2(0.0, k.y), lod).rgb));
 }
 
 void main() {
@@ -224,6 +233,11 @@ void main() {
   if ((ca > ta) != (fitCover > 0.5)) s.x = ca / ta; else s.y = ta / ca;
   vec2 t = (uv - 0.5) * s + 0.5;
 
+  vec2 glassG = vec2(0.0);
+  if (glass > 0.0) {                // the picture seen through glass shaped like itself: each point is read a little down its own slope
+    glassG = slopeAt(t, 0.012 * vec2(1.0 / ta, 1.0), 3.0);
+    t -= glassG * vec2(1.0 / ta, 1.0) * 0.22 * glass;
+  }
   vec4 c = sampleTex(t);
   float lineMask = 1.0;
   if (lumalines > 0.0) {            // ridge lines, front to back: the first line this pixel sits on is drawn, anything under a ridge is hidden
@@ -295,6 +309,16 @@ void main() {
     }
     col += mix(vec3(luma(light)), light, saturate);
   }
+  if (glass > 0.0) {                // a highlight where the glass faces the lamp
+    vec3 n = normalize(vec3(-glassG * 9.0, 1.0));
+    col += pow(max(dot(n, normalize(vec3(-0.45, 0.55, 0.7))), 0.0), 28.0) * 0.9 * smoothstep(0.0, 0.25, glass);
+  }
+  if (rim > 0.0) {                  // brightness as relief, lit from a lamp that circles slowly: slopes facing it catch light, the far sides fall into shade
+    vec2 g = slopeAt(t, 0.005 * vec2(1.0 / ta, 1.0), 1.5);
+    float ang = time * 0.5, lit = dot(g, vec2(cos(ang), sin(ang))) * 7.0 * contrast * brightness;
+    col += vec3(1.0, 0.95, 0.85) * clamp(lit, 0.0, 1.0) * 1.6 * rim;
+    col *= 1.0 - clamp(-lit, 0.0, 1.0) * 0.7 * rim;
+  }
   if (photocopy > 0.0) {
     // Sharpen first (an unsharp mask over a small cross), then add grain and only then run the
     // steep curve: the grain decides which side of the curve a mid-tone pixel lands on, so
@@ -326,6 +350,10 @@ void main() {
   if (hue != 0.0) col = hueRotate(col, hue);
   if (posterize >= 2.0) col = floor(col * posterize + 0.5) / max(posterize, 1.0);
   if (threshold > 0.0) col = vec3(step(threshold, luma(col)));
+  if (colorCast > 0.0) {                 // a coloured gel over the picture; the slider walks the colour round the wheel
+    vec3 gel = clamp(abs(fract(colorCast + vec3(0.0, 2.0, 1.0) / 3.0) * 6.0 - 3.0) - 1.0, 0.0, 1.0) * 0.85 + 0.15;
+    col = mix(col, gel * (0.04 + 1.25 * luma(col)), 0.7 * smoothstep(0.0, 0.04, colorCast));
+  }
   col = clamp(col, 0.0, 1.0);
   if (lumalines > 0.0) col = lineMask * mix(col, col / max(max(col.r, max(col.g, col.b)), 0.02), 0.6);
   if (scanMod > 0.0) {              // one line per row, as thick as the picture is bright
@@ -367,12 +395,12 @@ void main() {
 // The deck shader is compiled in variants. Direct3D evaluates much of a look's code even while its
 // slider rests at zero, so a deck with nothing on paid for all of them. A variant declares the looks
 // that are in use as uniforms and the others as constants at rest, which lets the compiler drop
-// their code. The renderer keeps one variant per set of looks in use, compiles a new set in the
-// background and draws with the full shader until it is ready.
+// their code. The renderer keeps one variant per set of looks in use and compiles a new set in the
+// background, drawing with the shader that has every look until it is ready.
 const DECK_LOOKS = {
   float: ['rotate', 'hue', 'invert', 'pixelate', 'rgbShift', 'posterize', 'threshold', 'blur', 'halftone', 'dither', 'ledWall', 'ripple',
     'spiral', 'glitch', 'ascii', 'riso', 'warp', 'stretchGrid', 'interference', 'grain', 'fisheye', 'radialBlur', 'stretch', 'lumalines',
-    'scanMod', 'photocopy', 'glow', 'rays'],
+    'scanMod', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast'],
   int: ['mirror', 'kaleido', 'palette', 'edges'],
 };
 const LOOK_NAMES = [...DECK_LOOKS.float, ...DECK_LOOKS.int];
@@ -730,6 +758,20 @@ export function crossfadeWeights(x, blend) {
   return [Math.min(1, 2 * (1 - x)), Math.min(1, 2 * x)];
 }
 
+// How much a picture turned by `deg` has to grow so the screen never sees past its edge.
+// ca: screen aspect, ta: picture aspect (after cropping), cover: the deck's fit.
+// A picture fitted "contain" keeps its bars upright and loses them over the first 15 degrees of turn.
+export function rotateFill(deg, ca, ta, cover) {
+  if (!deg || !(ca > 0) || !(ta > 0)) return 1;
+  const a = deg * Math.PI / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
+  const wide = ta > ca;
+  const w = wide === cover ? ta : ca, h = wide === cover ? 1 : ca / ta;      // the picture's size, the screen being ca x 1
+  const k = Math.max((ca * c + s) / w, (ca * s + c) / h);
+  const k0 = Math.max(ca / w, 1 / h);                                        // above 1 only when fitted "contain"
+  const e = Math.min(1, s / 0.26), ease = e * e * (3 - 2 * e);
+  return k * (1 / k0 + (1 - 1 / k0) * ease);
+}
+
 export const BLEND_INDEX = {
   normal: 0, screen: 1, multiply: 2, difference: 3, lighten: 4, darken: 5,
   overlay: 6, 'hard-light': 7, exclusion: 8, add: 9,
@@ -780,7 +822,48 @@ export function createRenderer(canvas) {
       },
     };
   }
-  const deckProg = program(deckFrag(null)), mixProg = program(MIX_FRAG), outProg = program(OUT_FRAG), tvProg = program(TV_FRAG), vhsProg = program(VHS_FRAG);
+  // Only what the first frame needs is compiled before the page goes on: the mix, the output and
+  // the deck shader with no looks. Direct3D takes many seconds over a big shader the first time
+  // it sees it, and a page that waited for the tape, the TV set and the deck shader with every
+  // look in it stood blank for half a minute. Those three compile in the background instead, one
+  // at a time: `later` is the queue, items are { frag, prog, job, failed, warm }, and want() puts
+  // one on it, at the front when the picture is waiting for it.
+  // Compiling is not all of it: the driver finishes a shader only when it is first drawn with,
+  // and for the big ones that draw freezes the page for seconds. So the three are drawn once into
+  // a scrap target as soon as they are compiled ("warm"): the freezes then fall in the first
+  // seconds after the page opens, not at the moment a look or the TV set is first reached for.
+  const mixProg = program(MIX_FRAG), outProg = program(OUT_FRAG), baseDeck = program(deckFrag(new Set()));
+  const item = (frag, warm) => ({ frag, warm: !!warm, prog: null, job: null, failed: false });
+  const fullDeck = item(() => deckFrag(null), true), vhsItem = item(() => VHS_FRAG, true), tvItem = item(() => TV_FRAG, true);
+  const later = [fullDeck, vhsItem, tvItem];
+  let compiling = null, scrap = null;
+  function want(it, urgent) {
+    if (it.prog || it.failed || it === compiling || later.includes(it)) return;
+    if (urgent) later.unshift(it); else later.push(it);
+  }
+  function warmUp(prog) {
+    scrap = scrap || [target(2, 2), target(2, 2)];
+    gl.bindVertexArray(vao);
+    gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, scrap[0].fb);
+    gl.viewport(0, 0, 2, 2);
+    gl.useProgram(prog.p);
+    for (let i = 0; i < 3; i++) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, scrap[1].t); }
+    gl.activeTexture(gl.TEXTURE0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  function pump() {
+    if (compiling) {
+      const r = compiling.job.poll();
+      if (r === undefined) return;
+      compiling.job = null;
+      if (r) { if (compiling.warm) warmUp(r); compiling.prog = r; } else compiling.failed = true;
+      compiling = null;
+    }
+    const next = later.shift();
+    if (next) { next.job = programLater(next.frag()); compiling = next; }
+  }
+  pump();
   const vao = gl.createVertexArray();
 
   function texture() {
@@ -894,39 +977,34 @@ export function createRenderer(canvas) {
     } finally {
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     }
-    videoSize[name] = [video.videoWidth || 16, video.videoHeight || 9];
+    videoSize[name] = [video.videoWidth || video.naturalWidth || video.displayWidth || 16, video.videoHeight || video.naturalHeight || video.displayHeight || 9];      // a clip's frame, a still picture, or a decoded frame of an animated one
     return true;
   }
 
-  // Deck shader variants (see DECK_LOOKS): key -> { prog, job, failed, used }. One compiles at a
-  // time; the least recently used are dropped past 48.
-  const variants = new Map();
-  let compiling = null, useTick = 0;
-  function pollVariant() {
-    if (!compiling) return;
-    const r = compiling.job.poll();
-    if (r === undefined) return;
-    compiling.job = null;
-    if (r) compiling.prog = r; else compiling.failed = true;
-    compiling = null;
-  }
+  // Deck shader variants (see DECK_LOOKS): key -> { frag, prog, job, failed, used }, compiled
+  // through the queue above; the least recently used are dropped past 48. Until the variant for
+  // a deck's looks is ready the deck is drawn with the shader that has every look (fullDeck: slow,
+  // but right at once), and in the first seconds, before that one is ready, with the last variant
+  // that was: any variant draws the looks it has correctly and merely leaves out the others.
+  const variants = new Map([['', { ...item(null), prog: baseDeck, used: 0 }]]);
+  let useTick = 0, lastDeck = baseDeck;
   function deckProgram(params) {
     const key = lookKey(params);
     let v = variants.get(key);
     if (!v) {
-      v = { prog: null, job: null, failed: false, used: 0 };
+      v = { ...item(() => deckFrag(new Set(key.split(',')))), used: 0 };
       variants.set(key, v);
       if (variants.size > 48) {
         let oldest = null;
-        for (const [k, o] of variants) if (o !== compiling && o !== v && (!oldest || o.used < variants.get(oldest).used)) oldest = k;
-        if (oldest !== null) { const o = variants.get(oldest); if (o.prog) gl.deleteProgram(o.prog.p); variants.delete(oldest); }
+        for (const [k, o] of variants) if (k && o !== compiling && o !== v && !later.includes(o) && (!oldest || o.used < variants.get(oldest).used)) oldest = k;
+        if (oldest !== null) { const o = variants.get(oldest); if (o.prog) { if (o.prog === lastDeck) lastDeck = baseDeck; gl.deleteProgram(o.prog.p); } variants.delete(oldest); }
       }
     }
     v.used = ++useTick;
-    if (!v.prog && !v.failed && !compiling) { v.job = programLater(deckFrag(new Set(key ? key.split(',') : []))); compiling = v; }
-    return v.prog || deckProg;
+    if (v.prog) return (lastDeck = v.prog);
+    want(v, true);
+    return fullDeck.prog || lastDeck;
   }
-  deckProgram({});              // the variant for a deck with nothing on, wanted from the first frame
 
   function drawDeck(name, params, has, time, gen) {
     if (has && gen) has = drawGen(genFbo[name], name, gen);
@@ -940,14 +1018,16 @@ export function createRenderer(canvas) {
     const u = prog.u;
     const src = gen ? genFbo[name].t : videoTex[name];
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src); gl.uniform1i(u.tex, 0);
-    // glow and light rays read small mip levels of the picture: build them, this frame's, while one is on
-    const mips = (params.glow || 0) > 0 || (params.rays || 0) > 0;
+    // glow, light rays, glass and rim light read small mip levels of the picture: build them, this frame's, while one is on
+    const mips = (params.glow || 0) > 0 || (params.rays || 0) > 0 || (params.glass || 0) > 0 || (params.rim || 0) > 0;
     if (mips !== !!src._mips) { gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); src._mips = mips; }
     if (mips) gl.generateMipmap(gl.TEXTURE_2D);
     if (gen) gl.uniform2f(u.texSize, W, H); else gl.uniform2f(u.texSize, videoSize[name][0], videoSize[name][1]);
     gl.uniform2f(u.outSize, W, H);
     gl.uniform1f(u.fitCover, params.fit === 'cover' ? 1 : 0);
-    gl.uniform1f(u.zoom, params.zoom || 1);
+    const cx = Math.min(0.45, params.cropX || 0), cy = Math.min(0.45, params.cropY || 0);
+    const ta = gen ? W / H : (videoSize[name][0] * (1 - 2 * cx)) / (videoSize[name][1] * (1 - 2 * cy));
+    gl.uniform1f(u.zoom, (params.zoom || 1) * rotateFill(params.rotate || 0, W / H, ta, params.fit === 'cover'));
     gl.uniform1f(u.rotate, (params.rotate || 0) * Math.PI / 180);
     gl.uniform1f(u.hue, (params.hue || 0) * Math.PI / 180);
     gl.uniform1f(u.saturate, params.saturate ?? 1);
@@ -970,7 +1050,7 @@ export function createRenderer(canvas) {
     gl.uniform1f(u.glitch, params.glitch || 0);
     gl.uniform1i(u.palette, params.palette || 0);
     gl.uniform1i(u.edges, params.edges || 0);
-    for (const k of ['ascii', 'riso', 'warp', 'stretchGrid', 'interference', 'grain', 'radialBlur', 'stretch', 'lumalines', 'scanMod', 'fisheye', 'photocopy', 'glow', 'rays']) gl.uniform1f(u[k], params[k] || 0);
+    for (const k of ['ascii', 'riso', 'warp', 'stretchGrid', 'interference', 'grain', 'radialBlur', 'stretch', 'lumalines', 'scanMod', 'fisheye', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast']) gl.uniform1f(u[k], params[k] || 0);
     gl.uniform1f(u.time, time % 3600);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
@@ -991,10 +1071,10 @@ export function createRenderer(canvas) {
 
   // The mixed picture as a worn tape plays it, into vhsFbo.
   function drawVhs(src, master, time) {
-    const u = vhsProg.u;
+    const u = vhsItem.prog.u;
     gl.bindFramebuffer(gl.FRAMEBUFFER, vhsFbo.fb);
     gl.viewport(0, 0, W, H);
-    gl.useProgram(vhsProg.p);
+    gl.useProgram(vhsItem.prog.p);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src); gl.uniform1i(u.tex, 0);
     gl.uniform1f(u.vhs, Math.min(1, Math.max(0, master.vhs || 0)));
     gl.uniform1f(u.track, Math.min(1, Math.max(0, master.vhsTrack || 0)));
@@ -1005,10 +1085,10 @@ export function createRenderer(canvas) {
 
   // The picture as the TV set shows it, into tvFbo.
   function drawTv(src, plan, master) {
-    const r = plan.raster, u = tvProg.u;
+    const r = plan.raster, u = tvItem.prog.u;
     gl.bindFramebuffer(gl.FRAMEBUFFER, tvFbo.fb);
     gl.viewport(0, 0, W, H);
-    gl.useProgram(tvProg.p);
+    gl.useProgram(tvItem.prog.p);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src); gl.uniform1i(u.tex, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, rowsTex); gl.uniform1i(u.rows, 1);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 2, r.activeLines, 0, gl.RGBA, gl.FLOAT, plan.rows);
@@ -1031,7 +1111,7 @@ export function createRenderer(canvas) {
   // panes: { out: [x, y, w, h], A?: [...], B?: [...] } in canvas pixels, y from the top
   function render(decks, master, time, panes) {
     if (!deckFbo) return;
-    pollVariant();
+    pump();
     gl.bindVertexArray(vao);
     gl.disable(gl.BLEND);
     gl.disable(gl.SCISSOR_TEST);
@@ -1068,9 +1148,14 @@ export function createRenderer(canvas) {
     // do not trail. Each pass is skipped while its sliders are at rest (the TV: while
     // every knob is healthy and the picture has settled, so there is no plan).
     let shown = next.t;
-    if ((master.vhs || 0) > 0 || (master.vhsTrack || 0) > 0) { drawVhs(shown, master, time); shown = vhsFbo.t; }
+    // (a pass whose shader is still compiling is left out for those frames, and moved up the queue)
+    if ((master.vhs || 0) > 0 || (master.vhsTrack || 0) > 0) {
+      if (vhsItem.prog) { drawVhs(shown, master, time); shown = vhsFbo.t; } else want(vhsItem, true);
+    }
     const plan = tv.update(master, time);
-    if (plan) { drawTv(shown, plan, master); shown = tvFbo.t; }
+    if (plan) {
+      if (tvItem.prog) { drawTv(shown, plan, master); shown = tvFbo.t; } else want(tvItem, true);
+    }
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -1096,7 +1181,8 @@ export function createRenderer(canvas) {
   const dbg = gl.getExtension('WEBGL_debug_renderer_info');
   return {
     gl, resize, setCanvasSize, upload, render, clear, genThumb,
-    variants: () => ({ total: variants.size, ready: [...variants.values()].filter((v) => v.prog).length, failed: [...variants.values()].filter((v) => v.failed).length }),
+    variants: () => ({ total: variants.size, ready: [...variants.values()].filter((v) => v.prog).length, failed: [...variants.values()].filter((v) => v.failed).length,
+      full: !!fullDeck.prog, vhs: !!vhsItem.prog, tv: !!tvItem.prog, queued: later.length + (compiling ? 1 : 0) }),
     info: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : 'webgl2',
   };
 }

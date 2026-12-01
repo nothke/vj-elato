@@ -59,7 +59,7 @@ function assemble(name, files, thumbs, index, own, cacheEntries, extra) {
   }
   for (const e of cacheEntries || []) {
     const f = byPath.get(e.file);
-    if (f) { byUrl.set(e.url, f); f.cached = true; if (e.title) f.title = e.title; }
+    if (f) { byUrl.set(e.url, f); if (e.kept) f.kept = true; else f.cached = true; if (e.title) f.title = e.title; }   // cached: may be evicted; kept: permanent
   }
   return { name, index, byUrl, byPath, files, thumbs, folders, collections, own: own || {}, ...extra };
 }

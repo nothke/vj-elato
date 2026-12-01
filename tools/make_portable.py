@@ -145,10 +145,14 @@ def main():
         except OSError: pass
     shutil.copy2(os.path.join(SRC, "README.md"), dest)
     os.makedirs(os.path.join(dest, "clips"), exist_ok=True)
-    # version stamp for the session log: git commit when available, else the date
+    # version stamp for the session log: the release tag when this commit carries one (the release
+    # workflow names it in VJ_ELATO_VERSION), then the git commit when available, else the date
     import subprocess, time
-    try: ver = subprocess.run(["git", "-C", SRC, "log", "-1", "--format=%h %cd", "--date=short"], capture_output=True, text=True, timeout=10).stdout.strip()
-    except Exception: ver = ""
+    def git(*a):
+        try: return subprocess.run(["git", "-C", SRC, *a], capture_output=True, text=True, timeout=10).stdout.strip()
+        except Exception: return ""
+    tag = os.environ.get("VJ_ELATO_VERSION") or git("describe", "--tags", "--exact-match")
+    ver = " ".join(x for x in (tag, git("log", "-1", "--format=%h %cd", "--date=short")) if x)
     open(os.path.join(dest, "version.txt"), "w", encoding="utf-8").write((ver or "unknown") + f" (packed {time.strftime('%Y-%m-%d %H:%M')})\n")
     with open(os.path.join(dest, "START-HERE.txt"), "w", encoding="utf-8", newline="\r\n") as f: f.write(START_HERE)
     if "--no-python" not in sys.argv:

@@ -23,4 +23,11 @@ body.show-cursor { cursor: default; }
 #overlay p { margin: 6px 0; }
 #overlay .hint { color: #999; font-size: 13px; }
 #overlay a { color: #8fd3ff; }
+/* the controller tab has been closed: a small line in the corner, never over the picture's middle */
+#note {
+  position: fixed; left: 10px; bottom: 8px; padding: 2px 9px; border-radius: 999px;
+  background: rgba(0, 0, 0, .45); color: rgba(255, 255, 255, .55); font: 11px/1.5 system-ui, sans-serif;
+  pointer-events: none; transition: opacity 600ms;
+}
+#note.hidden { opacity: 0; }
 kbd { background: #333; border-radius: 4px; padding: 1px 6px; font-family: inherit; font-size: 12px; }

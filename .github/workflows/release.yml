@@ -1,0 +1,52 @@
+# Pushing a version tag (v0.2.0, v0.2.1, ...) builds the portable zip and publishes it as a
+# GitHub release: tools/make_portable.py --zip, the same command as on a laptop, so the zip
+# carries the Windows Python and yt-dlp for all three systems. The notes are
+# .github/release-notes.md (how to run it) followed by GitHub's list of what changed.
+#
+#   git tag v0.2.0 && git push origin v0.2.0
+#
+# If a release for the tag already exists, only its zip is replaced.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Build the zip
+        env:
+          VJ_ELATO_VERSION: ${{ github.ref_name }}
+        run: |
+          python tools/make_portable.py dist --zip
+          python - <<'EOF'
+          import sys, zipfile
+          names = zipfile.ZipFile("dist/vj-elato.zip").namelist()
+          need = ["serve.cmd", "serve.sh", "serve.command", "serve.py", "controller.html", "python/python.exe", "yt-dlp.exe", "yt-dlp"]
+          missing = [n for n in need if "vj-elato/" + n not in names]
+          if missing: sys.exit(f"the zip is incomplete, missing: {missing}")
+          print(len(names), "files in the zip")
+          EOF
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/vj-elato.zip --clobber
+          else
+            gh release create "$TAG" dist/vj-elato.zip --verify-tag --title "VJ Elato ${TAG#v}" --notes-file .github/release-notes.md --generate-notes
+          fi

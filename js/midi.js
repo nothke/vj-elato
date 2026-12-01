@@ -70,7 +70,9 @@ export function createMidi(api) {
       const r = api.paramRange(role.deck, role.param);
       const cur = api.getParam(role.deck, role.param);
       if (r.steps) { const i = Math.max(0, Math.min(r.steps.length - 1, r.steps.indexOf(cur) + Math.sign(t))); api.setParam(role.deck, role.param, r.steps[i]); return; }
-      api.setParam(role.deck, role.param, clamp(cur + t * (role.step || r.step || 1), r.min, r.max));
+      const next = cur + t * (role.step || r.step || 1), span = r.max - r.min;
+      // a wrapping control (rotate) runs round past its end instead of stopping there
+      api.setParam(role.deck, role.param, r.wrap && span > 0 ? r.min + ((((next - r.min) % span) + span) % span) : clamp(next, r.min, r.max));
     } else if (role.do === 'seek') api.seek(role.deck, t * (role.step || 0.5));
     else if (role.do === 'browse') api.browse(Math.sign(t));
     else if (role.do === 'master') { const r = api.masterRange(role.param); api.setMaster(role.param, clamp(api.getMaster(role.param) + t * (role.step || r.step || 0.01), r.min, r.max)); }

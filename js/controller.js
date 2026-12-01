@@ -1,6 +1,6 @@
 import { createBus } from './bus.js';
 import { loadCatalogs, destockdAll, destockdCollection, spelunkrAll, miaAll, miaCollection, miaFromApi, fmtBytes, fmtTime } from './catalog.js';
-import { supportsFolders, pickFolder, restoreFolder, requestAccess, scanFolder, scanServer, getFile, localThumb, saveCollections, COLLECTIONS_FILE, kvGet, kvSet } from './library.js';
+import { supportsFolders, pickFolder, restoreFolder, requestAccess, scanFolder, scanServer, getFile, localThumb, saveCollections, COLLECTIONS_FILE } from './library.js';
 import { Stage, DEFAULT_PARAMS, DEFAULT_MASTER } from './stage.js';
 import { createLog } from './log.js';
 import { createMidi } from './midi.js';
@@ -15,7 +15,7 @@ const bus = createBus('controller');
 // "reset fx" on a deck puts every control back except loop and fit; on the master it
 // leaves the crossfader, blackout and render size alone.
 const KEEP_ON_RESET = new Set(['loop', 'fit', 'genA', 'genB', 'genC', 'genText']);   // a generator's sliders shape the source, they are not effects
-const KEEP_ON_MASTER_RESET = new Set(['crossfade', 'blackout', 'scale', 'ovOpacity', 'ovSize', 'ovX', 'ovY', 'ovBlend', 'ovBounce']);
+const KEEP_ON_MASTER_RESET = new Set(['crossfade', 'blackout', 'scale']);
 const STORE_KEY = 'vj-elato-controller';
 
 const state = {
@@ -42,7 +42,6 @@ const paneEls = { A: $('.pane[data-pane=A]', strip), out: $('.pane[data-pane=out
 const preview = new Stage({
   videos: { A: $('#pvA'), B: $('#pvB') },
   canvas: $('#preview-gl'),
-  overlay: { host: paneEls.out, zIndex: 4 },
   layout: () => {
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     const sr = strip.getBoundingClientRect();
@@ -170,25 +169,6 @@ $('#master-reset').addEventListener('click', () => {
   }
 });
 
-// ---------- image overlay ----------
-// The picture itself travels as a File over the bus and is kept in IndexedDB, so it survives a
-// reload of this page; its placement is ordinary master state (the ov… keys).
-state.overlay = null;       // { file, name } | null
-function setOverlay(source, store = true) {
-  state.overlay = source;
-  $('#ov-name').textContent = source ? source.name : 'no image';
-  preview.setOverlay(source);
-  bus.send('overlay', { source });
-  if (store) kvSet('overlay', source).catch(() => {});
-}
-$('#ov-pick').addEventListener('click', () => $('#ov-file').click());
-$('#ov-file').addEventListener('change', (e) => {
-  const file = e.target.files[0];
-  if (file) setOverlay({ file, name: file.name });
-  e.target.value = '';
-});
-$('#ov-clear').addEventListener('click', () => setOverlay(null));
-
 // Push the whole state object into the inputs (after a restore).
 function syncInputs() {
   for (const name of ['A', 'B']) {
@@ -237,6 +217,9 @@ function setOnline(on) {
 }
 window.addEventListener('online', () => setOnline(true));
 window.addEventListener('offline', () => setOnline(false));
+// Held for as long as this tab is open: the player asks for it to tell a closed controller from
+// one that is only in the background, where timers are throttled and the pings come late.
+if (navigator.locks) navigator.locks.request('vj-elato-controller', { mode: 'shared' }, () => new Promise(() => {}));
 bus.on('hello', () => sendSync());
 bus.on('status', onStatus);
 bus.on('state', (m) => { adoptPlayerState(m); onStatus(m); });
@@ -308,7 +291,7 @@ function updateDeckStatus(name, s) {
 // live so a deck can be preset before a clip is loaded. Everything the CSS path has
 // (blur included) also exists in the shader, so nothing is disabled on a WebGL deck.
 const GL_ONLY = new Set(['pixelate', 'rgbShift', 'posterize', 'threshold', 'mirror', 'kaleido', 'palette', 'edges', 'halftone', 'dither', 'ledWall', 'ripple', 'spiral', 'glitch',
-  'ascii', 'riso', 'warp', 'radialBlur', 'stretch', 'stretchGrid', 'interference', 'grain', 'lumalines', 'scanMod', 'fisheye', 'photocopy', 'glow', 'rays']);
+  'ascii', 'riso', 'warp', 'radialBlur', 'stretch', 'stretchGrid', 'interference', 'grain', 'lumalines', 'scanMod', 'fisheye', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast']);
 const GL_MASTER = new Set(['feedback', 'fbZoom', 'fbRotate', 'fbHue', 'fbKey', 'fbX', 'fbY', 'fbTilt', 'fbBlur', 'vhs', 'vhsTrack', 'crt', 'crtCurve', 'tvSignal', 'tvVHold', 'tvHHold', 'tvGhost', 'tvDelay', 'tvHum', 'tvBright']);
 function setAvailable(input, on, why) {
   input.disabled = !on;
@@ -324,7 +307,7 @@ function updateAvailability(name, mode, anyGl, anyClip) {
     if (GL_ONLY.has(k)) setAvailable(input, !loaded || mode === 'gl', 'Needs WebGL: this deck plays a stream the browser cannot read. Use a stick clip or the local server.');
   }
   for (const b of $$('[data-cmd], .scrub', el)) b.disabled = !loaded;
-  if (loaded && state.decks[name].clip.gen) $('.scrub', el).disabled = true;      // a generator has no length to scrub
+  if (loaded && (state.decks[name].clip.gen || state.decks[name].clip.cam || state.decks[name].clip.image)) $('.scrub', el).disabled = true;      // a generator, a camera or a still has no length to scrub
   for (const input of $$('[data-master]')) if (GL_MASTER.has(input.dataset.master)) setAvailable(input, !anyClip || anyGl, 'Feedback, VHS, TV and CRT need a deck on WebGL.');
 }
 
@@ -335,10 +318,10 @@ function updateAvailability(name, mode, anyGl, anyClip) {
 function syncPreview(name, s) {
   const d = state.decks[name], pv = preview.videos[name];
   if (d.clip && d.clip.gen) { if (state.live) preview.syncGen(name, s.time || 0, s.paused); return; }
-  if (!state.live || !d.clip || pv.readyState < 1 || !s.ready) return;
+  if (!state.live || !d.clip || d.clip.image || pv.readyState < 1 || !s.ready) return;
   if (s.paused && !pv.paused) pv.pause();
   if (!s.paused && pv.paused && !pv.ended) preview.play(name);
-  if (s.paused || pv.seeking || d.noSeek) return;
+  if (s.paused || pv.seeking || d.noSeek || d.clip.cam) return;          // a camera is live on both sides: nothing to line up
   const drift = Math.abs(pv.currentTime - s.time);
   const now = Date.now();
   if (d.seekAt && now - d.seekAt < 2000) {
@@ -382,18 +365,20 @@ function sendSync() {
     const d = state.decks[name];
     decks[name] = { params: d.params, source: d.source, meta: d.clip ? clipMeta(d.clip) : null, playing: d.playing, time: d.lastTime || preview.videos[name].currentTime || 0 };
   }
-  bus.send('sync', { decks, master: state.master, overlay: state.overlay });
+  bus.send('sync', { decks, master: state.master });
   state.playerHasState = true;
   state.playerNeedsSync = ['A', 'B'].some((n) => state.decks[n].clip && !state.decks[n].source);
 }
-const clipMeta = (c) => ({ skips: state.skipSegments && c.segments ? c.segments.map((s) => [s.start, s.end]) : [], key: c.key, title: c.title, thumb: c.thumb && !c.thumb.startsWith('blob:') ? c.thumb : '', url: c.url || null, localPath: c.local ? c.local.path : (c.localPath || null), in: c.in || 0, out: c.out || null, source: c.source, gen: c.gen || null });
-const clipFromMeta = (m) => ({ key: m.key, title: m.title, thumb: m.thumb, url: m.url, localPath: m.localPath, in: m.in, out: m.out, source: m.source, gen: m.gen || undefined, youtube: m.source === 'youtube', segments: (m.skips || []).map(([start, end]) => ({ start, end })) });
+const clipMeta = (c) => ({ skips: state.skipSegments && c.segments ? c.segments.map((s) => [s.start, s.end]) : [], key: c.key, title: c.title, thumb: c.thumb && !c.thumb.startsWith('blob:') ? c.thumb : '', url: c.url || null, localPath: c.local ? c.local.path : (c.localPath || null), in: c.in || 0, out: c.out || null, source: c.source, gen: c.gen || null, cam: c.cam || null, image: !!c.image });
+const clipFromMeta = (m) => ({ key: m.key, title: m.title, thumb: m.thumb, url: m.url, localPath: m.localPath, in: m.in, out: m.out, source: m.source, gen: m.gen || undefined, cam: m.cam || undefined, image: m.image || undefined, youtube: m.source === 'youtube', segments: (m.skips || []).map(([start, end]) => ({ start, end })) });
 
 $('#open-player').addEventListener('click', () => window.open('player.html', 'vj-elato-player'));
 
 // ---------- resolving and loading clips ----------
 async function resolveSource(clip) {
   if (clip.gen) return { kind: 'gen', gen: clip.gen };
+  if (clip.cam) return { kind: 'cam', deviceId: clip.cam };
+  if (clip.image) return state.proxy && /^https?:/.test(clip.url) && new URL(clip.url).origin !== location.origin ? { kind: 'image', url: proxyUrl(clip.url), via: 'proxy' } : { kind: 'image', url: clip.url };
   const local = clip.local
     || (state.library && clip.url && state.library.byUrl.get(clip.url))
     || (state.library && clip.localPath && state.library.byPath.get(clip.localPath));
@@ -407,6 +392,7 @@ async function resolveSource(clip) {
   if (clip.url) return { kind: 'url', url: clip.url };
   return null;
 }
+const IMAGE_RE = /^[^?#]*\.(png|jpe?g|gif|webp|avif|svg|bmp)([?#]|$)/i;
 const YT_RE = /^(https?:\/\/)?(www\.|m\.)?(youtube\.com\/(watch\?.*v=|shorts\/|live\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/;
 const proxyUrl = (u) => new URL('proxy?url=' + encodeURIComponent(u), location.href).href;
 
@@ -437,7 +423,7 @@ function stallNote(clip, source) {
   if (!mbps) return '';
   return clip.bytes * 8 / clip.duration / 1e6 * 2 > mbps ? ' · may stall' : '';
 }
-const sourceLabel = (src) => !src ? '' : src.kind === 'gen' ? 'generator' : src.kind === 'file' || src.via === 'stick' ? 'stick' : src.via === 'proxy' ? 'proxy' : 'stream';
+const sourceLabel = (src) => !src ? '' : src.kind === 'gen' ? 'generator' : src.kind === 'cam' ? 'camera' : src.kind === 'image' ? 'picture' : src.kind === 'file' || src.via === 'stick' ? 'stick' : src.via === 'proxy' ? 'proxy' : 'stream';
 
 // After a restore: feed the preview stage, and the player where it needs it.
 // A clip that was reachable only as a stream (folder not yet reconnected)
@@ -493,6 +479,7 @@ function setTab(tab) {
   search.placeholder = tab === 'youtube' ? 'Search YouTube, or paste a playlist or channel link, then Enter' : 'Search…';
   fillFilter();
   render();
+  if (tab === 'cam') refreshCameras();
 }
 function fillFilter() {
   filter.innerHTML = '';
@@ -516,14 +503,14 @@ function fillFilter() {
   } else if (state.tab === 'stick' && state.library) {
     const lib = state.library;
     add('all', `All files (${lib.files.length})`);
-    for (const [name, paths] of Object.entries(lib.own)) add('own:' + name, `★ ${name} (${paths.length})`);
-    if (!lib.own.Starred) add('own:Starred', '★ Starred (0)');
-    for (const [name, paths] of lib.folders) add('folder:' + name, `📁 ${name} (${paths.length})`);
+    for (const [name, paths] of Object.entries(lib.own)) add('own:' + name, `Mine · ${name} (${paths.length})`);
+    if (!lib.own.Starred) add('own:Starred', 'Mine · Starred (0)');
+    for (const [name, paths] of lib.folders) add('folder:' + name, `Folder · ${name} (${paths.length})`);
     for (const [name, paths] of lib.collections) add('tag:' + name, `Destockd · ${name} (${paths.length})`);
   } else if (state.tab === 'stick') {
     add('all', 'All files');
   }
-  filter.classList.toggle('hidden', state.tab === 'url' || state.tab === 'youtube' || state.tab === 'gen');
+  filter.classList.toggle('hidden', state.tab === 'url' || state.tab === 'youtube' || state.tab === 'gen' || state.tab === 'cam');
 }
 search.addEventListener('input', debounce(render, 120));
 filter.addEventListener('change', render);
@@ -569,6 +556,8 @@ function currentClips() {
     }
   } else if (state.tab === 'youtube') {
     for (const e of state.ytResults) out.push({ key: 'yt:' + e.id, source: 'youtube', youtube: true, title: e.title, url: `https://www.youtube.com/watch?v=${e.id}`, thumb: e.thumb || '', duration: e.duration, sub: `${e.channel || ''}${e.duration ? ' · ' + fmtTime(e.duration) : ''}` });
+  } else if (state.tab === 'cam') {
+    for (const c of state.cameras || []) if (!terms.length || match(c.title.toLowerCase())) out.push(c);
   } else if (state.tab === 'gen') {
     for (const g of GENERATORS) if (!terms.length || match(`${g.title} ${g.sub}`.toLowerCase())) out.push(genClip(g));
   } else if (state.tab === 'stick' && state.library) {
@@ -607,6 +596,30 @@ function queueGenThumbs() {
   };
   setTimeout(next, 0);
 }
+// Cameras as library entries: whatever the browser lists as a video input (a webcam, a capture
+// stick, a phone through a webcam app). Their names and ids are only given out once camera
+// access is allowed, so the first visit to the tab asks for it by opening a camera for a moment.
+// drawn, not typed: a symbol character is only there if some installed font has it, and on a bare Linux it is a box
+const ICON_STAR = '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 .8l1.6 3.3 3.6.5-2.6 2.5.6 3.6L6 9l-3.2 1.7.6-3.6L.8 4.600l3.600-.5z"/></svg>';
+const ICON_KEEP = '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1v6M3.300 4.800 6 7.500l2.700-2.700M2 10.500h8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const CAM_THUMB = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90"><rect width="160" height="90" fill="#15151a"/><rect x="52" y="30" width="40" height="30" rx="5" fill="none" stroke="#ffb347" stroke-width="3"/><path d="M92 41l16-9v26l-16-9z" fill="none" stroke="#ffb347" stroke-width="3" stroke-linejoin="round"/></svg>');
+async function refreshCameras() {
+  const md = navigator.mediaDevices;
+  const cams = async () => (await md.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+  state.camNote = '';
+  try {
+    if (!md || !md.enumerateDevices) throw new Error('none');
+    let list = await cams();
+    if (list.length && list.some((d) => !d.deviceId || !d.label)) {
+      state.camNote = 'Waiting for camera access: answer the question the browser asks.'; render();
+      try { const s = await md.getUserMedia({ video: true, audio: false }); for (const t of s.getTracks()) t.stop(); list = await cams(); state.camNote = ''; }
+      catch (e) { list = []; state.camNote = e && e.name === 'NotAllowedError' ? 'Camera access is blocked for this page. Allow it with the camera icon in the address bar, then open this tab again.' : `No camera could be opened (${(e && e.message) || e}).`; }
+    }
+    state.cameras = list.filter((d) => d.deviceId).map((d, i) => ({ key: 'cam:' + d.deviceId, source: 'cam', cam: d.deviceId, title: d.label || `Camera ${i + 1}`, sub: 'live camera', thumb: CAM_THUMB }));
+  } catch { state.cameras = []; state.camNote = 'This browser gives no camera access here.'; }
+  if (state.tab === 'cam') render();
+}
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', () => { if (state.tab === 'cam') refreshCameras(); });
 function* localDestockd() {
   const cat = state.catalogs.destockd;
   const byUrl = new Map();
@@ -668,6 +681,7 @@ function render() {
   }
   if (state.tab === 'mia' && filter.value === 'describe' && !clips.length) { results.innerHTML = `<div class="notice">${state.miaStatus || 'Describe a shot in the search box and press Enter: "a crowd cheering", "neon sign at night", "hands on a keyboard".'}</div>`; return; }
   if (state.tab === 'youtube' && !clips.length) { results.innerHTML = `<div class="notice">${!state.online ? 'Offline: YouTube is not reachable. Cached YouTube clips are in the Library tab.' : state.proxy && state.proxy.youtube ? 'Type a search above and press Enter.' : 'YouTube needs the local server with yt-dlp (run from the stick).'}</div>`; return; }
+  if (state.tab === 'cam' && !clips.length) { results.innerHTML = `<div class="notice">${escapeHtml(state.camNote || (state.cameras ? 'No camera found. Plug one in (a webcam, a capture stick, or a phone running a webcam app) and it shows up here.' : 'Looking for cameras…'))}</div>`; return; }
   if (!clips.length) { results.innerHTML = `<div class="notice">${!state.online && (state.tab === 'destockd' || state.tab === 'spelunkr') ? 'Offline: showing only clips that are on the stick, and none match.' : 'Nothing matches.'}</div>`; return; }
   const frag = document.createDocumentFragment();
   for (const c of clips) frag.appendChild(card(c));
@@ -684,10 +698,13 @@ function card(c) {
     : c.source === 'destockd' ? `${c.shot}${c.bytes ? ' · ' + fmtBytes(c.bytes) : ''}`
     : c.source === 'mia' ? `${fmtTime(c.duration)} · ${c.colour ? 'colour' : 'b/w'}${c.aspect ? ' · ' + c.aspect : ''}${c.score ? ' · match ' + Math.round(c.score * 100) + '%' : ''}` : (c.sub || '');
   const starred = local && inOwn('Starred', local.path);
+  // keep: for a clip that only streams, or one the cache holds for now (it may be evicted there)
+  const canKeep = !!(state.proxy && state.proxy.keep && !state.serverLost && !c.gen && /^https?:/.test(c.url || '') && (!local || local.cached));
+  const keepBtn = canKeep ? `<button class="keep" title="${local ? 'In the cache for now. Keep: move it into the clips folder for good' : 'Keep: download it into the clips folder for good'}">${ICON_KEEP}</button>` : '';
   el.innerHTML = `
     <img loading="lazy" src="${local ? '' : ((c.gen ? genThumbs[c.gen] : c.thumb) || '')}" alt="">
     ${local ? '<span class="local">stick</span>' : ''}
-    <div class="actions">${local ? `<button class="star${starred ? ' on' : ''}" title="Starred collection on the stick">★</button>` : ''}<button data-deck="A">A</button><button data-deck="B">B</button></div>
+    <div class="actions">${local ? `<button class="star${starred ? ' on' : ''}" title="Starred collection on the stick">${ICON_STAR}</button>` : ''}${keepBtn}<button data-deck="A">A</button><button data-deck="B">B</button></div>
     <div class="meta"><div class="name">${escapeHtml(c.source === 'destockd' ? c.film : c.title)}</div><div class="sub">${escapeHtml(sub)}</div></div>`;
   if (local) {
     const img = $('img', el);
@@ -696,6 +713,8 @@ function card(c) {
     img._load = () => thumbFor(c).then((u) => { if (u) img.src = u; });
   }
   el.addEventListener('click', async (e) => {
+    const keep = e.target.closest('button.keep');
+    if (keep) { keepClip(c, keep); return; }
     const star = e.target.closest('button.star');
     if (star) { await toggleOwn('Starred', local.path); star.classList.toggle('on', inOwn('Starred', local.path)); return; }
     const b = e.target.closest('button[data-deck]');
@@ -703,6 +722,32 @@ function card(c) {
     if (c.youtube && !c.segments) loadYoutube(deck, c.url, $('#yt-status')); else loadClip(deck, c);
   });
   return el;
+}
+// Keep a streamed clip for good: the server moves it out of its cache, or downloads it, into the
+// clips folder (see Keeper in serve.py). The button shows the progress; when it is done the
+// library is read again and the card turns local.
+const keeping = new Set();
+async function keepClip(c, btn) {
+  if (keeping.has(c.url)) return;
+  keeping.add(c.url);
+  const show = (text, tip) => { btn.textContent = text; if (tip) btn.title = tip; };
+  const title = c.source === 'destockd' ? `${c.film} · ${c.shot}` : c.title;
+  show('…', 'Keeping…');
+  try {
+    let j = await (await fetch(new URL('stick/keep', location.href), { method: 'POST',
+      body: JSON.stringify({ url: c.url, title, source: c.source, thumb: /^https?:/.test(c.thumb || '') ? c.thumb : '' }) })).json();
+    while (j.state === 'working') {
+      await new Promise((r) => setTimeout(r, 1000));
+      j = await (await fetch(new URL('stick/keep?url=' + encodeURIComponent(j.url), location.href), { cache: 'no-store' })).json();
+      if (j.state === 'working' && j.size) show(Math.floor(j.got / j.size * 100) + '%');
+    }
+    if (j.state !== 'done') throw new Error(j.error || 'the server lost track of it');
+    log.info('clip.keep', `kept "${title}" (${j.how})`, { file: j.file });
+    await useServerLibrary();                    // draws the cards again: this one is local now
+  } catch (e) {
+    show('!', 'Could not keep it: ' + e.message);
+    log.error('clip.keep', `could not keep "${title}": ${e.message}`, { url: c.url });
+  } finally { keeping.delete(c.url); }
 }
 const thumbObserver = new IntersectionObserver((entries) => {
   for (const en of entries) if (en.isIntersecting && en.target._load) { thumbObserver.unobserve(en.target); en.target._load(); en.target._load = null; }
@@ -712,7 +757,9 @@ $('#url-load').addEventListener('click', async () => {
   const url = $('#url-input').value.trim();
   if (!url) return;
   const yt = YT_RE.exec(url);
-  if (!yt) { loadClip($('#target-deck').value, { key: 'url:' + url, source: 'url', title: url.split('/').pop() || url, url, thumb: '' }); return; }
+  // a link to a picture loads as a still, a one-frame clip; the picture is its own thumbnail
+  const image = !yt && IMAGE_RE.test(url);
+  if (!yt) { loadClip($('#target-deck').value, { key: 'url:' + url, source: 'url', title: url.split(/[?#]/)[0].split('/').pop() || url, url, thumb: image ? url : '', image }); return; }
   loadYoutube($('#target-deck').value, url, $('#url-status'));
 });
 
@@ -762,6 +809,12 @@ async function miaSearch(q) {
 }
 state.miaResults = []; state.miaStatus = '';
 $('#yt-search').addEventListener('click', () => youtubeSearch(search.value.trim()));
+// The name an iPhone gave a video sent straight to YouTube (2009-2012): searching one at random
+// brings up raw, unedited clips of everyday life. The results are shown to pick from, not played blind.
+$('#yt-random').addEventListener('click', () => {
+  search.value = '"IMG_' + String(1 + Math.floor(Math.random() * 9999)).padStart(4, '0') + '"';
+  youtubeSearch(search.value);
+});
 search.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   if (state.tab === 'youtube') youtubeSearch(search.value.trim());
@@ -917,7 +970,7 @@ function paramRange(deck, key) {
   if (input.tagName === 'SELECT') return { steps: [...input.options].map((o) => (isNaN(Number(o.value)) ? o.value : Number(o.value))) };
   if (input.type === 'checkbox') return { steps: [false, true] };
   if (input.dataset.steps) return { steps: input.dataset.steps.split(',').map(Number) };
-  return { min: parseFloat(input.min), max: parseFloat(input.max), step: parseFloat(input.step) || 0 };
+  return { min: parseFloat(input.min), max: parseFloat(input.max), step: parseFloat(input.step) || 0, wrap: 'wrap' in input.dataset };
 }
 function masterRange(key) {
   const input = $(`[data-master=${key}]`);
@@ -1042,7 +1095,6 @@ function escapeHtml(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&am
   $('#show-enabled').checked = state.show.enabled; $('#show-idle').value = state.show.idle; $('#show-preview').checked = state.show.preview;
   $('#skip-segments').checked = state.skipSegments;
   syncInputs();
-  kvGet('overlay').then((src) => { if (src && src.file) setOverlay(src, false); }).catch(() => {});
   bus.send('state?');
   setTimeout(async () => {
     await restoreLibrary();

@@ -6,9 +6,9 @@
 //   uv  0..1 over the picture, y up
 //   p   centred, y from -1 to 1, x scaled by the aspect ratio
 // with the uniforms time (seconds, runs at the deck's speed, stops on pause), a, b, c (the deck's
-// three generator sliders, 0..1, 0.5 in the middle), size (pixels) and, for the two that draw a
+// three generator sliders, 0..1, 0.5 in the middle), size (pixels) and, for one that draws a
 // picture, img / imgSize / hasImg. `params` names the three sliders; `uses` says which picture
-// the stage hands over: 'overlay' the master's overlay image, 'text' the deck's own text.
+// the stage hands over: 'text' the deck's own text, 'logo' the drawing from drawLogo.
 
 export const GEN_DEFAULTS = { genA: 0.5, genB: 0.5, genC: 0.5, genText: 'VJ ELATO' };
 
@@ -194,7 +194,53 @@ vec3 gen(vec2 uv, vec2 p) {
 }`,
   },
   {
-    id: 'logo', title: 'Bouncing logo', sub: 'the overlay image (or a ring) bouncing off the edges, a new colour at every hit', params: ['size', 'tint', 'colour'], uses: 'overlay',
+    // Rows of lines, each lifted into peaks in the middle, the nearer hiding the farther:
+    // the look of a stacked plot of radio pulses.
+    id: 'ridges', title: 'Ridgelines', sub: 'stacked lines with shifting peaks, the near ones hiding the far', params: ['lines', 'height', 'colour'],
+    body: `float ridge(float x, float row) {
+  float env = exp(-pow(x / 0.5, 2.0) * 1.6);                                  // the peaks crowd the middle
+  float n = noise(vec2(x * 7.0 + row * 13.7, time * 0.45 + row * 0.31));
+  float m = noise(vec2(x * 19.0 - row * 5.3, time * 0.8 + row));
+  return env * (pow(n, 2.2) * 1.5 + m * 0.25) + m * 0.03;
+}
+vec3 gen(vec2 uv, vec2 p) {
+  float n = floor(mix(14.0, 60.0, a)), gap = 1.7 / n, amp = gap * mix(1.0, 7.0, b);
+  if (abs(p.x) > 1.25) return vec3(0.0);
+  float j0 = floor((p.y + 0.85) / gap), v = 0.0;
+  for (float k = 7.0; k >= 0.0; k--) {             // from the nearest row that could reach this pixel, back to its own
+    float j = j0 - k;
+    if (j < 0.0 || j >= n) continue;
+    float top = -0.85 + j * gap + amp * ridge(p.x, j);
+    float d = p.y - top;
+    if (abs(d) < gap * 0.07 + 1.5 / size.y) { v = 1.0; break; }
+    if (d < 0.0) break;                            // under this ridge: hidden
+  }
+  return hsv(c, abs(c - 0.5) * 2.0, 1.0) * v;      // white in the middle of the colour slider
+}`,
+  },
+  {
+    // A guilloche: one wavy ring drawn many times, each copy a little out of step with the last,
+    // so the copies weave into a rosette that turns and breathes.
+    id: 'rosette', title: 'Rosette', sub: 'woven rings of petals, turning and breathing', params: ['petals', 'weave', 'colour'],
+    body: `vec3 gen(vec2 uv, vec2 p) {
+  float r = length(p), th = atan(p.y, p.x);
+  float k = floor(mix(3.0, 14.0, a) + 0.5), spread = mix(0.05, 1.0, b) * 2.0 * PI / k;
+  float breathe = 0.28 + 0.1 * sin(time * 0.37);
+  vec3 col = vec3(0.0);
+  for (float i = 0.0; i < 16.0; i++) {
+    float ph = k * th + i / 16.0 * spread * k + time * (0.25 + 0.02 * i);
+    float rr = 0.2 + 0.52 * i / 16.0 * 0.6 + 0.3;                              // rings from the middle outwards
+    float R = rr * (0.62 + breathe * cos(ph));
+    float dR = rr * breathe * k * sin(ph);                                      // slope of the ring, to keep the line one width
+    float d = abs(r - R) / sqrt(1.0 + dR * dR / max(r * r, 1e-4));
+    float line = smoothstep(2.2 / size.y * 2.0, 0.0, d) + 0.18 * exp(-d * 45.0);
+    col += hsv(fract(c + i * 0.018), 0.75, 1.0) * line;
+  }
+  return col * 0.85;
+}`,
+  },
+  {
+    id: 'logo', title: 'Bouncing DVD logo', sub: 'the idle screen of a DVD player: the logo bouncing off the edges, a new colour at every hit', params: ['size', 'tint', 'colour'], uses: 'logo',
     body: `vec3 gen(vec2 uv, vec2 p) {
   float s = mix(0.08, 0.5, a);
   vec2 half_ = vec2(s * (hasImg > 0.5 ? imgSize.x / imgSize.y : 1.0), s);
@@ -228,6 +274,28 @@ export const genShader = (g) => HEAD + g.body + TAIL;
 
 // The text of a text generator as a picture: white on clear, one line. Returns the canvas, or
 // null for empty text.
+// The bouncing logo's picture: the look of the mark a DVD player shows when left idle, drawn here
+// from system fonts (slanted heavy letters over a flat disc with VIDEO cut out of it), white on
+// clear so the shader can tint it.
+export function drawLogo(canvas) {
+  canvas.width = 512; canvas.height = 300;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, 512, 300);
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  ctx.save();
+  ctx.translate(256, 178); ctx.transform(1.12, 0, -0.2, 1, 0, 0);          // wider, and leaning to the right
+  ctx.font = '900 190px "Arial Black", Impact, "Helvetica Neue", Arial, sans-serif';
+  ctx.fillText('DVD', 0, 0, 440);
+  ctx.restore();
+  ctx.beginPath(); ctx.ellipse(256, 236, 236, 44, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.font = '900 40px "Arial Black", Impact, "Helvetica Neue", Arial, sans-serif';
+  const word = 'VIDEO', step = 52;
+  for (let i = 0; i < word.length; i++) ctx.fillText(word[i], 256 + (i - (word.length - 1) / 2) * step, 251);
+  ctx.globalCompositeOperation = 'source-over';
+  return canvas;
+}
+
 export function drawText(canvas, text) {
   text = String(text ?? '').trim().slice(0, 80);
   if (!text) return null;

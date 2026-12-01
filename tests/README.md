@@ -17,25 +17,34 @@ Scenarios:
   plays on WebGL, a Destockd stream falls back to the CSS layer, deck and master effects
   change the picture, the TV set slides, rolls and breaks up a paused picture, the VHS
   tape, the CRT tube and the feedback blur, vanishing point and key each change it, and a
-  reset leaves it untouched, each of the 22 deck looks (palette, edges, halftone … light rays)
-  changes it and leaves it untouched at zero, LED wall and halftone layer, an overlay image
-  shows on the output and in the preview, moves, bounces and clears, strobe blinks, the crossfader is linear, reset fx resets,
-  the generators tab lists eleven generators with thumbnails, each draws a moving picture, a paused one holds still and
+  reset leaves it untouched, each of the 25 deck looks (palette, edges, halftone … colour cast)
+  changes it and leaves it untouched at zero, LED wall and halftone layer, strobe blinks, the crossfader is linear, reset fx resets,
+  the generators tab lists thirteen generators with thumbnails, each draws a moving picture, a paused one holds still and
   answers its slider and a deck look, and the text generator draws what is typed.
 - **reload** – reloading the controller restores clips and settings, leaves the player
   playing and resumes the previews in sync; reloading the player resumes where it was.
 - **crop** – the 4:3 bars button trims the pillarbox so cover differs from contain.
 - **proxy** – a Destockd stream goes through the local proxy and plays on WebGL, fetch on play
-  stores the whole clip in the cache, a second play comes from the cache, the toggle reaches the server.
+  stores the whole clip in the cache, a second play comes from the cache, the toggle reaches the server,
+  keep moves the cached clip into the clips folder (and it still plays), and a card's keep button downloads
+  a clip that was not cached and turns the card local.
 - **youtube** – a YouTube link resolves through yt-dlp and plays on WebGL (skipped without yt-dlp).
 - **adapt** – with a faked 1.2 Mbps link the server picks a rendition below 720p.
 - **stick** – the server lists the tool folder's `clips` (no folder picker), a clip without a sibling image gets a
   grabbed thumbnail, plays as a same-origin URL on WebGL, and the star writes the collections file.
 - **search** – the YouTube tab searches through yt-dlp, a result plays through the proxy, and a
-  resolve carries a SponsorBlock segment list.
+  resolve carries a SponsorBlock segment list, Random IMG searches a random `IMG_nnnn` and lists the results,
+  and the page's text cannot be selected while a text box's can.
 - **unplug** – with the stick simulated absent (the server's `--unplug-flag`) the server reports it,
   stick requests answer 503 and the controller shows it; when it is back the library rescans and a
   playing stick clip is still playing.
+- **camera** – with Chrome's fake capture device: the Cameras tab lists it, it plays live on WebGL, takes a deck look,
+  pause freezes it, both decks show it at once, and a reloaded player opens it again.
+- **picture** – a link to a picture in the URL tab loads as a still on WebGL, shows in the preview, takes a deck look,
+  has no scrub bar, a reloaded player gets it back, and an animated GIF plays its frames and holds on pause.
+- **midi** – synthetic messages from the Mixtrack Pro map: crossfader, soft takeover, toggles, momentary buttons,
+  the shift layer, the jog wheel turning the picture past 180 degrees and on, the fill factor of a turned picture,
+  and the browse encoder.
 - **logging** – a load and a failed load from both pages and the server's own header land in the
   session file in the tool folder's `logs`, nothing is written above that folder, and there is no status chatter.
 
