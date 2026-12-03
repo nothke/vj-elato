@@ -240,6 +240,92 @@ vec3 gen(vec2 uv, vec2 p) {
 }`,
   },
   {
+    // The weave itself: four dark and four light threads each way in a 2/2 twill, which is what
+    // makes the broken checks with their diagonal teeth.
+    id: 'houndstooth', title: 'Houndstooth', sub: 'broken checks with diagonal teeth, drifting and rippling like cloth', params: ['scale', 'ripple', 'colour'],
+    body: `float sq(float t, float w) { float f = fract(t); return smoothstep(0.0, w, f) - smoothstep(0.5, 0.5 + w, f); }   // 1 over the first half of each unit
+vec3 gen(vec2 uv, vec2 p) {
+  vec2 q = p * mix(1.5, 9.0, a);
+  q += b * b * 0.6 * vec2(sin(q.y * 1.3 + time * 0.9), sin(q.x * 1.1 - time * 0.7));
+  q += time * vec2(0.15, 0.1);
+  vec2 w = fwidth(q) * 1.2;
+  float weft = sq((q.x - q.y) * 2.0, (w.x + w.y) * 2.0);         // where the crossing thread lies on top
+  float dark = mix(sq(q.x, w.x), sq(q.y, w.y), weft);
+  vec3 ink = mix(vec3(0.05), hsv(c, 0.85, 0.5), abs(c - 0.5) * 2.0);   // black in the middle of the colour slider
+  return mix(vec3(0.93, 0.91, 0.86), ink, dark);
+}`,
+  },
+  {
+    // The Palestinian scarf: a field of fishnet, and between the fields a branch of olive leaves
+    // framed by thin and bold lines.
+    id: 'keffiyeh', title: 'Keffiyeh', sub: 'the Palestinian scarf: fishnet, olive leaves and bold lines, swaying', params: ['scale', 'sway', 'colour'],
+    body: `float net(vec2 q) {                 // rows of waves, each the mirror of the next, touching at the crests
+  float d = 1e3;
+  for (float k = -1.0; k <= 1.0; k++) {
+    float row = floor(q.y) + k;
+    float s = mod(row, 2.0) < 0.5 ? 1.0 : -1.0;
+    float slope = 0.5 * PI * sin(PI * q.x);
+    d = min(d, abs(q.y - (row + 0.5 + s * 0.5 * cos(PI * q.x))) / sqrt(1.0 + slope * slope));
+  }
+  vec2 n = floor(q + 0.5);                                              // a knot where two waves meet
+  if (mod(n.x + n.y, 2.0) > 0.5) d = min(d, length(q - n) - 0.1);
+  return d - 0.075;
+}
+vec3 gen(vec2 uv, vec2 p) {
+  vec2 q = p * mix(7.0, 30.0, a);
+  q += b * b * 1.2 * vec2(sin(q.y * 0.45 + time * 1.1), sin(q.x * 0.35 - time * 0.8));
+  q.y += time * 0.35;
+  float w = length(fwidth(q)) * 0.8;
+  float band = floor(q.y / 16.0), m = q.y - band * 16.0, d;
+  if (m < 10.0) d = max(net(q), max(0.25 - m, m - 9.75));
+  else {
+    float t = abs(m - 13.0);
+    d = min(abs(t - 1.65) - 0.1, abs(t - 2.35) - 0.3);                    // a thin line and a bold one on each side
+    d = min(d, t - 0.06);                                               // the stem
+    float x = q.x + time * (mod(band, 2.0) < 0.5 ? 0.5 : -0.5);
+    vec2 v = vec2((fract(x / 1.2) - 0.5) * 1.2, t - 0.62);
+    v = vec2(v.x + v.y, v.y - v.x) * 0.7071;                            // leaves lean 45 degrees off the stem
+    d = min(d, abs(v.y) - 0.2 * (1.0 - v.x * v.x / 0.36));
+  }
+  vec3 ink = mix(vec3(0.05), hsv(c, 0.9, 0.7), abs(c - 0.5) * 2.0);     // black in the middle, red at both ends
+  return mix(vec3(0.95, 0.94, 0.9), ink, smoothstep(w, -w, d));
+}`,
+  },
+  {
+    // After the moquette of bus and tram seats: a dark velour ground strewn with small bright
+    // dashes, squiggles, triangles, rings and dots at every angle.
+    id: 'moquette', title: 'Seat fabric', sub: 'bus-seat moquette: bright dashes, squiggles and triangles strewn on dark velour', params: ['scale', 'shuffle', 'colour'],
+    body: `vec3 dye(float h) {
+  return h < 0.22 ? vec3(1.0, 0.8, 0.1) : h < 0.44 ? vec3(0.95, 0.3, 0.15) : h < 0.66 ? vec3(0.1, 0.75, 0.7)
+       : h < 0.84 ? vec3(0.85, 0.2, 0.55) : vec3(0.75, 0.8, 0.92);
+}
+vec3 gen(vec2 uv, vec2 p) {
+  vec2 q0 = p * mix(2.0, 9.0, a);
+  q0.x += time * 0.25;
+  vec3 col = hsv(fract(0.63 + c - 0.5), 0.75, 0.2) * (0.8 + 0.4 * noise(q0 * vec2(70.0, 16.0)));   // the pile of the velour
+  for (float l = 0.0; l < 2.0; l++) {                 // two layers of cells of different size, so no grid shows
+    vec2 q = q0 * (1.0 + l * 0.37) + l * vec2(3.7, 1.9);
+    float w = length(fwidth(q));
+    vec2 id = floor(q) + l * 31.0, f = fract(q) - 0.5;
+    float h = hash(id + 0.5);
+    float tick = floor(time * b * b * 1.5 + h * 9.0);                   // each cell redraws at its own moment
+    vec2 r = vec2(hash(id + vec2(tick * 2.3, 4.1)), hash(id + vec2(7.7, tick * 1.9)));
+    f -= (vec2(hash(id + 13.3 + tick), hash(id + 21.9 + tick)) - 0.5) * 0.16;
+    float ang = r.x * 40.0 + time * (h - 0.5) * 0.8, cs = cos(ang), sn = sin(ang);
+    f = vec2(cs * f.x - sn * f.y, sn * f.x + cs * f.y);
+    float kind = floor(r.y * 7.0), d;
+    if (kind < 1.0) d = length(vec2(max(abs(f.x) - 0.26, 0.0), f.y)) - 0.055;                          // dash
+    else if (kind < 2.0) d = max(abs(f.y - 0.09 * sin(f.x * 20.0)) / sqrt(1.0 + 3.24 * pow(cos(f.x * 20.0), 2.0)) - 0.04, abs(f.x) - 0.3);   // squiggle
+    else if (kind < 3.0) d = max(abs(f.x) * 0.866 + f.y * 0.5, -f.y) - 0.13;                            // triangle
+    else if (kind < 4.0) d = abs(length(f) - 0.19) - 0.045;                                             // ring
+    else if (kind < 5.0) d = length(f) - 0.1;                                                           // dot
+    else continue;
+    col = mix(col, dye(fract(r.x * 13.0 + r.y * 5.0)), smoothstep(w, -w, d));
+  }
+  return col;
+}`,
+  },
+  {
     id: 'logo', title: 'Bouncing DVD logo', sub: 'the idle screen of a DVD player: the logo bouncing off the edges, a new colour at every hit', params: ['size', 'tint', 'colour'], uses: 'logo',
     body: `vec3 gen(vec2 uv, vec2 p) {
   float s = mix(0.08, 0.5, a);

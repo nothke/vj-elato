@@ -19,7 +19,7 @@ Scenarios:
   tape, the CRT tube with its tube types and colour fringes, and the feedback blur, vanishing point and key each change it, and a
   reset leaves it untouched, each of the 26 deck looks (palette, edges, halftone … colour cast)
   changes it and leaves it untouched at zero, LED wall and halftone layer, strobe blinks, the crossfader is linear, reset fx resets,
-  the generators tab lists thirteen generators with thumbnails, each draws a moving picture, a paused one holds still and
+  the generators tab lists sixteen generators with thumbnails, each draws a moving picture, a paused one holds still and
   answers its slider and a deck look, and the text generator draws what is typed.
 - **reload** – reloading the controller restores clips and settings, leaves the player
   playing and resumes the previews in sync; reloading the player resumes where it was.

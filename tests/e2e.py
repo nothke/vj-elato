@@ -200,11 +200,10 @@ async def smoke(ctx, check, logs):
         listed = True
     except Exception:
         listed = False
-    check("generators tab lists thirteen generators with drawn thumbnails", listed, await ctrl.evaluate("[...document.querySelectorAll('#results .card img')].map(i => i.src.slice(0, 5))"))
+    check("generators tab lists sixteen generators with drawn thumbnails", listed, await ctrl.evaluate("[...document.querySelectorAll('#results .card img')].map(i => i.src.slice(0, 5))"))
     gens = {}
-    await ctrl.select_option("#target-deck", "A")       # the A / B buttons only show on hover: click the card itself
-    for g in ("tunnel", "starfield", "grid", "bars", "nebula", "fractalgrid", "moire", "rug", "ridges", "rosette", "logo", "text", "plasma"):
-        await ctrl.click(f"#results .card[data-key='gen:{g}'] img"); await ctrl.wait_for_timeout(700)
+    for g in ("tunnel", "starfield", "grid", "bars", "nebula", "fractalgrid", "moire", "rug", "ridges", "rosette", "houndstooth", "keffiyeh", "moquette", "logo", "text", "plasma"):
+        await ctrl.evaluate(f"document.querySelector(\"#results .card[data-key='gen:{g}'] button[data-deck=A]\").click()"); await ctrl.wait_for_timeout(700)
         a = gray(await player.screenshot()); await ctrl.wait_for_timeout(800); b = gray(await player.screenshot())
         gens[g] = [max(a), diff(a, b)]
     st = await ctrl.evaluate(PLAYER_STATUS)
