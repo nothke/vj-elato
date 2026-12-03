@@ -460,6 +460,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'b' || e.key === 'B') { const cb = $('#blackout'); cb.checked = !cb.checked; setMaster('blackout', cb.checked); }
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     if (e.target.matches('input[type=range]')) return;
+  if ((e.key === 'i' || e.key === 'I') && !e.ctrlKey && !e.metaKey && !e.altKey) setBar(!document.body.classList.contains('bar-off'));
     const cf = $('#crossfade');
     const v = Math.min(1, Math.max(0, parseFloat(cf.value) + (e.key === 'ArrowRight' ? 0.05 : -0.05)));
     setInput(cf, v); setMaster('crossfade', v); e.preventDefault();
@@ -470,6 +471,16 @@ function toggleDeck(name) { command(state.decks[name].playing ? 'pause' : 'play'
 // ---------- library ----------
 const results = $('#results'), search = $('#search'), filter = $('#filter'), count = $('#count');
 const tabs = $$('.tabs button');
+// The top bar is setup and status; during a show it is hidden and only warnings float in the corner.
+const BAR_KEY = 'vj-elato-bar-off';
+function setBar(off) {
+  document.body.classList.toggle('bar-off', off);
+  $('#bar-toggle').innerHTML = off ? 'info <kbd>I</kbd>' : 'hide <kbd>I</kbd>';
+  $('#bar-toggle').title = off ? 'Show the top bar. Key: I' : 'Hide this bar; warnings and blackout stay visible. Key: I';
+  try { localStorage.setItem(BAR_KEY, off ? '1' : ''); } catch { /* storage blocked */ }
+}
+$('#bar-toggle').addEventListener('click', () => setBar(!document.body.classList.contains('bar-off')));
+try { setBar(localStorage.getItem(BAR_KEY) === '1'); } catch { setBar(false); }
 for (const t of tabs) t.addEventListener('click', () => setTab(t.dataset.tab));
 function setTab(tab) {
   state.tab = tab;

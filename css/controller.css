@@ -28,6 +28,11 @@ header > * { flex: none; white-space: nowrap; }
 header > .spacer { flex: 1; }
 header > #gpu-status, header > #folder-status { flex: 0 1 auto; min-width: 0; max-width: 34ch; overflow: hidden; text-overflow: ellipsis; }
 header .proxy > * { flex: none; white-space: nowrap; }
+/* bar hidden (key I): only what needs attention floats in the corner, the page gets the height back */
+body.bar-off header { position: fixed; bottom: 6px; left: 8px; z-index: 50; flex-wrap: nowrap; gap: 6px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 8px; opacity: .92; }
+body.bar-off header > * { display: none; }
+body.bar-off header > .pill.off, body.bar-off header > #folder-hint, body.bar-off header > #bar-toggle { display: block; }
+body.bar-off header > .toggle:has(#blackout:checked) { display: flex; color: var(--bad); }
 .brand { font-weight: 700; letter-spacing: .04em; color: var(--accent); margin-right: 6px; }
 .pill { padding: 2px 10px; border-radius: 999px; font-size: 12px; border: 1px solid var(--line); }
 .pill.on { color: var(--ok); border-color: var(--ok); }
