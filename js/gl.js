@@ -47,6 +47,7 @@ uniform vec2 crop;          // fraction trimmed from each side (x) and top/botto
 //   photocopy   a photocopied print: sharpened, grain under a steep curve, warm ink on cream paper
 //   glow, rays  light bleeding around bright areas; streaks of it from the middle of the picture
 //   glass, rim  the picture's brightness taken as relief: refracted through it; lit from the side
+//   relief      embossed like pressed metal: each scanline loses its slow brightness, the rest is overdriven over grey
 //   colorCast   a coloured gel, the slider picks the colour
 /*LOOKS*/
 
@@ -319,6 +320,22 @@ void main() {
     col += vec3(1.0, 0.95, 0.85) * clamp(lit, 0.0, 1.0) * 1.6 * rim;
     col *= 1.0 - clamp(-lit, 0.0, 1.0) * 0.7 * rim;
   }
+  if (relief > 0.0) {
+    // Pressed metal, the way a video signal embosses when its slow part is taken away: along each
+    // scanline the brightness loses its running average to the left (so every edge throws light
+    // one way and a drooping shadow the other), a smaller share against the line above lights top
+    // edges, and what is left is driven over mid-grey until it clips.
+    vec2 e = k720 / outSize * s;
+    float here = luma(sampleTex(t).rgb), avg = 0.0, wsum = 0.0;
+    for (float i = 1.0; i <= 8.0; i++) {
+      float w = exp(-0.32 * i);
+      avg += w * luma(sampleTex(t - vec2(e.x * 2.5 * i, 0.0)).rgb); wsum += w;
+    }
+    float hp = (here - avg / wsum) + 0.4 * (here - luma(sampleTex(t - vec2(0.0, e.y * 2.0)).rgb));
+    float v = clamp(0.5 + hp * mix(1.5, 16.0, relief * relief) * contrast, 0.0, 1.0);
+    vec3 emb = vec3(v) * brightness + (col - vec3(l)) * 0.2 * (1.0 - relief);   // a trace of the colour while the look is light
+    col = mix(col, emb, smoothstep(0.0, 0.25, relief));
+  }
   if (photocopy > 0.0) {
     // Sharpen first (an unsharp mask over a small cross), then add grain and only then run the
     // steep curve: the grain decides which side of the curve a mid-tone pixel lands on, so
@@ -327,7 +344,9 @@ void main() {
     float nb = 0.25 * (luma(sampleTex(t + vec2(e.x, 0.0)).rgb) + luma(sampleTex(t - vec2(e.x, 0.0)).rgb)
                      + luma(sampleTex(t + vec2(0.0, e.y)).rgb) + luma(sampleTex(t - vec2(0.0, e.y)).rgb));
     nb = (nb * brightness - 0.5) * contrast + 0.5;
-    float y = l + (l - nb) * 1.5;
+    // the copy is made of the picture as the looks before this one left it: light from glow, the
+    // rays and the rim lamp burns out to paper white (they were lost when the copy read only the source)
+    float y = luma(col) + (l - nb) * 1.5;
     float tick = floor(time * 12.0) * 5.17;               // the grain is redrawn 12 times a second
     float fine = hash(scr + tick) - 0.5, clump = hash(floor(scr / max(2.0, floor(2.0 * k720 + 0.5))) + tick + 41.0) - 0.5;
     y += (fine * 0.7 + clump * 0.3) * mix(0.03, 0.5, photocopy * photocopy);   // little grain in the lower half, then it takes over
@@ -400,7 +419,7 @@ void main() {
 const DECK_LOOKS = {
   float: ['rotate', 'hue', 'invert', 'pixelate', 'rgbShift', 'posterize', 'threshold', 'blur', 'halftone', 'dither', 'ledWall', 'ripple',
     'spiral', 'glitch', 'ascii', 'riso', 'warp', 'stretchGrid', 'interference', 'grain', 'fisheye', 'radialBlur', 'stretch', 'lumalines',
-    'scanMod', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast'],
+    'scanMod', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast', 'relief'],
   int: ['mirror', 'kaleido', 'palette', 'edges'],
 };
 const LOOK_NAMES = [...DECK_LOOKS.float, ...DECK_LOOKS.int];
@@ -637,6 +656,8 @@ in vec2 vUv; out vec4 o;
 uniform sampler2D tex;
 uniform float gain, premultiply;
 uniform float crt, crtCurve;     // the picture tube: scanlines, phosphor stripes and vignette; bulge of the glass
+uniform float crtConv;           // convergence error: red and blue land apart, more towards the edges
+uniform int crtType;             // 0 stripes (aperture grille), 1 slot mask, 2 dot mask, 3 green, 4 amber, 5 white one-colour tube
 uniform vec2 paneSize;           // canvas pixels
 void main() {
   vec2 uv = vUv;
@@ -650,7 +671,19 @@ void main() {
     inside = clamp(min(px.x, px.y), 0.0, 1.0);
   }
   vec4 c = texture(tex, uv);
+  if (crtConv > 0.0) {
+    // the three beams miss each other: red slides one way and blue the other, nothing in the middle of the screen
+    vec2 dc = uv * 2.0 - 1.0;
+    vec2 off = dc * (0.2 + dot(dc, dc)) * crtConv * 0.006 + vec2(crtConv * 1.5 / paneSize.x, 0.0);
+    c.r = texture(tex, uv + off).r; c.b = texture(tex, uv - off).b;
+  }
   if (premultiply > 0.5) c.rgb *= c.a;
+  if (crt > 0.0 && crtType >= 3) {
+    // a one-colour tube, as on a terminal or a portable set: brightness only, in the phosphor's colour
+    vec3 tint = crtType == 3 ? vec3(0.22, 1.0, 0.32) : crtType == 4 ? vec3(1.0, 0.68, 0.16) : vec3(0.86, 0.93, 1.0);
+    float y = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+    c.rgb = mix(c.rgb, tint * y * (crtType == 5 ? 1.05 : 1.25), smoothstep(0.0, 0.3, crt));
+  }
   if (crt > 0.0) {
     // 240 scanlines, drawn at the canvas's own pixels; they fade out where a line
     // would get fewer than about 3 pixels (the small preview) instead of turning to moire
@@ -660,9 +693,24 @@ void main() {
     // aperture grille: one phosphor stripe per canvas pixel
     float b = crt * 0.3;
     vec3 mask = vec3(1.0 - b);
-    int m = int(gl_FragCoord.x) % 3;
-    if (m == 0) mask.r = 1.0; else if (m == 1) mask.g = 1.0; else mask.b = 1.0;
-    c.rgb *= mask * (1.0 + 0.6 * b);
+    if (crtType == 0) {
+      int m = int(gl_FragCoord.x) % 3;
+      if (m == 0) mask.r = 1.0; else if (m == 1) mask.g = 1.0; else mask.b = 1.0;
+    } else if (crtType == 1) {
+      // slot mask: the same stripes cut into short slots, every other triad half a slot lower, a dark bar between them
+      int px = int(gl_FragCoord.x), m = px % 3, row = (int(gl_FragCoord.y) + ((px / 3) % 2) * 2) % 4;
+      if (m == 0) mask.r = 1.0; else if (m == 1) mask.g = 1.0; else mask.b = 1.0;
+      if (row == 0) mask *= 1.0 - 1.6 * b;
+    } else if (crtType == 2) {
+      // dot mask: round phosphor dots two pixels wide, rows staggered by half a triad; softer and darker between the dots
+      vec2 q = gl_FragCoord.xy;
+      q.x += mod(floor(q.y / 3.0), 2.0) * 3.0;
+      int m = int(mod(floor(q.x / 2.0), 3.0));
+      float spot = 1.0 - smoothstep(0.25, 0.62, length(vec2(fract(q.x / 2.0), fract(q.y / 3.0)) - 0.5));
+      vec3 lit = m == 0 ? vec3(1.0, 0.0, 0.0) : m == 1 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
+      mask = vec3(1.0 - 1.5 * b) + lit * spot * 1.9 * b + spot * 0.4 * b;
+    } else mask = vec3(1.0);                  // one-colour tubes have no mask
+    c.rgb *= mask * (1.0 + (crtType >= 3 ? 0.0 : 0.6) * b);
     vec2 v = uv * 2.0 - 1.0;
     c.rgb *= 1.0 - crt * 0.1 * dot(v, v);
     c.rgb = min(c.rgb, vec3(c.a));
@@ -1050,7 +1098,7 @@ export function createRenderer(canvas) {
     gl.uniform1f(u.glitch, params.glitch || 0);
     gl.uniform1i(u.palette, params.palette || 0);
     gl.uniform1i(u.edges, params.edges || 0);
-    for (const k of ['ascii', 'riso', 'warp', 'stretchGrid', 'interference', 'grain', 'radialBlur', 'stretch', 'lumalines', 'scanMod', 'fisheye', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast']) gl.uniform1f(u[k], params[k] || 0);
+    for (const k of ['ascii', 'riso', 'warp', 'stretchGrid', 'interference', 'grain', 'radialBlur', 'stretch', 'lumalines', 'scanMod', 'fisheye', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast', 'relief']) gl.uniform1f(u[k], params[k] || 0);
     gl.uniform1f(u.time, time % 3600);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
@@ -1060,6 +1108,8 @@ export function createRenderer(canvas) {
     const [x, y, w, h] = pane;
     gl.uniform1f(outProg.u.crt, tube ? Math.min(1, Math.max(0, tube.crt || 0)) : 0);
     gl.uniform1f(outProg.u.crtCurve, tube ? Math.min(1, Math.max(0, tube.crtCurve || 0)) : 0);
+    gl.uniform1f(outProg.u.crtConv, tube ? Math.min(1, Math.max(0, tube.crtConv || 0)) : 0);
+    gl.uniform1i(outProg.u.crtType, tube ? (tube.crtType | 0) : 0);
     gl.uniform2f(outProg.u.paneSize, w, h);
     gl.viewport(x, canvas.height - y - h, w, h);
     gl.scissor(x, canvas.height - y - h, w, h);

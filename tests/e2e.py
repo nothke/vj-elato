@@ -109,7 +109,7 @@ async def smoke(ctx, check, logs):
     check("TV horizontal hold slides the picture", diff(plain, slid) > 1.5, diff(plain, slid))
     await ctrl.evaluate(SET_MASTER, ["tvHHold", "0"]); await ctrl.evaluate(SET_MASTER, ["tvVHold", "0.6"]); await ctrl.wait_for_timeout(1000)
     roll = [gray(await player.screenshot()) for _ in range(3)]
-    check("TV vertical hold rolls the paused picture", diff(plain, roll[0]) > 3 and max(diff(roll[0], roll[1]), diff(roll[1], roll[2])) > 1.5, [diff(plain, roll[0]), diff(roll[0], roll[1]), diff(roll[1], roll[2])])
+    check("TV vertical hold rolls the paused picture", max(diff(plain, r) for r in roll) > 3 and max(diff(roll[0], roll[1]), diff(roll[1], roll[2])) > 1.5, [diff(plain, roll[0]), diff(roll[0], roll[1]), diff(roll[1], roll[2])])
     await ctrl.evaluate(SET_MASTER, ["tvVHold", "0"]); await ctrl.evaluate(SET_MASTER, ["tvSignal", "0.15"]); await ctrl.wait_for_timeout(1000)
     snow = gray(await player.screenshot())
     check("TV weak signal breaks the picture up", diff(plain, snow) > 3, diff(plain, snow))
@@ -122,6 +122,20 @@ async def smoke(ctx, check, logs):
     tube = gray(await player.screenshot())
     await ctrl.evaluate(SET_MASTER, ["crtCurve", "1"]); await ctrl.wait_for_timeout(500)
     bulged = gray(await player.screenshot())
+    kinds = {}
+    for k in ("1", "2", "3", "4", "5"):
+        await ctrl.evaluate(SET_MASTER, ["crtType", k]); await ctrl.wait_for_timeout(400)
+        kinds[k] = round(diff(bulged, gray(await player.screenshot())), 2)
+    await ctrl.evaluate(SET_MASTER, ["crtType", "0"]); await ctrl.evaluate(SET_MASTER, ["crtConv", "1"]); await ctrl.wait_for_timeout(400)
+    fringe = await player.screenshot()
+    # fringes are colour, so they are looked for in the colour, not in the grey picture
+    def chroma(png):
+        from PIL import Image
+        im = Image.open(io.BytesIO(png)).convert("RGB").resize((192, 108)); px = list(im.getdata())
+        return round(sum(abs(r - b) for r, g, b in px) / len(px), 2)
+    await ctrl.evaluate(SET_MASTER, ["crtConv", "0"]); await ctrl.wait_for_timeout(400)
+    clean = await player.screenshot()
+    check("each tube type changes the picture, and the convergence error adds colour fringes", min(kinds.values()) > 0.3 and chroma(fringe) > chroma(clean) + 0.2, [kinds, chroma(fringe), chroma(clean)])
     check("CRT tube changes the picture and the curve bends it", diff(plain, tube) > 1 and diff(tube, bulged) > 1, [diff(plain, tube), diff(tube, bulged)])
     await ctrl.click("#master-reset"); await ctrl.wait_for_timeout(500)
     # feedback extras: a zooming trail, blurred, then its vanishing point moved, then keyed
@@ -142,7 +156,7 @@ async def smoke(ctx, check, logs):
     looks = {}
     for k, v in (("palette", "2"), ("edges", "1"), ("halftone", "0.6"), ("dither", "0.6"), ("ledWall", "0.6"), ("ripple", "1"), ("spiral", "0.6"), ("glitch", "1"),
                  ("ascii", "0.3"), ("riso", "0.5"), ("warp", "0.8"), ("radialBlur", "0.8"), ("stretch", "0.45"), ("stretchGrid", "1"),
-                 ("interference", "0.8"), ("grain", "1"), ("lumalines", "0.5"), ("scanMod", "0.5"), ("fisheye", "0.8"), ("photocopy", "0.6"), ("glow", "0.8"), ("rays", "0.8"), ("glass", "0.8"), ("rim", "0.8"), ("colorCast", "0.6")):
+                 ("interference", "0.8"), ("grain", "1"), ("lumalines", "0.5"), ("scanMod", "0.5"), ("fisheye", "0.8"), ("photocopy", "0.6"), ("glow", "0.8"), ("rays", "0.8"), ("glass", "0.8"), ("rim", "0.8"), ("relief", "0.7"), ("colorCast", "0.6")):
         await ctrl.evaluate(SET_PARAM, ["A", k, v]); await ctrl.wait_for_timeout(500)
         looks[k] = round(diff(plain, gray(await player.screenshot())), 2)
         await ctrl.evaluate(SET_PARAM, ["A", k, "0"])

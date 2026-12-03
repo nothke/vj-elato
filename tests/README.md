@@ -16,8 +16,8 @@ Scenarios:
 - **smoke** – cards render without overlapping, the tabs find each other, a local clip
   plays on WebGL, a Destockd stream falls back to the CSS layer, deck and master effects
   change the picture, the TV set slides, rolls and breaks up a paused picture, the VHS
-  tape, the CRT tube and the feedback blur, vanishing point and key each change it, and a
-  reset leaves it untouched, each of the 25 deck looks (palette, edges, halftone … colour cast)
+  tape, the CRT tube with its tube types and colour fringes, and the feedback blur, vanishing point and key each change it, and a
+  reset leaves it untouched, each of the 26 deck looks (palette, edges, halftone … colour cast)
   changes it and leaves it untouched at zero, LED wall and halftone layer, strobe blinks, the crossfader is linear, reset fx resets,
   the generators tab lists thirteen generators with thumbnails, each draws a moving picture, a paused one holds still and
   answers its slider and a deck look, and the text generator draws what is typed.
