@@ -34,7 +34,7 @@ Scenarios:
   grabbed thumbnail, plays as a same-origin URL on WebGL, and the star writes the collections file.
 - **search** – the YouTube tab searches through yt-dlp, a result plays through the proxy, and a
   resolve carries a SponsorBlock segment list, Random IMG searches a random `IMG_nnnn` and lists the results,
-  and the page's text cannot be selected while a text box's can.
+  each tab keeps its own search text and the results survive a visit to another tab, and the page's text cannot be selected while a text box's can.
 - **unplug** – with the stick simulated absent (the server's `--unplug-flag`) the server reports it,
   stick requests answer 503 and the controller shows it; when it is back the library rescans and a
   playing stick clip is still playing.
@@ -45,7 +45,8 @@ Scenarios:
 - **scrub** – dragging the scrub bar keeps a picture on screen, playing or paused, and ends where the bar was let go.
 - **midi** – synthetic messages from the Mixtrack Pro map: crossfader, soft takeover, toggles, momentary buttons,
   the shift layer, the jog wheel turning the picture past 180 degrees and on, the fill factor of a turned picture,
-  and the browse encoder.
+  and the browse knob walking the tabs, then one line of search box, collections and clips, opening the collections and a clip's buttons with press, BACK,
+  LOAD A, a mouse click opening a clip, the collections list by mouse and keyboard (type a name, Enter, Escape); the tabs stay in one row and their arrows scroll them.
 - **logging** – a load and a failed load from both pages and the server's own header land in the
   session file in the tool folder's `logs`, nothing is written above that folder, and there is no status chatter.
 

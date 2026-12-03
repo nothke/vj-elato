@@ -121,6 +121,8 @@ export function createMidi(api) {
       case 'reset': if (pressed) api.reset(d); break;
       case 'load': if (pressed) api.loadSelected(role.deck === 'target' ? null : role.deck); break;
       case 'browse': break;
+      case 'enter': if (pressed) api.browseEnter(); break;
+      case 'back': if (pressed) api.browseBack(); break;
       case 'nexttab': if (pressed) api.nextTab(); break;
     }
     if (pressed !== null) refreshLeds();
@@ -153,8 +155,8 @@ export function createMidi(api) {
       else if (role.led === 'param') { const cur = api.getParam(d, role.param); on = 'on' in role ? cur === role.on : !!cur; }
       else if (role.led === 'shift') on = !!state.shift[d];
       else if (role.led === 'held') on = state.held.has(id);
+      else if (role.led === 'browse') on = role.zone === api.browseZone();      // FOLDER: on the tabs, the search box or the collections; FILE: on a clip
       else if (role.led === 'speed') on = Math.abs((api.getParam(d, 'speed') || 1) - 1) > 0.02;      // the pitch LED: deck off normal speed
-      else if (role.led === 'target') on = api.targetDeck() === role.deck;                            // FOLDER = A, FILE = B
       led(id, on);
     }
   }

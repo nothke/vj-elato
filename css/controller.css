@@ -42,17 +42,33 @@ body.bar-off header > .toggle:has(#blackout:checked) { display: flex; color: var
 main { flex: 1; display: grid; grid-template-columns: minmax(320px, 1fr) minmax(0, 1.3fr); min-height: 0; }
 section { min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 #library { border-right: 1px solid var(--line); }
-.tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 10px 0; }
-.tabs button { border-radius: 6px 6px 0 0; white-space: nowrap; }
-.lib-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
-.lib-controls > * { white-space: nowrap; }
-.lib-controls select#filter { min-width: 0; max-width: 100%; flex: 0 1 auto; }
-.lib-controls input[type=search] { flex: 1; min-width: 100px; }
-#url-panel { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px; border-bottom: 1px solid var(--line); }
-#url-panel input { flex: 1; min-width: 200px; }
-#url-panel p { width: 100%; margin: 0; }
-#yt-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px; border-bottom: 1px solid var(--line); }
-#yt-panel p { width: 100%; margin: 0; }
+/* one row, like a browser's tabs: when they do not fit, the row scrolls sideways (the active one is kept in view) */
+.tabbar { display: flex; align-items: flex-end; gap: 3px; padding: 8px 10px 0; flex: none; }
+.tabs { display: flex; flex-wrap: nowrap; gap: 3px; overflow-x: auto; scrollbar-width: none; flex: 1 1 0; min-width: 0; }
+/* shown only while tabs are out of view on that side */
+.tab-nav { flex: none; padding: 5px 4px; border-radius: 6px 6px 0 0; color: var(--accent); }
+.tabs::-webkit-scrollbar { display: none; }
+.tabs button { border-radius: 6px 6px 0 0; white-space: nowrap; flex: none; padding: 5px 6px; }
+/* the level the browse knob is on */
+#library[data-browse=tabs] .tabs button.active { box-shadow: inset 0 0 0 2px var(--a); }
+#library .kfocus { outline: 2px solid var(--a); outline-offset: 1px; }
+#library { position: relative; }
+#filter-list { position: absolute; z-index: 20; max-height: 60%; overflow-y: auto; background: var(--panel2); border: 1px solid var(--accent); border-radius: 6px; padding: 3px; box-shadow: 0 8px 24px rgba(0, 0, 0, .6); }
+#filter-list > div { padding: 4px 8px; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+#filter-list > div.current { color: var(--accent); }
+#filter-list > div.on, #filter-list > div:hover { background: var(--a); color: #000; }
+#library .kopen { outline: 3px solid var(--accent); outline-offset: 1px; }      /* the collections, opened: the knob picks one */
+/* every tab has the same rows of the same height: search and collections share the row half and half, nothing wraps */
+.lib-controls, .lib-row { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); flex: none; min-height: 47px; }
+.lib-controls > *, .lib-row > * { white-space: nowrap; flex: none; }
+.lib-controls input[type=search], .lib-controls select#filter { flex: 1 1 0; min-width: 0; width: 0; text-overflow: ellipsis; }
+.lib-controls #count { min-width: 4ch; text-align: right; }
+.lib-row input[type=url] { flex: 1 1 0; min-width: 0; width: 0; }
+.lib-row .hint { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.lib-controls #yt-status { flex: 0 1 auto; min-width: 0; max-width: 30%; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+.lib-controls #yt-status:empty, .lib-controls #count:empty { display: none; }
+#url-panel .hint:empty { display: none; }
+#url-load-a { color: var(--a); } #url-load-b { color: var(--b); }
 
 #results { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; padding: 10px; align-content: start; align-items: start; }
 /* overflow: clip, not hidden. A grid item with overflow: hidden becomes a scroll
@@ -66,9 +82,17 @@ section { min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 .card .meta .name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .card .meta .sub { color: var(--muted); }
 .card .local { position: absolute; top: 5px; left: 5px; background: var(--ok); color: #000; font-size: 10px; font-weight: 600; padding: 1px 5px; border-radius: 4px; }
-.card .actions { position: absolute; top: 5px; right: 5px; display: none; gap: 3px; }
-.card:hover .actions { display: flex; }
-.card .actions button { padding: 1px 6px; font-size: 11px; font-weight: 700; }
+/* an open card (mouse over it, clicked, or pressed with the browse knob): big A and B over the picture,
+   the smaller buttons in a row under them. The knob walks them in this order. */
+.card .actions { position: absolute; top: 0; left: 0; right: 0; aspect-ratio: 16/9; display: none; flex-direction: column; gap: 3px; padding: 3px; background: rgba(0, 0, 0, .55); }
+.card:hover .actions, .card.open .actions { display: flex; }
+.card .actions .decks { flex: 1; display: flex; gap: 3px; min-height: 0; }
+.card .actions .decks button { flex: 1; font-size: 26px; font-weight: 800; padding: 0; background: rgba(27, 27, 31, .82); }
+.card .actions .extra { flex: none; display: flex; gap: 3px; }
+.card .actions .extra:empty { display: none; }
+.card .actions .extra button { flex: 1; padding: 2px 6px; font-size: 11px; font-weight: 700; background: rgba(27, 27, 31, .9); }
+.card .actions button:hover { border-color: currentColor; }
+.card .actions button.focus { outline: 3px solid #fff; outline-offset: -3px; }
 .card .actions button.keep { color: var(--ok); }
 .card .actions button.star { color: #777; }
 .card .actions button.star.on { color: var(--accent); }

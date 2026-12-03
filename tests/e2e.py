@@ -70,8 +70,7 @@ async def open_pages(ctx, logs):
 
 async def load_url(ctrl, deck, url):
     await ctrl.click(".tabs button[data-tab=url]")
-    await ctrl.select_option("#target-deck", deck)
-    await ctrl.fill("#url-input", url); await ctrl.click("#url-load")
+    await ctrl.fill("#url-input", url); await ctrl.click(f"#url-load-{deck.lower()}")
     await ctrl.wait_for_function(DECK_READY, arg=deck, timeout=90000)
 
 # ---------- scenarios ----------
@@ -91,8 +90,8 @@ async def smoke(ctx, check, logs):
     check("WebGL-only controls are disabled on the CSS deck, everything else stays on", av == {"bKaleido": True, "aKaleido": False, "aBlur": False, "bBlur": False, "fb": False}, av)
     # safe load: a source that does not exist must leave the current clip playing
     srcA = await player.evaluate("document.getElementById('deckA').currentSrc")
-    await ctrl.click(".tabs button[data-tab=url]"); await ctrl.select_option("#target-deck", "A")
-    await ctrl.fill("#url-input", BASE + "does-not-exist.mp4"); await ctrl.click("#url-load")
+    await ctrl.click(".tabs button[data-tab=url]")
+    await ctrl.fill("#url-input", BASE + "does-not-exist.mp4"); await ctrl.click("#url-load-a")
     await ctrl.wait_for_function("document.querySelector('.pane[data-pane=A] .badge').classList.contains('error')", timeout=30000)
     keep = await player.evaluate("() => { const v = document.getElementById('deckA'); return {src: v.currentSrc, paused: v.paused, t: v.currentTime} }")
     title = await ctrl.evaluate("document.querySelector('.deck[data-deck=A] .title').textContent")
@@ -122,6 +121,7 @@ async def smoke(ctx, check, logs):
     tube = gray(await player.screenshot())
     await ctrl.evaluate(SET_MASTER, ["crtCurve", "1"]); await ctrl.wait_for_timeout(500)
     bulged = gray(await player.screenshot())
+    check("CRT tube changes the picture and the curve bends it", diff(plain, tube) > 1 and diff(tube, bulged) > 1, [diff(plain, tube), diff(tube, bulged)])
     kinds = {}
     for k in ("1", "2", "3", "4", "5"):
         await ctrl.evaluate(SET_MASTER, ["crtType", k]); await ctrl.wait_for_timeout(400)
@@ -136,7 +136,6 @@ async def smoke(ctx, check, logs):
     await ctrl.evaluate(SET_MASTER, ["crtConv", "0"]); await ctrl.wait_for_timeout(400)
     clean = await player.screenshot()
     check("each tube type changes the picture, and the convergence error adds colour fringes", min(kinds.values()) > 0.3 and chroma(fringe) > chroma(clean) + 0.2, [kinds, chroma(fringe), chroma(clean)])
-    check("CRT tube changes the picture and the curve bends it", diff(plain, tube) > 1 and diff(tube, bulged) > 1, [diff(plain, tube), diff(tube, bulged)])
     await ctrl.click("#master-reset"); await ctrl.wait_for_timeout(500)
     # feedback extras: a zooming trail, blurred, then its vanishing point moved, then keyed
     await ctrl.evaluate(SET_MASTER, ["feedback", "0.9"]); await ctrl.evaluate(SET_MASTER, ["fbZoom", "1.06"]); await ctrl.wait_for_timeout(1500)
@@ -168,7 +167,7 @@ async def smoke(ctx, check, logs):
     check("LED wall and halftone layer instead of one replacing the other", min(diff(grids[2], grids[0]), diff(grids[2], grids[1])) > 1, [diff(grids[2], grids[0]), diff(grids[2], grids[1])])
     await ctrl.evaluate(SET_PARAM, ["A", "ledWall", "0"]); await ctrl.evaluate(SET_PARAM, ["A", "halftone", "0"])
     await ctrl.wait_for_timeout(500)
-    check("each of the 25 deck looks changes the picture", min(looks.values()) > 1, looks)
+    check("each of the 26 deck looks changes the picture", min(looks.values()) > 1, looks)
     check("and leave it untouched when back at zero", diff(plain, gray(await player.screenshot())) < 0.3, diff(plain, gray(await player.screenshot())))
     for k, v in (("kaleido", "5"), ("hue", "90"), ("pixelate", "0.3")): await ctrl.evaluate(SET_PARAM, ["A", k, v])
     await ctrl.wait_for_timeout(600)
@@ -196,7 +195,7 @@ async def smoke(ctx, check, logs):
     await ctrl.evaluate(SET_MASTER, ["crossfade", "0"])
     await ctrl.click(".tabs button[data-tab=gen]")
     try:
-        await ctrl.wait_for_function("document.querySelectorAll('#results .card').length === 13 && [...document.querySelectorAll('#results .card img')].every(i => i.src.startsWith('data:'))", timeout=20000)
+        await ctrl.wait_for_function("document.querySelectorAll('#results .card').length === 16 && [...document.querySelectorAll('#results .card img')].every(i => i.src.startsWith('data:'))", timeout=20000)
         listed = True
     except Exception:
         listed = False
@@ -219,7 +218,7 @@ async def smoke(ctx, check, logs):
     ui = await ctrl.evaluate("() => { const d = document.querySelector('.deck[data-deck=A]'); return {row: !d.querySelector('.gen-params').classList.contains('hidden'), label: d.querySelector('.gen-label').textContent, text: !d.querySelector('.gen-text').classList.contains('hidden'), scrub: d.querySelector('.scrub').disabled, rowB: !document.querySelector('.deck[data-deck=B] .gen-params').classList.contains('hidden')}; }")
     check("a paused generator holds still, its slider and a deck look change it, and the deck shows its controls",
           diff(p1, p2) < 0.3 and diff(p2, p3) > 1 and diff(p3, p4) > 1 and ui == {"row": True, "label": "scale", "text": False, "scrub": True, "rowB": False}, [diff(p1, p2), diff(p2, p3), diff(p3, p4), ui])
-    await ctrl.click("#results .card[data-key='gen:text'] img"); await ctrl.wait_for_timeout(700)
+    await ctrl.evaluate("document.querySelector(\"#results .card[data-key='gen:text'] button[data-deck=A]\").click()"); await ctrl.wait_for_timeout(700)
     await ctrl.evaluate(CLICK_CMD, ["A", "pause"]); await ctrl.wait_for_timeout(400)
     t1 = gray(await player.screenshot())
     await ctrl.evaluate(SET_PARAM, ["A", "genText", "HELLO WORLD 123"]); await ctrl.wait_for_timeout(500)
@@ -358,8 +357,8 @@ async def youtube(ctx, check, logs):
     if not info.get("youtube"):
         print("  skip: no yt-dlp on this machine"); return
     player, ctrl = await open_pages(ctx, logs)
-    await ctrl.click(".tabs button[data-tab=url]"); await ctrl.select_option("#target-deck", "A")
-    await ctrl.fill("#url-input", YOUTUBE_TEST); await ctrl.click("#url-load")
+    await ctrl.click(".tabs button[data-tab=url]")
+    await ctrl.fill("#url-input", YOUTUBE_TEST); await ctrl.click("#url-load-a")
     await ctrl.wait_for_function("/\d+p\d*|YouTube:/.test(document.querySelector('#url-status').textContent)", timeout=200000)
     status = await ctrl.evaluate("document.querySelector('#url-status').textContent")
     import re
@@ -394,7 +393,7 @@ async def stick(ctx, check, logs):
     await ctrl.wait_for_timeout(1500)
     thumb = await ctrl.evaluate("document.querySelector('#results .card img').src")
     check("stick clip without a sibling image gets a grabbed-frame thumbnail", thumb.startswith("blob:"), thumb[:40])
-    await ctrl.select_option("#target-deck", "A"); await ctrl.click("#results .card >> nth=0")
+    await ctrl.evaluate("document.querySelector('#results .card button[data-deck=A]').click()")
     await ctrl.wait_for_function(DECK_READY, arg="A"); await ctrl.wait_for_timeout(1500)
     st = await ctrl.evaluate(PLAYER_STATUS)
     badge = await ctrl.evaluate("document.querySelector('.pane[data-pane=A] .badge').textContent")
@@ -410,13 +409,15 @@ async def search(ctx, check, logs):
     if not info.get("youtube"):
         print("  skip: no yt-dlp on this machine"); return
     player, ctrl = await open_pages(ctx, logs)
+    try: await ctrl.wait_for_function("!document.querySelector('.tabs button[data-tab=youtube]').classList.contains('hidden')", timeout=5000)   # shown once the server probe answers
+    except Exception: pass
     check("YouTube tab is offered when yt-dlp is available", not await ctrl.evaluate("document.querySelector('.tabs button[data-tab=youtube]').classList.contains('hidden')"))
     await ctrl.click(".tabs button[data-tab=youtube]")
     await ctrl.fill("#search", "big buck bunny blender"); await ctrl.press("#search", "Enter")
     await ctrl.wait_for_function("document.querySelectorAll('#results .card').length >= 5", timeout=120000)
     titles = await ctrl.evaluate("[...document.querySelectorAll('#results .card .name')].map(e => e.textContent)")
     check("search lists results with titles and YouTube thumbnails", any("Bunny" in t for t in titles) and "ytimg.com" in await ctrl.evaluate("document.querySelector('#results .card img').src"), titles[:3])
-    await ctrl.select_option("#target-deck", "B"); await ctrl.click("#results .card >> nth=0")
+    await ctrl.evaluate("document.querySelector('#results .card button[data-deck=B]').click()")
     await ctrl.wait_for_function("/\\d+p\\d*|YouTube:/.test(document.querySelector('#yt-status').textContent)", timeout=200000)
     await ctrl.wait_for_function(DECK_READY, arg="B", timeout=120000); await ctrl.wait_for_timeout(2000)
     st = await ctrl.evaluate(PLAYER_STATUS)
@@ -431,6 +432,12 @@ async def search(ctx, check, logs):
     titles = await ctrl.evaluate("[...document.querySelectorAll('#results .card .name')].map(e => e.textContent)")
     import re as _re
     check("Random IMG searches a random IMG_nnnn and lists what comes back", bool(_re.fullmatch(r'"IMG_\d{4}"', q)) and _re.fullmatch(r"\d+ results", status) and len(titles) >= 1, [q, status, titles[:4]])
+    # leaving the tab with results and a search term in the box: the other tab is not filtered by it, and the results are there on return
+    await ctrl.click(".tabs button[data-tab=gen]"); await ctrl.wait_for_timeout(300)
+    away = await ctrl.evaluate("[document.querySelector('#search').value, document.querySelectorAll('#results .card').length]")
+    await ctrl.click(".tabs button[data-tab=youtube]"); await ctrl.wait_for_timeout(300)
+    home = await ctrl.evaluate("[document.querySelector('#search').value, document.querySelectorAll('#results .card').length, document.querySelector('.tabs button.active').dataset.tab]")
+    check("each tab keeps its own search text, and the YouTube results are still listed after a visit elsewhere", away[0] == "" and away[1] >= 13 and home[0] == q and home[1] == len(titles) and home[2] == "youtube", [away, home])
     sel = await ctrl.evaluate("() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('.mixer-scroll')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); const n = String(s).length; s.removeAllRanges(); return [n, getComputedStyle(document.body).userSelect, getComputedStyle(document.querySelector('#search')).userSelect]; }")
     check("the page's text cannot be selected, a text box's can", sel[1] == "none" and sel[2] == "text", sel)
 
@@ -442,7 +449,7 @@ async def unplug(ctx, check, logs):
     await ctrl.wait_for_function("document.querySelector('#folder-status').textContent.includes('clips')", timeout=20000)
     await ctrl.click(".tabs button[data-tab=stick]"); await ctrl.fill("#search", "stick-test")
     await ctrl.wait_for_function("document.querySelectorAll('#results .card').length === 1")
-    await ctrl.select_option("#target-deck", "A"); await ctrl.click("#results .card >> nth=0")
+    await ctrl.evaluate("document.querySelector('#results .card button[data-deck=A]').click()")
     await ctrl.wait_for_function(DECK_READY, arg="A"); await ctrl.wait_for_timeout(2000)
     open(flag, "w").write("1")
     try:
@@ -494,7 +501,7 @@ async def mia(ctx, check, logs):
     await ctrl.wait_for_timeout(500)
     n2 = await ctrl.evaluate("document.querySelectorAll('#results .card').length")
     check("a collection filter narrows the list", 0 < n2 < n, n2)
-    await ctrl.select_option("#target-deck", "B"); await ctrl.click("#results .card >> nth=0")
+    await ctrl.evaluate("document.querySelector('#results .card button[data-deck=B]').click()")
     await ctrl.wait_for_function(DECK_READY, arg="B", timeout=90000); await ctrl.wait_for_timeout(1500)
     st = await ctrl.evaluate(PLAYER_STATUS)
     info = json.load(urllib.request.urlopen(BASE + "proxy/info", timeout=10)) if await ctrl.evaluate("!document.querySelector('#proxy-status').classList.contains('hidden')") else None
@@ -563,9 +570,94 @@ async def midi(ctx, check, logs):
     ok = abs(fill[0] - 1) < 1e-6 and abs(fill[2] - 16 / 9) < 1e-3 and abs(fill[3] - 1) < 1e-3 and abs(fill[4] - 16 / 9) < 1e-3 and 1 < fill[1] and abs(fill[5] - 1) < 1e-6 and abs(fill[6] - 16 / 9) < 1e-3
     check("a turned picture is grown just enough to fill the screen, and not at all upright", ok, [round(f, 3) for f in fill])
     await ctrl.click(".tabs button[data-tab=destockd]"); await ctrl.wait_for_function("document.querySelectorAll('#results .card').length > 20")
-    for _ in range(3): await send("browse.turn", 1)
-    sel = await ctrl.evaluate("[...document.querySelectorAll('#results .card')].findIndex(c => c.classList.contains('selected'))")
-    check("browse encoder moves the library cursor", sel == 2, sel)
+    # the browse knob: tabs, then the tab's collections, then the clips; press goes in, BACK goes up
+    tab = lambda: ctrl.evaluate("[document.querySelector('.tabs button.active').dataset.tab, document.querySelector('#library').dataset.browse || '', document.querySelector('#filter').selectedIndex, [...document.querySelectorAll('#results .card')].findIndex(c => c.classList.contains('selected'))]")
+    await send("browse.turn", 1); first = await tab()
+    await send("browse.turn", 1); t1 = await tab()
+    await send("browse.turn", 127); t2 = await tab()
+    check("browse knob: the first tick shows the level, then it walks the tabs", first[:2] == ["destockd", "tabs"] and t1[0] == "spelunkr" and t2[0] == "destockd", [first, t1, t2])
+    # inside a tab the knob walks one line: search box, collections, then the clips; it starts on the first clip
+    kf = "[(document.querySelector('#library .kfocus') || {}).id || '', (document.activeElement || {}).id || '', (document.querySelector('#library .kopen') || {}).id || '']"
+    await note("browse.press", True); await note("browse.press", False); r0 = [await tab(), await ctrl.evaluate(kf)]
+    await send("browse.turn", 127); r1 = await ctrl.evaluate(kf)
+    await send("browse.turn", 127); r2 = await ctrl.evaluate(kf)
+    await send("browse.turn", 127); r2b = await ctrl.evaluate(kf)
+    await send("browse.turn", 1); r3 = [await tab(), await ctrl.evaluate(kf)]
+    check("press goes into the tab on its first clip; turning left reaches the collections, then the search box, and stops there",
+          r0[0][1] == "cards" and r0[0][3] == 0 and r0[1][0] == "" and r1[0] == "filter" and r2[:2] == ["search", "search"] and r2b[:2] == ["search", "search"] and r3[1][0] == "filter" and r3[1][1] != "search" and r3[0][3] == -1, [r0, r1, r2, r2b, r3])
+    await send("browse.turn", 1); stay = await tab()                      # on the closed collections a turn moves on, it does not change the collection
+    await send("browse.turn", 127)
+    lst = "(() => { const l = document.querySelector('#filter-list'); return [!l.classList.contains('hidden'), l.children.length, [...l.children].findIndex(e => e.classList.contains('on')), document.querySelector('#filter').options.length]; })()"
+    await note("browse.press", True); await note("browse.press", False); o0 = [await tab(), await ctrl.evaluate(kf), await ctrl.evaluate(lst)]
+    for _ in range(2): await send("browse.turn", 1)
+    f1 = [await tab(), await ctrl.evaluate(lst)]
+    await note("back", True); await note("back", False); f2 = [await tab(), await ctrl.evaluate(kf), await ctrl.evaluate(lst)]
+    check("a press on the collections opens their list, the knob moves along it without changing anything, BACK leaves it as it was",
+          stay[2] == 0 and stay[3] == 0 and o0[0][1] == "filter" and o0[1][2] == "filter" and o0[2][0] and o0[2][1] == o0[2][3] and o0[2][2] == 0
+          and f1[0][2] == 0 and f1[1][2] == 2 and f2[0][1] == "cards" and f2[0][2] == 0 and f2[1][0] == "filter" and not f2[2][0], [stay, o0, f1, f2])
+    await note("browse.press", True); await note("browse.press", False)
+    for _ in range(2): await send("browse.turn", 1)
+    await note("browse.press", True); await note("browse.press", False); await ctrl.wait_for_timeout(300)
+    o1 = [await tab(), await ctrl.evaluate(kf), await ctrl.evaluate(lst)]
+    shown = await ctrl.evaluate("[document.querySelector('#filter').selectedOptions[0].textContent, document.querySelector('#count').textContent]")
+    check("a press on a collection takes it and puts the knob on its first clip", o1[0][1] == "cards" and o1[0][2] == 2 and o1[0][3] == 0 and o1[1][0] == "" and not o1[2][0] and shown[1] in shown[0], [o1, shown])
+    for _ in range(2): await send("browse.turn", 1)
+    c1 = await tab()
+    check("and the knob walks on through the clips", c1[1] == "cards" and c1[3] == 2, c1)
+    key = await ctrl.evaluate("document.querySelector('#results .card.selected').dataset.key")
+    # press on a clip opens it: A is in hand first, a turn moves to B, press loads there and closes the clip again
+    card = "(() => { const c = document.querySelector('#results .card.selected'); const b = [...c.querySelectorAll('.actions button')]; return [c.classList.contains('open'), getComputedStyle(c.querySelector('.actions')).display, b.map(x => x.dataset.deck || x.className.replace(' focus', '').trim()), b.findIndex(x => x.classList.contains('focus')), document.querySelector('#library').dataset.browse]; })()"
+    await note("browse.press", True); await note("browse.press", False); o1 = await ctrl.evaluate(card)
+    await send("browse.turn", 1); o2 = await ctrl.evaluate(card)
+    check("press on a clip opens it with A in hand, and the knob walks its buttons", o1[0] and o1[1] == "flex" and o1[2][:2] == ["A", "B"] and o1[3] == 0 and o1[4] == "actions" and o2[3] == 1, [o1, o2])
+    await note("browse.press", True); await note("browse.press", False); await ctrl.wait_for_timeout(1500)
+    loaded = await ctrl.evaluate("[document.querySelector('.deck[data-deck=B] .title').textContent, document.querySelector('.deck[data-deck=A] .title').textContent]")
+    o3 = await ctrl.evaluate(card)
+    check("press on B loads the clip to deck B, leaves deck A alone and closes the clip", loaded[0] != "empty" and loaded[1] == "test.mp4" and not o3[0] and o3[4] == "cards", [key, loaded, o3])
+    await send("browse.turn", 1)
+    await note("A.load", True); await note("A.load", False); await ctrl.wait_for_timeout(1500)
+    la = await ctrl.evaluate("[document.querySelector('.deck[data-deck=A] .title').textContent, document.querySelector('.deck[data-deck=B] .title').textContent]")
+    check("LOAD A loads the clip under the cursor to deck A at once", la[0] not in ("test.mp4", "empty") and la[1] == loaded[0], la)
+    await ctrl.click("#results .card >> nth=0 >> .meta"); m1 = await tab()      # beside the buttons: the picture is covered by A and B while the mouse is over it
+    mo = await ctrl.evaluate("document.querySelector('#results .card').classList.contains('open')")
+    check("a mouse click on a clip opens it and moves the knob's cursor there", mo and m1[1] == "actions" and m1[3] == 0, [mo, m1])
+    await note("back", True); await note("back", False); b0 = await tab()
+    await note("back", True); await note("back", False); b1 = await tab()
+    await note("back", True); await note("back", False); b2 = await tab()
+    check("BACK closes the clip, then leaves the tab, and stops at the tabs", b0[1] == "cards" and b0[3] == 0 and b1[1] == "tabs" and b1[3] == -1 and b2[1] == "tabs" and b2[0] == "destockd", [b0, b1, b2])
+    for _ in range(3): await send("browse.turn", 1)                        # mia, generators: a tab without collections
+    g0 = await tab()
+    await note("browse.press", True); await note("browse.press", False); g1 = [await tab(), await ctrl.evaluate(kf)]
+    await send("browse.turn", 127); g2 = [await tab(), await ctrl.evaluate(kf)]
+    await send("browse.turn", 1); g3 = [await tab(), await ctrl.evaluate(kf)]
+    check("a tab without collections: first entry, the search box to its left, and back", g0[0] == "gen" and g1[0][1] == "cards" and g1[0][3] == 0 and g2[0][3] == -1 and g2[1][:2] == ["search", "search"] and g3[0][3] == 0 and g3[1][:2] == ["", ""], [g0, g1, g2, g3])
+    await note("back", True); await note("back", False)
+    for _ in range(3): await send("browse.turn", 127)
+    m = await tab()
+    check("a tab remembers its collection while another one is visited", m[0] == "destockd" and m[2] == 2, m)
+    # the mouse and the keyboard use the same collections list as the knob
+    await ctrl.click("#filter"); ml0 = await ctrl.evaluate(lst)
+    await ctrl.click("#filter-list > div >> nth=3"); await ctrl.wait_for_timeout(300); ml1 = [await tab(), await ctrl.evaluate(lst)]
+    check("a mouse click on the collections opens our list, a click on an entry takes it", ml0[0] and ml0[1] == ml0[3] and ml0[2] == 2 and ml1[0][2] == 3 and ml1[0][3] == 0 and not ml1[1][0], [ml0, ml1])
+    await ctrl.click("#filter")
+    for k in "wor": await ctrl.keyboard.press(k)
+    name = await ctrl.evaluate("(document.querySelector('#filter-list > div.on') || {}).textContent || ''")
+    await ctrl.keyboard.press("ArrowDown"); await ctrl.keyboard.press("ArrowUp")
+    await ctrl.keyboard.press("Escape"); k0 = [await tab(), await ctrl.evaluate(lst)]
+    await ctrl.click("#filter")
+    for k in "wor": await ctrl.keyboard.press(k)
+    await ctrl.keyboard.press("Enter"); await ctrl.wait_for_timeout(300)
+    k1 = [await ctrl.evaluate("document.querySelector('#filter').selectedOptions[0].textContent"), await ctrl.evaluate(lst)]
+    await ctrl.click("#filter"); await ctrl.mouse.click(1000, 150); k2 = await ctrl.evaluate(lst)      # on the previews, clear of the list
+    check("typing a name jumps to it, Escape leaves the collection alone, Enter takes it, a click elsewhere closes the list",
+          name.lower().startswith("wor") and k0[0][2] == 3 and not k0[1][0] and k1[0] == name and not k1[1][0] and not k2[0], [name, k0, k1, k2])
+    row = await ctrl.evaluate("(() => { const t =[...document.querySelectorAll('.tabs button:not(.hidden)')].map(b => b.getBoundingClientRect().top); return Math.max(...t) - Math.min(...t); })()")
+    check("the tabs stay in one row", row < 2, row)
+    nav = "[document.querySelector('#tabs-left').classList.contains('hidden'), document.querySelector('#tabs-right').classList.contains('hidden')]"
+    n0 = await ctrl.evaluate(nav)
+    await ctrl.evaluate("document.querySelector('.tabs').style.maxWidth = '200px'"); await ctrl.wait_for_timeout(300); n1 = await ctrl.evaluate(nav)
+    await ctrl.click("#tabs-right"); await ctrl.wait_for_timeout(900); n2 = await ctrl.evaluate(nav)
+    check("the tab strip shows its arrows only while tabs are out of view, and they scroll it", n0 == [True, True] and n1 == [True, False] and n2[0] is False, [n0, n1, n2])
 
 async def lightshow(ctx, check, logs):
     """The idle light show: starts after the idle time, writes animated LED frames, stops on the first
@@ -603,8 +695,8 @@ async def picture(ctx, check, logs):
     from PIL import Image
     im = Image.new("RGB", (400, 300), (0, 0, 0)); im.paste((255, 255, 255), (0, 0, 200, 300)); im.save(os.path.join(SITE, "vj-elato", "still.png"))   # left half white
     player, ctrl = await open_pages(ctx, logs)
-    await ctrl.click(".tabs button[data-tab=url]"); await ctrl.select_option("#target-deck", "A")
-    await ctrl.fill("#url-input", BASE + "still.png"); await ctrl.click("#url-load")
+    await ctrl.click(".tabs button[data-tab=url]")
+    await ctrl.fill("#url-input", BASE + "still.png"); await ctrl.click("#url-load-a")
     await ctrl.wait_for_function("document.querySelector('.deck[data-deck=A] .mode').textContent === 'webgl'", timeout=40000)
     await ctrl.wait_for_timeout(800)
     a = gray(await player.screenshot())
@@ -625,7 +717,7 @@ async def picture(ctx, check, logs):
     # an animated GIF plays as a looping clip: two frames, white then black, 0.3 s each
     f1 = Image.new("RGB", (200, 150), (255, 255, 255)); f2 = Image.new("RGB", (200, 150), (0, 0, 0))
     f1.save(os.path.join(SITE, "vj-elato", "blink.gif"), save_all=True, append_images=[f2], duration=300, loop=0)
-    await ctrl.fill("#url-input", BASE + "blink.gif"); await ctrl.click("#url-load")
+    await ctrl.fill("#url-input", BASE + "blink.gif"); await ctrl.click("#url-load-a")
     await ctrl.wait_for_function("document.querySelector('.deck[data-deck=A] .title').textContent === 'blink.gif'", timeout=40000)
     await ctrl.wait_for_timeout(2500)
     seen = []
@@ -642,9 +734,36 @@ async def picture(ctx, check, logs):
     check("a clip loaded after it replaces the still", st["duration"] and st["time"] > 0 and diff(a, d) > 1, [st["duration"], st["time"], diff(a, d)])
     # the bouncing logo, kept as a picture to look at
     await ctrl.click(".tabs button[data-tab=gen]"); await ctrl.wait_for_selector("#results .card[data-key='gen:logo']")
-    await ctrl.click("#results .card[data-key='gen:logo'] img"); await ctrl.wait_for_timeout(1200)
+    await ctrl.evaluate("document.querySelector(\"#results .card[data-key='gen:logo'] button[data-deck=A]\").click()"); await ctrl.wait_for_timeout(1200)
     await ctrl.evaluate(SET_PARAM, ["A", "genA", "1"]); await ctrl.wait_for_timeout(500)
     await player.screenshot(path=os.path.join(OUT, "logo_player.png"))
+
+async def scrub(ctx, check, logs):
+    """Dragging the scrub bar: a burst of seeks keeps a picture on screen and ends where the bar was let go."""
+    player, ctrl = await open_pages(ctx, logs)
+    await load_url(ctrl, "A", BASE + "test.mp4"); await ctrl.wait_for_timeout(1500)
+    before = gray(await player.screenshot())
+    # 60 steps of the bar in about a second, as a drag sends them; the picture is looked at in the middle of it
+    drag = """async ([from, to, n, ms]) => { const s = document.querySelector('.deck[data-deck=A] .scrub');
+      for (let i = 0; i <= n; i++) { s.value = Math.round(from + (to - from) * i / n); s.dispatchEvent(new Event('input', { bubbles: true })); await new Promise(r => setTimeout(r, ms)); } return s.value; }"""
+    task = asyncio.ensure_future(ctrl.evaluate(drag, [100, 800, 60, 16]))
+    await player.wait_for_timeout(500)
+    mid = gray(await player.screenshot())
+    end = int(await task)
+    await ctrl.wait_for_timeout(1500)
+    st = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]
+    want = end / 1000 * st["duration"]
+    # playing on from the target for the 1.5 s waited; a loop back to the start would show as a small time
+    check("the picture stays on screen while the bar is dragged", max(before) > 60 and max(mid) > 60, [max(before), max(mid)])
+    check("the drag ends where the bar was let go", st["mode"] == "gl" and -0.5 < st["time"] - want < 4, {"want": round(want, 2), "time": st["time"], "duration": st["duration"]})
+    await ctrl.evaluate(CLICK_CMD, ["A", "pause"]); await ctrl.wait_for_timeout(300)
+    task = asyncio.ensure_future(ctrl.evaluate(drag, [800, 200, 60, 16]))
+    await player.wait_for_timeout(500)
+    mid2 = gray(await player.screenshot())
+    end = int(await task); await ctrl.wait_for_timeout(1200)
+    st = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]
+    want = end / 1000 * st["duration"]
+    check("a paused deck scrubs too: picture held, and it stops on the frame the bar points at", max(mid2) > 60 and abs(st["time"] - want) < 0.3 and st["paused"], {"want": round(want, 2), "time": st["time"], "bright": max(mid2)})
 
 async def camera(ctx, check, logs):
     """A live camera as a deck source, with Chrome's fake capture device (a moving test pattern) standing in."""
@@ -656,8 +775,7 @@ async def camera(ctx, check, logs):
         listed = False
     check("cameras tab lists the camera by name", listed, await ctrl.evaluate("document.querySelector('#results').innerText.slice(0, 120)"))
     if not listed: return
-    await ctrl.select_option("#target-deck", "A")
-    await ctrl.click("#results .card .meta")
+    await ctrl.evaluate("document.querySelector('#results .card button[data-deck=A]').click()")
     await ctrl.wait_for_function("document.querySelector('.deck[data-deck=A] .mode').textContent === 'webgl'", timeout=40000)
     await ctrl.wait_for_timeout(1500)
     a = gray(await player.screenshot()); await ctrl.wait_for_timeout(1000); b = gray(await player.screenshot())
@@ -672,8 +790,7 @@ async def camera(ctx, check, logs):
     p1 = gray(await player.screenshot()); await ctrl.wait_for_timeout(1000); p2 = gray(await player.screenshot())
     check("a deck look changes the camera picture, and pause freezes the frame", diff(b, c) > 1 and diff(p1, p2) < 0.05, [diff(b, c), diff(p1, p2)])
     # the same camera on the other deck as well, then a reloaded player gets it back
-    await ctrl.select_option("#target-deck", "B")
-    await ctrl.click("#results .card .meta")
+    await ctrl.evaluate("document.querySelector('#results .card button[data-deck=B]').click()")
     await ctrl.wait_for_function("document.querySelector('.deck[data-deck=B] .mode').textContent === 'webgl'", timeout=40000)
     await ctrl.evaluate(CLICK_CMD, ["A", "play"]); await ctrl.wait_for_timeout(800)
     st = (await ctrl.evaluate(PLAYER_STATUS))["decks"]
@@ -725,7 +842,8 @@ def main():
     failed = []
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from watchdog import Watchdog, builds_running
-    if builds_running(): sys.exit("a build or install is running on this machine; run the browser tests later")
+    # VJ_BUILD_OK=1: the user has said the thing that looks like a build (an idle dev server) may stay up
+    if os.environ.get("VJ_BUILD_OK") != "1" and builds_running(): sys.exit("a build or install is running on this machine; run the browser tests later")
     # the run carries its own hard limits: a deadline and a memory ceiling for the browser,
     # because a tool timeout would not stop it
     deadline = 420 * max(1, len(names)) if a.scenario != "all" else 1800
@@ -750,30 +868,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-async def scrub(ctx, check, logs):
-    """Dragging the scrub bar: a burst of seeks keeps a picture on screen and ends where the bar was let go."""
-    player, ctrl = await open_pages(ctx, logs)
-    await load_url(ctrl, "A", BASE + "test.mp4"); await ctrl.wait_for_timeout(1500)
-    before = gray(await player.screenshot())
-    # 60 steps of the bar in about a second, as a drag sends them; the picture is looked at in the middle of it
-    drag = """async ([from, to, n, ms]) => { const s = document.querySelector('.deck[data-deck=A] .scrub');
-      for (let i = 0; i <= n; i++) { s.value = Math.round(from + (to - from) * i / n); s.dispatchEvent(new Event('input', { bubbles: true })); await new Promise(r => setTimeout(r, ms)); } return s.value; }"""
-    task = asyncio.ensure_future(ctrl.evaluate(drag, [100, 800, 60, 16]))
-    await player.wait_for_timeout(500)
-    mid = gray(await player.screenshot())
-    end = int(await task)
-    await ctrl.wait_for_timeout(1500)
-    st = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]
-    want = end / 1000 * st["duration"]
-    # playing on from the target for the 1.5 s waited; a loop back to the start would show as a small time
-    check("the picture stays on screen while the bar is dragged", max(before) > 60 and max(mid) > 60, [max(before), max(mid)])
-    check("the drag ends where the bar was let go", st["mode"] == "gl" and -0.5 < st["time"] - want < 4, {"want": round(want, 2), "time": st["time"], "duration": st["duration"]})
-    await ctrl.evaluate(CLICK_CMD, ["A", "pause"]); await ctrl.wait_for_timeout(300)
-    task = asyncio.ensure_future(ctrl.evaluate(drag, [800, 200, 60, 16]))
-    await player.wait_for_timeout(500)
-    mid2 = gray(await player.screenshot())
-    end = int(await task); await ctrl.wait_for_timeout(1200)
-    st = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]
-    want = end / 1000 * st["duration"]
-    check("a paused deck scrubs too: picture held, and it stops on the frame the bar points at", max(mid2) > 60 and abs(st["time"] - want) < 0.3 and st["paused"], {"want": round(want, 2), "time": st["time"], "bright": max(mid2)})
-

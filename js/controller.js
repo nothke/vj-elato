@@ -460,22 +460,17 @@ function updateFolderHint() {
 
 document.addEventListener('keydown', (e) => {
   if (e.target.matches('input[type=search], input[type=url], input[type=text]')) return;
+  if ((e.key === 'i' || e.key === 'I') && !e.ctrlKey && !e.metaKey && !e.altKey) setBar(!document.body.classList.contains('bar-off'));
   if (e.key === '1') toggleDeck('A');
   if (e.key === '2') toggleDeck('B');
   if (e.key === 'b' || e.key === 'B') { const cb = $('#blackout'); cb.checked = !cb.checked; setMaster('blackout', cb.checked); }
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     if (e.target.matches('input[type=range]')) return;
-  if ((e.key === 'i' || e.key === 'I') && !e.ctrlKey && !e.metaKey && !e.altKey) setBar(!document.body.classList.contains('bar-off'));
     const cf = $('#crossfade');
     const v = Math.min(1, Math.max(0, parseFloat(cf.value) + (e.key === 'ArrowRight' ? 0.05 : -0.05)));
     setInput(cf, v); setMaster('crossfade', v); e.preventDefault();
   }
 });
-function toggleDeck(name) { command(state.decks[name].playing ? 'pause' : 'play', name); }
-
-// ---------- library ----------
-const results = $('#results'), search = $('#search'), filter = $('#filter'), count = $('#count');
-const tabs = $$('.tabs button');
 // The top bar is setup and status; during a show it is hidden and only warnings float in the corner.
 const BAR_KEY = 'vj-elato-bar-off';
 function setBar(off) {
@@ -486,18 +481,38 @@ function setBar(off) {
 }
 $('#bar-toggle').addEventListener('click', () => setBar(!document.body.classList.contains('bar-off')));
 try { setBar(localStorage.getItem(BAR_KEY) === '1'); } catch { setBar(false); }
+function toggleDeck(name) { command(state.decks[name].playing ? 'pause' : 'play', name); }
+
+// ---------- library ----------
+const results = $('#results'), search = $('#search'), filter = $('#filter'), count = $('#count');
+const tabs = $$('.tabs button');
 for (const t of tabs) t.addEventListener('click', () => setTab(t.dataset.tab));
+let browseLevel = null;         // null until the knob is first used, then 'tabs' | 'cards' (the row and the clips) | 'filter' (collections opened) | 'actions'
+let actionAt = 0;               // which button of the open card the knob is on
+let cursor = -1;                 // the clip the browse knob is on, -1 when it is not among the clips
+// each tab keeps its own search text, collection and place in the list: a YouTube query must not filter the other tabs to nothing
+const tabMemo = {};
 function setTab(tab) {
+  if (state.tab) tabMemo[state.tab] = { q: search.value, f: filter.value, top: results.scrollTop };
+  const memo = tabMemo[tab] || { q: '', f: '', top: 0 };
+  search.value = memo.q;
   state.tab = tab;
-  for (const t of tabs) t.classList.toggle('active', t.dataset.tab === tab);
+  cursor = -1;
+  if (browseLevel && browseLevel !== 'tabs') { browseLevel = 'tabs'; $('#library').dataset.browse = 'tabs'; for (const el of $$('#library .kfocus, #library .kopen')) el.classList.remove('kfocus', 'kopen'); $('#filter-list').classList.add('hidden'); midi.refreshLeds(); }    // a tab picked by mouse: the knob is on the tabs again
+  for (const t of tabs) { t.classList.toggle('active', t.dataset.tab === tab); if (t.dataset.tab === tab) t.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
   $('#url-panel').classList.toggle('hidden', tab !== 'url');
-  $('#yt-panel').classList.toggle('hidden', tab !== 'youtube');
-  search.placeholder = tab === 'youtube' ? 'Search YouTube, or paste a playlist or channel link, then Enter' : 'Search…';
+  for (const el of $$('.yt-only')) el.classList.toggle('hidden', tab !== 'youtube');
+  $('.lib-controls').classList.toggle('hidden', tab === 'url');
+  search.placeholder = tab === 'youtube' ? 'Search YouTube or paste a playlist link, Enter' : 'Search…';
   fillFilter();
+  if (memo.f && [...filter.options].some((o) => o.value === memo.f)) filter.value = memo.f;
   render();
+  results.scrollTop = memo.top;
   if (tab === 'cam') refreshCameras();
 }
 function fillFilter() {
+  const was = filter.dataset.tab === state.tab ? filter.value : '';      // refilled in place (the library arrived): keep the collection
+  filter.dataset.tab = state.tab;
   filter.innerHTML = '';
   const add = (v, label) => { const o = document.createElement('option'); o.value = v; o.textContent = label; filter.appendChild(o); };
   if (state.tab === 'destockd' && state.catalogs) {
@@ -514,8 +529,6 @@ function fillFilter() {
   } else if (state.tab === 'spelunkr' && state.catalogs) {
     add('all', 'All channels');
     for (const c of state.catalogs.spelunkr.channels) add('ch:' + c.id, `${c.emoji} ${c.name} (${c.items.length})`);
-  } else if (state.tab === 'youtube') {
-    for (const e of state.ytResults) out.push({ key: 'yt:' + e.id, source: 'youtube', youtube: true, title: e.title, url: `https://www.youtube.com/watch?v=${e.id}`, thumb: e.thumb || '', duration: e.duration, sub: `${e.channel || ''}${e.duration ? ' · ' + fmtTime(e.duration) : ''}` });
   } else if (state.tab === 'stick' && state.library) {
     const lib = state.library;
     add('all', `All files (${lib.files.length})`);
@@ -527,6 +540,7 @@ function fillFilter() {
     add('all', 'All files');
   }
   filter.classList.toggle('hidden', state.tab === 'url' || state.tab === 'youtube' || state.tab === 'gen' || state.tab === 'cam');
+  if (was && [...filter.options].some((o) => o.value === was)) filter.value = was;
 }
 search.addEventListener('input', debounce(render, 120));
 filter.addEventListener('change', render);
@@ -696,12 +710,15 @@ function render() {
     return;
   }
   if (state.tab === 'mia' && filter.value === 'describe' && !clips.length) { results.innerHTML = `<div class="notice">${state.miaStatus || 'Describe a shot in the search box and press Enter: "a crowd cheering", "neon sign at night", "hands on a keyboard".'}</div>`; return; }
-  if (state.tab === 'youtube' && !clips.length) { results.innerHTML = `<div class="notice">${!state.online ? 'Offline: YouTube is not reachable. Cached YouTube clips are in the Library tab.' : state.proxy && state.proxy.youtube ? 'Type a search above and press Enter.' : 'YouTube needs the local server with yt-dlp (run from the stick).'}</div>`; return; }
+  if (state.tab === 'url') { results.innerHTML = '<div class="notice">Paste a direct link to a video, a picture or an animated GIF, or a YouTube link when running from the stick (resolved by yt-dlp). Through the local server streams get the WebGL effects; on the web they play as a plain layer with the basic filters.</div>'; return; }
+  if (state.tab === 'youtube' && !clips.length) { results.innerHTML = `<div class="notice">${!state.online ? 'Offline: YouTube is not reachable. Cached YouTube clips are in the Library tab.' : state.proxy && state.proxy.youtube ? 'Type a search above and press Enter, or take a Random IMG. Results come from yt-dlp, no account needed. A click resolves the video for the current link speed and plays it through the proxy; it is cached on the stick with fetch on play.' : 'YouTube needs the local server with yt-dlp (run from the stick).'}</div>`; return; }
   if (state.tab === 'cam' && !clips.length) { results.innerHTML = `<div class="notice">${escapeHtml(state.camNote || (state.cameras ? 'No camera found. Plug one in (a webcam, a capture stick, or a phone running a webcam app) and it shows up here.' : 'Looking for cameras…'))}</div>`; return; }
   if (!clips.length) { results.innerHTML = `<div class="notice">${!state.online && (state.tab === 'destockd' || state.tab === 'spelunkr') ? 'Offline: showing only clips that are on the stick, and none match.' : 'Nothing matches.'}</div>`; return; }
   const frag = document.createDocumentFragment();
   for (const c of clips) frag.appendChild(card(c));
   results.appendChild(frag);
+  if (browseLevel === 'actions') { browseLevel = 'cards'; $('#library').dataset.browse = 'cards'; }      // the open card was drawn again, closed
+  if (cursor >= 0) { cursor = Math.min(cursor, clips.length - 1); results.children[cursor].classList.add('selected'); }
   if (state.tab === 'gen') queueGenThumbs();
 }
 function card(c) {
@@ -720,7 +737,7 @@ function card(c) {
   el.innerHTML = `
     <img loading="lazy" src="${local ? '' : ((c.gen ? genThumbs[c.gen] : c.thumb) || '')}" alt="">
     ${local ? '<span class="local">stick</span>' : ''}
-    <div class="actions">${local ? `<button class="star${starred ? ' on' : ''}" title="Starred collection on the stick">${ICON_STAR}</button>` : ''}${keepBtn}<button data-deck="A">A</button><button data-deck="B">B</button></div>
+    <div class="actions"><div class="decks"><button data-deck="A" title="Load to deck A">A</button><button data-deck="B" title="Load to deck B">B</button></div><div class="extra">${local ? `<button class="star${starred ? ' on' : ''}" title="Starred collection on the stick">${ICON_STAR}</button>` : ''}${keepBtn}</div></div>
     <div class="meta"><div class="name">${escapeHtml(c.source === 'destockd' ? c.film : c.title)}</div><div class="sub">${escapeHtml(sub)}</div></div>`;
   if (local) {
     const img = $('img', el);
@@ -734,8 +751,10 @@ function card(c) {
     const star = e.target.closest('button.star');
     if (star) { await toggleOwn('Starred', local.path); star.classList.toggle('on', inOwn('Starred', local.path)); return; }
     const b = e.target.closest('button[data-deck]');
-    const deck = b ? b.dataset.deck : $('#target-deck').value;
-    if (c.youtube && !c.segments) loadYoutube(deck, c.url, $('#yt-status')); else loadClip(deck, c);
+    // a click beside the buttons only opens the card (what a mouse over it shows anyway) and puts the knob's cursor on it
+    if (!b) { cursor = cards().indexOf(el); setLevel('actions'); return; }
+    if (c.youtube && !c.segments) loadYoutube(b.dataset.deck, c.url, $('#yt-status')); else loadClip(b.dataset.deck, c);
+    if (browseLevel === 'actions') setLevel('cards');
   });
   return el;
 }
@@ -769,15 +788,16 @@ const thumbObserver = new IntersectionObserver((entries) => {
   for (const en of entries) if (en.isIntersecting && en.target._load) { thumbObserver.unobserve(en.target); en.target._load(); en.target._load = null; }
 }, { root: results, rootMargin: '300px' });
 
-$('#url-load').addEventListener('click', async () => {
+function loadUrl(deck) {
   const url = $('#url-input').value.trim();
   if (!url) return;
   const yt = YT_RE.exec(url);
   // a link to a picture loads as a still, a one-frame clip; the picture is its own thumbnail
   const image = !yt && IMAGE_RE.test(url);
-  if (!yt) { loadClip($('#target-deck').value, { key: 'url:' + url, source: 'url', title: url.split(/[?#]/)[0].split('/').pop() || url, url, thumb: image ? url : '', image }); return; }
-  loadYoutube($('#target-deck').value, url, $('#url-status'));
-});
+  if (!yt) { loadClip(deck, { key: 'url:' + url, source: 'url', title: url.split(/[?#]/)[0].split('/').pop() || url, url, thumb: image ? url : '', image }); return; }
+  loadYoutube(deck, url, $('#url-status'));
+}
+for (const b of $$('#url-panel button[data-deck]')) b.addEventListener('click', () => loadUrl(b.dataset.deck));
 
 // YouTube: the local proxy resolves it with yt-dlp (title, thumbnail, rendition for the link,
 // SponsorBlock segments), then the clip loads through the proxy like any stream.
@@ -799,8 +819,9 @@ async function youtubeSearch(q) {
   const status = $('#yt-status');
   if (!state.proxy || !state.proxy.youtube) { status.textContent = 'YouTube needs the local server with yt-dlp (run from the stick).'; return; }
   if (!q) return;
+  state.ytQuery = q;
   status.textContent = 'searching…';
-  results.innerHTML = '';
+  if (state.tab === 'youtube') results.innerHTML = '';
   try {
     const r = await fetch(new URL('proxy/search?q=' + encodeURIComponent(q), location.href));
     const d = await r.json();
@@ -813,6 +834,7 @@ async function youtubeSearch(q) {
 // Moving Image Archive: their search matches words against the picture content; through the local server
 async function miaSearch(q) {
   if (!q) return;
+  state.miaQuery = q;
   state.miaStatus = 'searching the archive…'; state.miaResults = []; render();
   try {
     const r = await fetch(new URL('proxy/mia-search?q=' + encodeURIComponent(q), location.href));
@@ -824,7 +846,6 @@ async function miaSearch(q) {
   } catch (e) { state.miaStatus = 'Search failed: ' + e.message; render(); }
 }
 state.miaResults = []; state.miaStatus = '';
-$('#yt-search').addEventListener('click', () => youtubeSearch(search.value.trim()));
 // The name an iPhone gave a video sent straight to YouTube (2009-2012): searching one at random
 // brings up raw, unedited clips of everyday life. The results are shown to pick from, not played blind.
 $('#yt-random').addEventListener('click', () => {
@@ -968,18 +989,174 @@ $('#clear-cache').addEventListener('click', async () => {
 // The engine gets a small API over the controller's state; every change it makes goes
 // through the same setParam / setMaster / command paths as the on-screen controls, so the
 // inputs, the player and the previews all follow.
-let cursor = -1;                 // library cursor for the browse encoder
+// The browse knob walks the library like folders: the tabs; inside a tab one line of search box,
+// collections and clips; a clip's own buttons (A, B, then star and keep where it has them); and
+// the collections once they are opened with a press. Turn = move, press = go in (on a button:
+// press it), BACK = one level up. The level in
+// hand is outlined once the knob has been used. LOAD A / B load the clip under the cursor at once.
+const cardButtons = (el) => $$('.actions button', el);
+function focusAction(el) {
+  const btns = cardButtons(el);
+  actionAt = Math.max(0, Math.min(btns.length - 1, actionAt));
+  btns.forEach((b, i) => b.classList.toggle('focus', i === actionAt));
+}
 function cards() { return $$('#results .card'); }
+const hasFilter = () => !filter.classList.contains('hidden') && filter.options.length > 1;
+// What the knob walks once it is inside a tab, in one line: the search box, the tab's own buttons,
+// the collections, then the clips. `cursor` is the clip it is on, or -1 while it is on one of the
+// first (`rowAt` says which).
+function rowItems() {
+  if (state.tab === 'url') return [$('#url-input'), $('#url-load-a'), $('#url-load-b')];
+  return [search, ...$$('.lib-controls button.yt-only:not(.hidden)'), ...(hasFilter() ? [filter] : [])];
+}
+let rowAt = 0;
+function paintBrowse() {
+  const items = rowItems(), all = cards();
+  rowAt = Math.max(0, Math.min(items.length - 1, rowAt));
+  for (const el of $$('#library .kfocus, #library .kopen')) el.classList.remove('kfocus', 'kopen');
+  const onRow = (browseLevel === 'cards' && cursor < 0) || browseLevel === 'filter';
+  const el = onRow ? items[rowAt] : null;
+  if (el) el.classList.add(browseLevel === 'filter' ? 'kopen' : 'kfocus');
+  const active = document.activeElement;
+  if (el && el.tagName === 'INPUT') { if (active !== el) { el.focus(); el.select(); } }
+  else if (active && active.tagName === 'INPUT' && active.closest('#library')) active.blur();
+  all.forEach((c, i) => { c.classList.toggle('selected', i === cursor); c.classList.toggle('open', browseLevel === 'actions' && i === cursor); for (const b of cardButtons(c)) b.classList.remove('focus'); });
+  if (browseLevel === 'actions') focusAction(all[cursor]);
+  if (cursor >= 0 && all[cursor]) all[cursor].scrollIntoView({ block: 'nearest' });
+  $('#library').dataset.browse = browseLevel;
+  if (browseLevel !== 'filter') filterList.classList.add('hidden');
+  midi.refreshLeds();
+}
+// The collections opened by the knob. A page cannot open the browser's own dropdown list without a
+// mouse or a key (a MIDI message does not count), so this is a list of our own under the box. The
+// knob moves along it, a press takes the one in hand and goes on to the first clip; BACK leaves
+// the collection as it was.
+const filterList = $('#filter-list');
+let pickAt = 0;
+function openFilterList() {
+  filterList.innerHTML = '';
+  [...filter.options].forEach((o, i) => {
+    const el = document.createElement('div');
+    el.textContent = o.textContent;
+    el.addEventListener('click', () => pickFilter(i));
+    filterList.appendChild(el);
+  });
+  pickAt = Math.max(0, filter.selectedIndex);
+  filterList.style.left = filter.offsetLeft + 'px';
+  filterList.style.top = filter.offsetTop + filter.offsetHeight + 2 + 'px';
+  filterList.style.width = filter.offsetWidth + 'px';
+  filterList.classList.remove('hidden');
+  paintFilterList();
+}
+function paintFilterList() {
+  [...filterList.children].forEach((el, i) => { el.classList.toggle('on', i === pickAt); el.classList.toggle('current', i === filter.selectedIndex); });
+  if (filterList.children[pickAt]) filterList.children[pickAt].scrollIntoView({ block: 'nearest' });
+}
+// The mouse and the keyboard get the same list: the browser's own dropdown is never opened.
+filter.addEventListener('mousedown', (e) => { e.preventDefault(); setLevel(browseLevel === 'filter' ? 'cards' : 'filter'); });
+filter.addEventListener('keydown', (e) => {
+  if (browseLevel !== 'filter' && [' ', 'Enter', 'ArrowDown', 'ArrowUp'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); setLevel('filter'); }
+});
+document.addEventListener('mousedown', (e) => {
+  if (browseLevel === 'filter' && e.target !== filter && !filterList.contains(e.target)) setLevel('cards');
+});
+window.addEventListener('resize', () => { if (browseLevel === 'filter') setLevel('cards'); });
+// While it is open the keyboard belongs to it: arrows, Home / End, Enter, Escape, and typing a name jumps to it.
+let typed = '', typedAt = 0;
+document.addEventListener('keydown', (e) => {
+  if (browseLevel !== 'filter' || e.ctrlKey || e.metaKey || e.altKey) return;
+  const last = filter.options.length - 1;
+  const page = Math.max(1, Math.floor(filterList.clientHeight / ((filterList.firstChild && filterList.firstChild.offsetHeight) || 24)) - 1);
+  const move = { ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page, Home: -last, End: last }[e.key];
+  if (move) pickAt = Math.max(0, Math.min(last, pickAt + move));
+  else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); pickFilter(pickAt); return; }
+  else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); setLevel('cards'); return; }
+  else if (e.key.length === 1) {
+    const now = Date.now();
+    typed = (now - typedAt < 800 ? typed : '') + e.key.toLowerCase(); typedAt = now;
+    const names = [...filter.options].map((o) => o.textContent.toLowerCase());
+    let i = names.findIndex((n) => n.startsWith(typed));
+    if (i < 0) i = names.findIndex((n) => n.includes(typed));
+    if (i >= 0) pickAt = i;
+  } else return;
+  e.preventDefault(); e.stopPropagation();          // not the page's own shortcuts (B, I, 1, 2, arrows) while the list is open
+  paintFilterList();
+}, true);
+function pickFilter(i) {
+  if (i !== filter.selectedIndex) { filter.selectedIndex = i; render(); }
+  browseLevel = 'cards';
+  cursor = cards().length ? 0 : -1;                       // straight on to the first clip of the collection
+  paintBrowse();
+}
+function setLevel(level) {
+  if (level === 'actions' && !cards()[cursor]) level = 'cards';
+  if (level === 'filter' && !hasFilter()) level = 'cards';
+  if (level === 'cards' && (browseLevel === 'tabs' || !browseLevel)) { cursor = cards().length ? 0 : -1; rowAt = 0; }   // into a tab: on its first clip, the row is to the left of it
+  if (level === 'filter') { cursor = -1; rowAt = rowItems().indexOf(filter); openFilterList(); }
+  if (level === 'tabs') cursor = -1;
+  if (level === 'actions') actionAt = 0;
+  browseLevel = level;
+  paintBrowse();
+}
 function browse(delta) {
-  const all = cards(); if (!all.length) return;
-  cursor = Math.max(0, Math.min(all.length - 1, (cursor < 0 ? (delta > 0 ? -1 : 0) : cursor) + delta));
-  all.forEach((c, i) => c.classList.toggle('selected', i === cursor));
-  all[cursor].scrollIntoView({ block: 'nearest' });
+  if (!browseLevel) { setLevel('tabs'); return; }       // the first tick only shows where the knob is
+  if (browseLevel === 'tabs') {
+    const t = tabs.filter((b) => !b.classList.contains('hidden')), i = t.findIndex((b) => b.classList.contains('active'));
+    const n = Math.max(0, Math.min(t.length - 1, i + delta));
+    if (n !== i) setTab(t[n].dataset.tab);
+  } else if (browseLevel === 'filter') {                 // the collections, opened: the knob moves along the list
+    pickAt = Math.max(0, Math.min(filter.options.length - 1, pickAt + delta)); paintFilterList();
+  } else if (browseLevel === 'actions') {
+    actionAt += delta; focusAction(cards()[cursor]);
+  } else {
+    const items = rowItems(), all = cards();
+    if (cursor >= 0) {
+      if (cursor + delta < 0) { cursor = -1; rowAt = items.length - 1; }
+      else cursor = Math.min(all.length - 1, cursor + delta);
+    } else if (rowAt + Math.sign(delta) >= items.length) { if (all.length) cursor = 0; }
+    else rowAt = Math.max(0, rowAt + Math.sign(delta));
+    paintBrowse();
+  }
 }
+// A search that has to be sent off (YouTube, the archive's "describe"): the query not sent yet, or null.
+function pendingSearch() {
+  const q = search.value.trim();
+  if (state.tab === 'youtube') return q && q !== state.ytQuery ? q : null;
+  if (state.tab === 'mia' && filter.value === 'describe') return q && q !== state.miaQuery ? q : null;
+  return null;
+}
+function browseEnter() {
+  if (!browseLevel) { setLevel('tabs'); return; }
+  if (browseLevel === 'tabs') { setLevel('cards'); return; }
+  if (browseLevel === 'filter') { pickFilter(pickAt); return; }
+  if (browseLevel === 'actions') { const b = cardButtons(cards()[cursor])[actionAt]; if (b) b.click(); return; }
+  if (cursor >= 0) { setLevel('actions'); return; }
+  const el = rowItems()[rowAt];
+  if (el.tagName === 'BUTTON') el.click();
+  else if (el === filter) setLevel('filter');
+  else if (el === search && pendingSearch()) { if (state.tab === 'youtube') youtubeSearch(pendingSearch()); else miaSearch(pendingSearch()); }
+}
+function browseBack() {
+  if (browseLevel === 'actions' || browseLevel === 'filter') setLevel('cards');
+  else setLevel('tabs');
+}
+// for the FOLDER and FILE lights: on the tabs, the search box or the collections, or on a clip
+const browseZone = () => (!browseLevel ? '' : browseLevel === 'actions' || (browseLevel === 'cards' && cursor >= 0) ? 'file' : 'folder');
 function loadSelected(deck) {
-  const all = cards(); const el = all[cursor >= 0 ? cursor : 0]; if (!el) return;
-  el.querySelector('button[data-deck=' + (deck || $('#target-deck').value) + ']').click();
+  const el = cursor >= 0 ? cards()[cursor] : null; if (!el) return;
+  el.querySelector('button[data-deck=' + deck + ']').click();
 }
+// the tab strip scrolls sideways when the tabs do not fit; the arrows show while some are out of view
+const tabStrip = $('.tabs'), tabsLeft = $('#tabs-left'), tabsRight = $('#tabs-right');
+function updateTabNav() {
+  tabsLeft.classList.toggle('hidden', tabStrip.scrollLeft < 2);
+  tabsRight.classList.toggle('hidden', tabStrip.scrollLeft + tabStrip.clientWidth > tabStrip.scrollWidth - 2);
+}
+tabsLeft.addEventListener('click', () => tabStrip.scrollBy({ left: -tabStrip.clientWidth * 0.6, behavior: 'smooth' }));
+tabsRight.addEventListener('click', () => tabStrip.scrollBy({ left: tabStrip.clientWidth * 0.6, behavior: 'smooth' }));
+tabStrip.addEventListener('scroll', updateTabNav);
+new ResizeObserver(updateTabNav).observe(tabStrip);
+new MutationObserver(updateTabNav).observe(tabStrip, { subtree: true, attributes: true, attributeFilter: ['class'] });
 function paramRange(deck, key) {
   const input = $(`[data-param=${key}]`, deckEls[deck]);
   if (!input) return { min: 0, max: 1, step: 0.01 };
@@ -1015,14 +1192,13 @@ const midi = createMidi({
   reset: (d) => $('.reset', deckEls[d]).click(),
   isPlaying: (d) => !!state.decks[d].playing,
   hasClip: (d) => !!state.decks[d].clip,
-  browse, loadSelected,
-  targetDeck: () => $('#target-deck').value,
+  browse, browseEnter, browseBack, loadSelected,
+  browseZone,
   nextTab: () => { const t = tabs.filter((b) => !b.classList.contains('hidden')); const i = t.findIndex((b) => b.classList.contains('active')); setTab(t[(i + 1) % t.length].dataset.tab); },
   pickup: null,
   onIdleEnd: () => stopShow(),
 });
 window.vjMidi = midi;            // for tests and the LED self-test
-$('#target-deck').addEventListener('change', () => midi.refreshLeds());
 const midiPill = $('#midi-status');
 midi.onChange((s) => {
   const text = { connected: s.name, none: 'no midi device', unknown: 'unmapped midi: ' + (s.deviceNames || []).join(', '), denied: 'midi denied', unsupported: 'no web midi', off: 'midi' }[s.status] || s.status;

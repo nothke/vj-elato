@@ -39,7 +39,7 @@ Streamed clips cannot be read by WebGL on the web version: neither Destockd's CD
 
 **Web version versus stick.** On GitHub Pages everything that the browser alone can do is there: local clips from a picked folder (Chrome and Edge), their thumbnails and collections, the full effect chain on local clips, streams from Destockd and archive.org as CSS layers. What needs the local server is what the browser forbids: effects on streams (CORS), YouTube (yt-dlp), the cache, link measurement, and a library without a folder picker.
 
-Keys on the controller: `1`/`2` play-pause A/B, `←`/`→` crossfader, `B` blackout. On the player: `F` fullscreen, `H` hide the overlay, `B` blackout.
+Keys on the controller: `1`/`2` play-pause A/B, `←`/`→` crossfader, `B` blackout, `I` hide or show the top bar (hidden, only warnings and an active blackout stay in the bottom-left corner). On the player: `F` fullscreen, `H` hide the overlay, `B` blackout.
 
 ## Offline and portable
 
@@ -111,7 +111,7 @@ The controller speaks Web MIDI (Chrome, Edge). A device file in `midi/` describe
 | pitch bend, KEYLOCK, MODE, DELETE | kaleido step, 4:3 bars, cover, reset fx |
 | loop IN / OUT / RELOOP | hold for zoom 1.5 / 2.5, reset zoom and rotate |
 | cue gain, cue mix, headphone cue A / B | feedback, strobe rate, hold for blackout / strobe burst |
-| browse, LOAD A / B, BACK | library cursor, load, next tab |
+| browse, BACK, LOAD A / B | the library like folders. Turn walks the tabs; press goes into a tab, onto its first clip. Inside a tab everything is one line: search box, collections, then the clips, so turning left from the first clip reaches the collections and the search box (type, then press or Enter). Press on the collections opens them and the knob picks one; press again closes them. Press on a clip opens its buttons (big A and B, then star and keep where it has them; the same panel a mouse over the clip shows). BACK goes one level up. LOAD A / B load the clip under the cursor at once. The FOLDER light is on while the knob is on the tabs, the search box or the collections, the FILE light while it is on a clip |
 | pitch LEDs, FOLDER / FILE LEDs | deck off normal speed; load target A / B |
 
 **Idle light show.** When the controller has not been touched for ten seconds (adjustable in the lights panel), its LEDs play animations (diagonal waves, ripples out of each jog wheel, radar cones, rain, a bouncing ball, breathing, a chase, Game of Life, sparkle, christmas lights, a turning stick, a propeller, curtains) cycling in random order, until the next touch, when the state LEDs return. The device file places every LED on a 16 by 12 pixel display laid over the panel; the animations are written for that display as a function of position and time, and each LED samples its own pixel, so the sparse lights still read as one picture. A preview canvas in the controller shows the virtual display with the LEDs on it, which also runs without the hardware. Button LEDs: 
