@@ -262,7 +262,21 @@ async def reload(ctx, check, logs):
     await player.wait_for_timeout(500)
     st = await ctrl.evaluate(PLAYER_STATUS)
     pa3 = await player.evaluate("document.getElementById('deckA').currentTime")
-    check("player reload resumes clips, settings and position", st["decks"]["A"]["mode"] == "gl" and st["decks"]["A"]["params"]["hue"] == 90 and st["master"]["feedback"] == 0.8 and abs(pa3 - pa2) < 6, f"{pa2:.1f} -> {pa3:.1f}")
+    check("player reload resumes clips, settings and position", st["decks"]["A"]["mode"] == "gl" and st["decks"]["A"]["params"]["hue"] == 90 and st["master"]["feedback"] == 0.8 and min(abs(pa3 - pa2), (st["decks"]["A"]["duration"] or 99) - abs(pa3 - pa2)) < 6, f"{pa2:.1f} -> {pa3:.1f} (the clip loops at {st['decks']['A']['duration']:.1f})")
+    # both pages started afresh, the player first (a browser reopening its tabs): the player holds nothing,
+    # and the controller must give it the saved set rather than adopt its emptiness
+    await ctrl.close()
+    await player.reload(); await player.wait_for_timeout(2500)
+    ctrl = await ctx.new_page()
+    ctrl.on("pageerror", lambda e: logs.append(("controller", "pageerror", str(e)[:300])))
+    await ctrl.goto(BASE + "controller.html")
+    try:
+        await ctrl.wait_for_function("""() => new Promise(res => { const bc=new BroadcastChannel('vj-elato'); bc.onmessage=e=>{ if(e.data.type==='status'){ const a=e.data.decks.A; if (a.meta && !a.loading && a.ready) { res(true); bc.close(); } } }; setTimeout(() => res(false), 15000); })""", timeout=20000)
+    except Exception: pass
+    await ctrl.wait_for_timeout(800)
+    st = await ctrl.evaluate(PLAYER_STATUS)
+    label = await ctrl.evaluate("document.querySelector('.deck[data-deck=A] .mode').textContent")
+    check("a player opened before the controller, holding nothing, gets the saved clips and settings", bool(st["decks"]["A"]["meta"]) and st["decks"]["A"]["mode"] == "gl" and st["decks"]["A"]["params"]["hue"] == 90 and st["master"]["feedback"] == 0.8 and label == "webgl", {"meta": bool(st["decks"]["A"]["meta"]), "mode": st["decks"]["A"]["mode"], "hue": st["decks"]["A"]["params"]["hue"], "label": label})
 
 async def crop(ctx, check, logs):
     player, ctrl = await open_pages(ctx, logs)

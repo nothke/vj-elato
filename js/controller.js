@@ -342,6 +342,11 @@ function syncPreview(name, s) {
 // A running player answers 'state?' with what it holds; adopt it rather than
 // restarting its clips.
 function adoptPlayerState(m) {
+  // A player that holds nothing was opened just now (both pages started together, the player first):
+  // there is nothing to adopt, and taking its empty state left our saved clips on the decks without
+  // ever loading them, marked "css only". It gets our saved set instead, as after its 'hello'.
+  const holds = (n) => m.decks[n] && m.decks[n].meta && m.decks[n].meta.key;
+  if (!holds('A') && !holds('B') && (state.decks.A.clip || state.decks.B.clip)) { sendSync(); loadPreviews(true); return; }
   state.playerHasState = true;
   for (const name of ['A', 'B']) {
     const s = m.decks[name];
