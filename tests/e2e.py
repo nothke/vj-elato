@@ -671,7 +671,7 @@ async def camera(ctx, check, logs):
     check("a reloaded player opens the camera again", st["mode"] == "gl" and not st["error"] and st["ready"] and diff(a, b) > 0.05, [st["mode"], st["error"], st["ready"], diff(a, b)])
     await ctrl.screenshot(path=os.path.join(OUT, "camera_controller.png"))
 
-SCENARIOS = {"picture": picture, "camera": camera, "smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "lightshow": lightshow}
+SCENARIOS = {"scrub": scrub, "picture": picture, "camera": camera, "smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "lightshow": lightshow}
 
 async def run(names, keep):
     from playwright.async_api import async_playwright
@@ -737,3 +737,30 @@ def main():
 
 if __name__ == "__main__":
     main()
+async def scrub(ctx, check, logs):
+    """Dragging the scrub bar: a burst of seeks keeps a picture on screen and ends where the bar was let go."""
+    player, ctrl = await open_pages(ctx, logs)
+    await load_url(ctrl, "A", BASE + "test.mp4"); await ctrl.wait_for_timeout(1500)
+    before = gray(await player.screenshot())
+    # 60 steps of the bar in about a second, as a drag sends them; the picture is looked at in the middle of it
+    drag = """async ([from, to, n, ms]) => { const s = document.querySelector('.deck[data-deck=A] .scrub');
+      for (let i = 0; i <= n; i++) { s.value = Math.round(from + (to - from) * i / n); s.dispatchEvent(new Event('input', { bubbles: true })); await new Promise(r => setTimeout(r, ms)); } return s.value; }"""
+    task = asyncio.ensure_future(ctrl.evaluate(drag, [100, 800, 60, 16]))
+    await player.wait_for_timeout(500)
+    mid = gray(await player.screenshot())
+    end = int(await task)
+    await ctrl.wait_for_timeout(1500)
+    st = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]
+    want = end / 1000 * st["duration"]
+    # playing on from the target for the 1.5 s waited; a loop back to the start would show as a small time
+    check("the picture stays on screen while the bar is dragged", max(before) > 60 and max(mid) > 60, [max(before), max(mid)])
+    check("the drag ends where the bar was let go", st["mode"] == "gl" and -0.5 < st["time"] - want < 4, {"want": round(want, 2), "time": st["time"], "duration": st["duration"]})
+    await ctrl.evaluate(CLICK_CMD, ["A", "pause"]); await ctrl.wait_for_timeout(300)
+    task = asyncio.ensure_future(ctrl.evaluate(drag, [800, 200, 60, 16]))
+    await player.wait_for_timeout(500)
+    mid2 = gray(await player.screenshot())
+    end = int(await task); await ctrl.wait_for_timeout(1200)
+    st = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]
+    want = end / 1000 * st["duration"]
+    check("a paused deck scrubs too: picture held, and it stops on the frame the bar points at", max(mid2) > 60 and abs(st["time"] - want) < 0.3 and st["paused"], {"want": round(want, 2), "time": st["time"], "bright": max(mid2)})
+

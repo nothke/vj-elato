@@ -351,7 +351,24 @@ export class Stage {
   }
   pause(name) { const d = this.decks[name]; if (d.still) d.still.paused = true; else if (d.gen) this._genSet(name, this._genTime(name), true); else this.videos[name].pause(); }
   restart(name) { const d = this.decks[name]; if (d.still) d.still.paused = false; else if (d.gen) this._genSet(name, 0, false); else { this.videos[name].currentTime = d.in; this.play(name); } }
-  seek(name, t) { const d = this.decks[name]; if (d.still) return; if (d.gen) this._genSet(name, t); else this.videos[name].currentTime = t; }
+  // Scrubbing sends a seek for every step of the slider or the jog. A video can only do one at a
+  // time, and each new one throws away the work of the one before, so a burst never arrived
+  // anywhere: the picture stalled. One seek runs at a time; while it does, only the latest wish is kept.
+  seek(name, t) {
+    const d = this.decks[name];
+    if (d.still) return;
+    if (d.gen) { this._genSet(name, t); return; }
+    const v = this.videos[name];
+    if (!v.seeking) { d.seekTo = null; v.currentTime = t; return; }
+    d.seekTo = t;
+    if (d.seekEl === v) return;                                   // already waiting on this element
+    d.seekEl = v;
+    v.addEventListener('seeked', () => {
+      d.seekEl = null;
+      if (this.videos[name] !== v || d.seekTo == null) return;    // another clip was loaded meanwhile
+      const next = d.seekTo; d.seekTo = null; this.seek(name, next);
+    }, { once: true });
+  }
   setParams(name, params) {
     if ('speed' in params && this.decks[name].gen) this._genSet(name, this._genTime(name));   // the time so far was at the old speed
     Object.assign(this.decks[name].params, params); this.applyCss('A'); this.applyCss('B');
@@ -456,8 +473,10 @@ export class Stage {
         if (!d.still.drawn && !this.renderer.upload(name, d.still.el)) { d.error = 'the picture cannot be read by WebGL'; d.still = null; d.meta = null; }
         else { d.still.drawn = true; active = true; if (d.still.anim) this._stepAnim(name, now); }
       } else if (d.mode === 'gl' && v.readyState >= 2) {
-        if (this.renderer.upload(name, v)) active = true;
+        if (this.renderer.upload(name, v)) { active = true; d.frameOf = v; }
         else { d.mode = 'css'; this.applyCss(name); }      // tainted after all: fall back
+      } else if (d.mode === 'gl' && d.frameOf === v) {
+        active = true;                                       // seeking or waiting for data: hold the last frame instead of going black
       }
       anyGl = anyGl || d.mode === 'gl';
       decks[name] = { params: d.params, active, gen };

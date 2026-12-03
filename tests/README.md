@@ -42,6 +42,7 @@ Scenarios:
   pause freezes it, both decks show it at once, and a reloaded player opens it again.
 - **picture** – a link to a picture in the URL tab loads as a still on WebGL, shows in the preview, takes a deck look,
   has no scrub bar, a reloaded player gets it back, and an animated GIF plays its frames and holds on pause.
+- **scrub** – dragging the scrub bar keeps a picture on screen, playing or paused, and ends where the bar was let go.
 - **midi** – synthetic messages from the Mixtrack Pro map: crossfader, soft takeover, toggles, momentary buttons,
   the shift layer, the jog wheel turning the picture past 180 degrees and on, the fill factor of a turned picture,
   and the browse encoder.

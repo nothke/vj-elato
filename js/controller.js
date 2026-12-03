@@ -987,7 +987,15 @@ const midi = createMidi({
   getMaster: (k) => state.master[k],
   setMaster: (k, v) => { const input = $(`[data-master=${k}]`); if (input) setInput(input, v); setMaster(k, v); },
   command: (cmd, d) => command(cmd === 'playpause' ? (state.decks[d].playing ? 'pause' : 'play') : cmd, d),
-  seek: (d, dt) => { const t = Math.max(0, (state.decks[d].lastTime || 0) + dt); bus.send('seek', { deck: d, time: t }); preview.seek(d, t); },
+  // the jog adds to where the last tick left it; the player's own report of its time is a moment old, and
+  // adding to that made the picture crawl or jump back while the wheel was turning
+  seek: (d, dt) => {
+    const k = state.decks[d], now = Date.now();
+    const from = k.jogAt && now - k.jogAt < 1500 ? k.jogT : (k.lastTime || 0);
+    const t = Math.max(0, Math.min(k.duration ? k.duration - 0.1 : Infinity, from + dt));
+    k.jogT = t; k.jogAt = now;
+    bus.send('seek', { deck: d, time: t }); preview.seek(d, t);
+  },
   reset: (d) => $('.reset', deckEls[d]).click(),
   isPlaying: (d) => !!state.decks[d].playing,
   hasClip: (d) => !!state.decks[d].clip,
