@@ -105,7 +105,25 @@ export class Stage {
       const e = v.error;
       this.decks[name].error = e ? `media error ${e.code}${e.message ? ': ' + e.message : ''}` : 'media error';
       if (this.onEvent) this.onEvent({ deck: name, type: 'error', why: this.decks[name].error });
+      if (e && e.code === 2) this._retry(name, v, v.currentTime, !this.decks[name].playing);    // the browser pauses an element that failed: go by what was asked for
     };
+  }
+  // A stream that died of the network while on screen (media error 2) is asked for again from
+  // where it stood, for as long as it takes: after 1 s, then 2, 4 and every 5 s from there. The
+  // count starts afresh after a quiet minute. The last frame stays up meanwhile; loading
+  // anything else onto the deck ends it.
+  _retry(name, v, at, paused) {
+    const d = this.decks[name];
+    if (Date.now() - (d.retryAt || 0) > 60000) d.retries = 0;
+    if (!d.source || d.source.kind !== 'url') return;
+    const n = d.retries = (d.retries || 0) + 1, token = d.loadSeq;
+    d.retryAt = Date.now();
+    setTimeout(() => {
+      if (this.videos[name] !== v || d.loadSeq !== token) return;      // something else was loaded meanwhile
+      d.retryAt = Date.now();
+      if (this.onEvent && (n <= 3 || n % 20 === 0)) this.onEvent({ deck: name, type: 'retry', why: `asking for the clip again (try ${n})` });
+      this.load(name, d.source, { ...(d.meta || {}), time: at, paused }, { v, at, paused });
+    }, Math.min(5000, 1000 * 2 ** (n - 1)));
   }
   _release(v) {
     v.pause();
@@ -124,7 +142,7 @@ export class Stage {
   }
 
   // Load into the standby element; swap in when it can play. meta: { title, in, out, skips, time, paused, ... }
-  load(name, source, meta) {
+  load(name, source, meta, again) {
     const d = this.decks[name];
     const nv = this.standby[name];
     if (d.pending) { d.pending.cancel(); d.pending = null; }
@@ -150,6 +168,7 @@ export class Stage {
     const fail = (why) => {
       if (!d.pending || d.pending.token !== token) return;
       finish(); d.pending = null; d.error = why; this._release(nv);
+      if (again) { this._retry(name, again.v, again.at, again.paused); return; }      // a failed retry is not news: the next one follows
       if (this.onEvent) this.onEvent({ deck: name, type: 'loadfail', why, meta });
     };
     const onReady = () => { if (d.pending && d.pending.token === token) { finish(); this._commit(name); } };
@@ -339,7 +358,7 @@ export class Stage {
     this._release(old);
     this._watchActive(name, nv);
     this.applyCss(name);
-    if (this.enabled && !(p.meta && p.meta.paused)) this.play(name); else nv.pause();
+    if (this.enabled && !(p.meta && p.meta.paused)) this.play(name); else { nv.pause(); d.playing = false; }
     if (this.onEvent) this.onEvent({ deck: name, type: 'loaded', meta: p.meta });
   }
 
@@ -347,9 +366,10 @@ export class Stage {
     const g = this.decks[name].gen, st = this.decks[name].still;
     if (st) { st.paused = false; return; }                 // a still has nothing to run; the flag only answers the play button
     if (g) { if (g.paused) this._genSet(name, g.t, false); return; }
+    this.decks[name].playing = true;                       // what was asked for, whatever the element says later
     const p = this.videos[name].play(); if (p) p.catch(() => {});
   }
-  pause(name) { const d = this.decks[name]; if (d.still) d.still.paused = true; else if (d.gen) this._genSet(name, this._genTime(name), true); else this.videos[name].pause(); }
+  pause(name) { const d = this.decks[name]; d.playing = false; if (d.still) d.still.paused = true; else if (d.gen) this._genSet(name, this._genTime(name), true); else this.videos[name].pause(); }
   restart(name) { const d = this.decks[name]; if (d.still) d.still.paused = false; else if (d.gen) this._genSet(name, 0, false); else { this.videos[name].currentTime = d.in; this.play(name); } }
   // Scrubbing sends a seek for every step of the slider or the jog. A video can only do one at a
   // time, and each new one throws away the work of the one before, so a burst never arrived

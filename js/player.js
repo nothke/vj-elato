@@ -15,6 +15,7 @@ const stage = new Stage({
   onEvent: (e) => {
     if (e.type === 'loadfail') log.error('deck.loadfail', `deck ${e.deck}: ${e.why}`, { title: e.meta && e.meta.title, url: e.meta && e.meta.url });
     else if (e.type === 'error') log.error('deck.error', `deck ${e.deck}: ${e.why}`);
+    else if (e.type === 'retry') log.warn('deck.retry', `deck ${e.deck}: ${e.why}`);
     else if (e.type === 'loaded') log.info('deck.loaded', `deck ${e.deck}: ${e.meta && e.meta.title}`);
   },
   layout: (st) => {
