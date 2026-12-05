@@ -1210,12 +1210,13 @@ function masterRange(key) {
 }
 // ---------- effect cursor ----------
 // Each side of the controller has three endless knobs. SELECT walks a cursor along that deck's
-// sliders (a generator's own three included while one plays), CONTROL 1 turns the slider under
+// sliders (deck B's blend mode first, a generator's own three included while one plays), CONTROL 1 turns the slider under
 // the cursor and CONTROL 2 the one after it, so two neighbours are in hand at once. KEYLOCK
 // sends that side's three knobs to the master effects and back; each place keeps its cursor.
 const fx = { shown: false, A: { on: 'deck', at: { deck: 0, master: 0 } }, B: { on: 'deck', at: { deck: 0, master: 0 } } };
 function fxList(side) {
-  const all = fx[side].on === 'master' ? $$('.master-params [data-master]') : $$('.params [data-param]', deckEls[side]);
+  // deck B's list starts with how it is laid over A: the blend dropdown above its sliders
+  const all = fx[side].on === 'master' ? $$('.master-params [data-master]') : [...$$('.transport [data-param=blend]', deckEls[side]), ...$$('.params [data-param]', deckEls[side])];
   return all.filter((el) => (el.type === 'range' || el.tagName === 'SELECT') && el.dataset.master !== 'scale' && !el.disabled && el.offsetParent && !el.closest('label.off'));
 }
 const FX_MARKS = ['fx1-A', 'fx2-A', 'fx1-B', 'fx2-B'];

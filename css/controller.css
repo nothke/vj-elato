@@ -210,11 +210,12 @@ section { min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 .deck { max-height: 100cqh; }
 .deck > * { flex: none; }
 .deck > .params:not(.gen-params) { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 3px; align-content: start; }
+.transport label.fx1-A, .transport label.fx2-A, .transport label.fx1-B, .transport label.fx2-B { border-radius: 6px; padding: 1px 3px; }
 /* the effect cursor: solid = CONTROL 1, dashed = CONTROL 2, in the colour of the side whose knobs hold it */
-.params label.fx1-A { outline: 2px solid var(--a); outline-offset: 1px; }
-.params label.fx2-A { outline: 2px dashed var(--a); outline-offset: 1px; }
-.params label.fx1-B { outline: 2px solid var(--b); outline-offset: 1px; }
-.params label.fx2-B { outline: 2px dashed var(--b); outline-offset: 1px; }
+.params label.fx1-A, .transport label.fx1-A { outline: 2px solid var(--a); outline-offset: 1px; }
+.params label.fx2-A, .transport label.fx2-A { outline: 2px dashed var(--a); outline-offset: 1px; }
+.params label.fx1-B, .transport label.fx1-B { outline: 2px solid var(--b); outline-offset: 1px; }
+.params label.fx2-B, .transport label.fx2-B { outline: 2px dashed var(--b); outline-offset: 1px; }
 .params label.fx1-A.fx1-B, .params label.fx1-A.fx2-B, .params label.fx2-A.fx1-B, .params label.fx2-A.fx2-B { outline-color: var(--accent); }
 
 /* ---------- the mixer's top block ----------

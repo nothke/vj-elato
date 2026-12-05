@@ -104,7 +104,7 @@ The controller speaks Web MIDI (Chrome, Edge). A device file in `midi/` describe
 | pitch faders | deck speed, centre = normal, ends = half and double |
 | treble, mid, bass | hue, saturation, contrast; with SCRATCH held: zoom, rotate, crop |
 | jog wheels | rotate the picture, round and round without a stop (a turned picture grows just enough to keep the screen filled); with SCRATCH held: scrub |
-| effect SELECT / CONTROL 1 / CONTROL 2 | the effect cursor: SELECT moves along the deck's sliders (a generator's own three first, while one plays), CONTROL 1 turns the slider under the cursor (solid outline), CONTROL 2 the next one (dashed) |
+| effect SELECT / CONTROL 1 / CONTROL 2 | the effect cursor: SELECT moves along the deck's sliders (a generator's own three first, while one plays), deck B's blend mode comes first; CONTROL 1 turns the slider under the cursor (solid outline), CONTROL 2 the next one (dashed) |
 | KEYLOCK | sends that side's three effect knobs to the master effects and back (lit = master); with SCRATCH held: 4:3 bars |
 | EFFECT button | hold for kaleidoscope |
 | hot cues 1-3 | mirror modes; with SCRATCH: kaleidoscope presets |

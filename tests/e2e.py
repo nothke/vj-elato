@@ -695,9 +695,12 @@ async def midi(ctx, check, logs):
     await ctrl.click(".tabs button[data-tab=gen]"); await ctrl.wait_for_selector("#results .card[data-key='gen:plasma']")
     await ctrl.evaluate("document.querySelector(\"#results .card[data-key='gen:plasma'] button[data-deck=B]\").click()"); await ctrl.wait_for_timeout(1200)
     gl = await ctrl.evaluate("window.vjFx.list('B')")
-    await send("B.ctrl1", 3); await ctrl.wait_for_timeout(300)
+    await send("B.select", 127); await send("B.ctrl1", 3); await ctrl.wait_for_timeout(300)
     ga = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["B"]["params"]["genA"]
-    check("a generator's own sliders head its deck's list, so the same knobs shape it", gl[:3] == ["genA", "genB", "genC"] and abs(ga - 0.53) < 1e-6, [gl[:4], ga])
+    check("a generator's own sliders head its deck's list, so the same knobs shape it", gl[1:4] == ["genA", "genB", "genC"] and abs(ga - 0.53) < 1e-6, [gl[:5], ga])
+    await send("B.select", 1); await send("B.ctrl1", 1); await send("B.ctrl1", 1); await ctrl.wait_for_timeout(300)
+    bl = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["B"]["params"]["blend"]
+    check("deck B's list starts with its blend mode, which the knob steps through", gl[0] == "blend" and bl == "multiply", [gl[0], bl])
 
 async def lightshow(ctx, check, logs):
     """The idle light show: starts after the idle time, writes animated LED frames, stops on the first
