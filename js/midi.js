@@ -13,6 +13,7 @@ export function createMidi(api) {
     takeover: new Map(),     // control id -> { engaged, last }
     held: new Map(),         // control id -> previous value to restore on release
     leds: new Map(),         // note -> last sent on/off
+    rest: new Map(),         // fader or knob id -> the value it last moved to (see handle)
     status: 'off', error: null,
   };
   const listeners = new Set();
@@ -29,8 +30,14 @@ export function createMidi(api) {
   }
 
   function attach() {
+    if (state.status === 'virtual') return;          // a device set by hand (tests) is not replaced by what the ports say
     const ins = [...state.access.inputs.values()], outs = [...state.access.outputs.values()];
     const dev = (api.devices || []).find((d) => ins.some((p) => d.match.some((m) => (p.name || '').toLowerCase().includes(m.toLowerCase()))));
+    // The browser reports every change of every port, also our own opening of them (Firefox on
+    // Linux: twenty in a row at start). Same ports as before: nothing to attach again.
+    const sig = [...ins, ...outs].map((p) => `${p.type}:${p.id}:${p.state}`).join('|');
+    if (sig === state.portSig && state.status === 'connected' && state.device === dev) return;
+    state.portSig = sig;
     for (const p of state.inputs) p.onmidimessage = null;
     state.inputs = []; state.output = null; state.device = dev || null; state.byMsg.clear();
     if (!dev) { state.status = ins.length ? 'unknown' : 'none'; state.deviceNames = ins.map((p) => p.name); emit(); return; }
@@ -44,8 +51,21 @@ export function createMidi(api) {
   // ---------- incoming ----------
   function handle(data) {
     const [s, d1, d2] = data; const type = s >> 4, ch = (s & 0xF) + 1;
-    state.lastInput = Date.now();
-    if (state.show) { state.show = false; if (api.onIdleEnd) api.onIdleEnd(); }       // any touch ends the idle show
+    // A fader or knob resting between two values flickers by one step on its own, more so when the
+    // lights change what the unit draws. That is not a touch: it neither ends the idle show nor
+    // puts it off. A real move is past one step from where the control last rested.
+    let touch = true;
+    if (type === 0xB && state.device) {
+      const id0 = state.byMsg.get(`cc:${ch}:${d1}`), c0 = id0 && state.device.controls[id0];
+      if (c0 && (c0.type === 'fader' || c0.type === 'knob')) {
+        const at = state.rest.get(id0);
+        if (at != null && Math.abs(d2 - at) <= 1) touch = false; else state.rest.set(id0, d2);
+      }
+    }
+    if (touch) {
+      state.lastInput = Date.now();
+      if (state.show) { state.show = false; if (api.onIdleEnd) api.onIdleEnd(); }     // any touch ends the idle show
+    }
     let msg, val, pressed = null;
     if (type === 0x9 || type === 0x8) { msg = 'note'; val = type === 0x9 ? d2 : 0; pressed = val > 0; }
     else if (type === 0xB) { msg = 'cc'; val = d2; }

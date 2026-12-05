@@ -686,7 +686,10 @@ async def lightshow(ctx, check, logs):
     lit = await ctrl.evaluate("""() => { const s = window.vjShow.get(); const out = {}; for (const a of s.animations) { let n = 0; for (let t = 0; t < a.seconds; t += 0.5) { const r = s.frame(Date.now() + t * 1000, a); n += Object.values(r.on).filter(Boolean).length; } out[a.name] = n; } return out; }""")
     check("every animation lights something over its run", all(v > 0 for v in lit.values()), lit)
     await ctrl.evaluate("() => { document.querySelector('#show-idle').value = 2; document.querySelector('#show-idle').dispatchEvent(new Event('change')); window.vjMidi.state.lastInput = Date.now() - 5000; }")
-    await ctrl.wait_for_function("window.vjMidi.state.show === true", timeout=6000)
+    try: await ctrl.wait_for_function("window.vjMidi.state.show === true", timeout=6000)
+    except Exception:
+        why = await ctrl.evaluate("() => { const s = window.vjMidi.state; return { status: s.status, show: s.show, idleFor: Date.now() - s.lastInput, idle: document.querySelector('#show-idle').value, enabled: document.querySelector('#show-enabled').checked, device: !!s.device }; }")
+        check("the show starts after the idle time", False, why); return
     await ctrl.wait_for_timeout(2500)
     n1 = await ctrl.evaluate("window.vjMidi.state.ledLog.length"); frames = await ctrl.evaluate("window.vjShow.frames()")
     check("the show starts after the idle time and writes LED frames", frames > 20 and n1 > 20, {"frames": frames, "ledWrites": n1})
@@ -701,6 +704,17 @@ async def lightshow(ctx, check, logs):
     await ctrl.wait_for_timeout(1200)
     n3 = await ctrl.evaluate("window.vjMidi.state.ledLog.length")
     check("no more frames are written after the show stopped", n3 - n2 < 5, n3 - n2)
+    # a fader resting between two values flickers by one step: not a touch
+    xf = c["xfader"]; cc = "([ch, n, v]) => window.vjMidi.handle([0xB0 + ch - 1, n, v])"
+    await ctrl.evaluate(cc, [xf.get("ch", 1), xf["num"], 60])
+    await ctrl.evaluate("window.vjMidi.state.lastInput = Date.now() - 5000")
+    await ctrl.wait_for_function("window.vjMidi.state.show === true", timeout=6000)
+    for v in (61, 60, 59, 60): await ctrl.evaluate(cc, [xf.get("ch", 1), xf["num"], v])
+    await ctrl.wait_for_timeout(300)
+    flicker = await ctrl.evaluate("window.vjMidi.state.show")
+    await ctrl.evaluate(cc, [xf.get("ch", 1), xf["num"], 64]); await ctrl.wait_for_timeout(300)
+    moved = await ctrl.evaluate("window.vjMidi.state.show")
+    check("a fader flickering by one step leaves the show running, a real move stops it", flicker is True and moved is False, [flicker, moved])
     for name in ("ripples", "radar", "life"):
         await ctrl.select_option("#show-anim", name); await ctrl.wait_for_timeout(1200)
         await ctrl.locator("#lightshow").screenshot(path=os.path.join(OUT, f"lightshow_{name}.png"))
