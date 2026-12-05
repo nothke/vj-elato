@@ -440,6 +440,21 @@ async def search(ctx, check, logs):
     check("each tab keeps its own search text, and the YouTube results are still listed after a visit elsewhere", away[0] == "" and away[1] >= 13 and home[0] == q and home[1] == len(titles) and home[2] == "youtube", [away, home])
     sel = await ctrl.evaluate("() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('.mixer-scroll')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); const n = String(s).length; s.removeAllRanges(); return [n, getComputedStyle(document.body).userSelect, getComputedStyle(document.querySelector('#search')).userSelect]; }")
     check("the page's text cannot be selected, a text box's can", sel[1] == "none" and sel[2] == "text", sel)
+    # a video YouTube only plays to a signed-in visitor: one the server already knows, one found out by the first try
+    fake = {"query": "x", "entries": [{"id": "AAAAAAAAAAA", "title": "restricted one", "duration": 60, "channel": "c", "thumb": ""},
+                                      {"id": "BBBBBBBBBBB", "title": "known one", "duration": 60, "channel": "c", "thumb": "", "blocked": "age-restricted"}]}
+    await ctrl.route("**/proxy/search*", lambda r: r.fulfill(json=fake))
+    await ctrl.route("**/proxy/resolve*", lambda r: r.fulfill(json={"error": "age-restricted: YouTube only plays this to a signed-in visitor, so it cannot be loaded", "blocked": "age-restricted"}))
+    await ctrl.fill("#search", "blocked test"); await ctrl.press("#search", "Enter")
+    await ctrl.wait_for_function("document.querySelectorAll('#results .card').length === 2", timeout=10000)
+    first = "#results .card[data-key='yt:AAAAAAAAAAA']"
+    before = await ctrl.evaluate("[...document.querySelectorAll('#results .card')].map(c => [c.classList.contains('blocked'), c.querySelector('button[data-deck=A]').disabled])")
+    await ctrl.evaluate(f"document.querySelector(\"{first} button[data-deck=A]\").click()")
+    await ctrl.wait_for_function(f"document.querySelector(\"{first}\").classList.contains('blocked')", timeout=10000)
+    after = await ctrl.evaluate(f"() => {{ const c = document.querySelector(\"{first}\"); return [c.querySelector('button[data-deck=A]').disabled, c.querySelector('button[data-deck=B]').disabled, c.querySelector('.blocked-note').textContent, document.querySelectorAll('#results .card').length]; }}")
+    check("a video YouTube refuses stays listed, greyed out with a note and no way to load it", before == [[False, False], [True, True]] and after == [True, True, "age-restricted · cannot play", 2], [before, after])
+    await ctrl.screenshot(path=os.path.join(OUT, "youtube_blocked.png"))
+    await ctrl.unroute("**/proxy/search*"); await ctrl.unroute("**/proxy/resolve*")
 
 async def unplug(ctx, check, logs):
     """Simulates pulling the stick (the server's --unplug-flag file) and plugging it back."""

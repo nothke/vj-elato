@@ -34,6 +34,7 @@ const state = {
   proxy: null,            // info from the local server's /proxy/info, when we run from it
   skipSegments: true,     // SponsorBlock: skip sponsor/intro/outro ranges in YouTube clips
   ytResults: [],          // last YouTube search
+  ytBlocked: {},          // video id -> why YouTube will not play it here (age-restricted ...), learnt at the first try
 };
 
 // ---------- live preview stage ----------
@@ -585,7 +586,7 @@ function currentClips() {
       if (!terms.length || match(`${c.title} ${c.year || ''} ${c.channelName}`.toLowerCase())) { out.push(c); if (out.length >= 600) break; }
     }
   } else if (state.tab === 'youtube') {
-    for (const e of state.ytResults) out.push({ key: 'yt:' + e.id, source: 'youtube', youtube: true, title: e.title, url: `https://www.youtube.com/watch?v=${e.id}`, thumb: e.thumb || '', duration: e.duration, sub: `${e.channel || ''}${e.duration ? ' · ' + fmtTime(e.duration) : ''}` });
+    for (const e of state.ytResults) out.push({ key: 'yt:' + e.id, source: 'youtube', youtube: true, title: e.title, url: `https://www.youtube.com/watch?v=${e.id}`, thumb: e.thumb || '', duration: e.duration, sub: `${e.channel || ''}${e.duration ? ' · ' + fmtTime(e.duration) : ''}`, blocked: e.blocked || state.ytBlocked[e.id] || '' });
   } else if (state.tab === 'cam') {
     for (const c of state.cameras || []) if (!terms.length || match(c.title.toLowerCase())) out.push(c);
   } else if (state.tab === 'gen') {
@@ -723,7 +724,7 @@ function render() {
 }
 function card(c) {
   const el = document.createElement('div');
-  el.className = 'card';
+  el.className = 'card' + (c.blocked ? ' blocked' : '');
   el.dataset.key = c.key;
   const local = localEntry(c);
   const sub = c.source === 'spelunkr'
@@ -732,12 +733,13 @@ function card(c) {
     : c.source === 'mia' ? `${fmtTime(c.duration)} · ${c.colour ? 'colour' : 'b/w'}${c.aspect ? ' · ' + c.aspect : ''}${c.score ? ' · match ' + Math.round(c.score * 100) + '%' : ''}` : (c.sub || '');
   const starred = local && inOwn('Starred', local.path);
   // keep: for a clip that only streams, or one the cache holds for now (it may be evicted there)
-  const canKeep = !!(state.proxy && state.proxy.keep && !state.serverLost && !c.gen && /^https?:/.test(c.url || '') && (!local || local.cached));
+  const off = c.blocked ? ` disabled title="Cannot be loaded: ${c.blocked}, YouTube only plays it to a signed-in visitor"` : '';
+  const canKeep = !c.blocked && !!(state.proxy && state.proxy.keep && !state.serverLost && !c.gen && /^https?:/.test(c.url || '') && (!local || local.cached));
   const keepBtn = canKeep ? `<button class="keep" title="${local ? 'In the cache for now. Keep: move it into the clips folder for good' : 'Keep: download it into the clips folder for good'}">${ICON_KEEP}</button>` : '';
   el.innerHTML = `
     <img loading="lazy" src="${local ? '' : ((c.gen ? genThumbs[c.gen] : c.thumb) || '')}" alt="">
-    ${local ? '<span class="local">stick</span>' : ''}
-    <div class="actions"><div class="decks"><button data-deck="A" title="Load to deck A">A</button><button data-deck="B" title="Load to deck B">B</button></div><div class="extra">${local ? `<button class="star${starred ? ' on' : ''}" title="Starred collection on the stick">${ICON_STAR}</button>` : ''}${keepBtn}</div></div>
+    ${local ? '<span class="local">stick</span>' : ''}${c.blocked ? `<span class="blocked-note">${escapeHtml(c.blocked)} · cannot play</span>` : ''}
+    <div class="actions"><div class="decks"><button data-deck="A" ${off || 'title="Load to deck A"'}>A</button><button data-deck="B" ${off || 'title="Load to deck B"'}>B</button></div><div class="extra">${local ? `<button class="star${starred ? ' on' : ''}" title="Starred collection on the stick">${ICON_STAR}</button>` : ''}${keepBtn}</div></div>
     <div class="meta"><div class="name">${escapeHtml(c.source === 'destockd' ? c.film : c.title)}</div><div class="sub">${escapeHtml(sub)}</div></div>`;
   if (local) {
     const img = $('img', el);
@@ -752,7 +754,7 @@ function card(c) {
     if (star) { await toggleOwn('Starred', local.path); star.classList.toggle('on', inOwn('Starred', local.path)); return; }
     const b = e.target.closest('button[data-deck]');
     // a click beside the buttons only opens the card (what a mouse over it shows anyway) and puts the knob's cursor on it
-    if (!b) { cursor = cards().indexOf(el); setLevel('actions'); return; }
+    if (!b || c.blocked) { cursor = cards().indexOf(el); setLevel(c.blocked ? 'cards' : 'actions'); return; }
     if (c.youtube && !c.segments) loadYoutube(b.dataset.deck, c.url, $('#yt-status')); else loadClip(b.dataset.deck, c);
     if (browseLevel === 'actions') setLevel('cards');
   });
@@ -807,7 +809,16 @@ async function loadYoutube(deck, url, status) {
   try {
     const r = await fetch(new URL('proxy/resolve?url=' + encodeURIComponent(url), location.href));
     const info = await r.json();
-    if (info.error) { status.textContent = 'YouTube: ' + info.error; log.error('youtube.resolve', info.error, { url }); return; }
+    if (info.error) {
+      status.textContent = 'YouTube: ' + info.error;
+      if (info.blocked) {              // it will never play here: grey its card out instead of offering it again
+        const id = (url.match(/(?:[?&]v=|youtu\.be\/|\/shorts\/)([\w-]{11})/) || [])[1];
+        if (id) state.ytBlocked[id] = info.blocked;
+        log.warn('youtube.blocked', info.error, { url });
+        if (state.tab === 'youtube') render();
+      } else log.error('youtube.resolve', info.error, { url });
+      return;
+    }
     const segs = info.segments || [];
     status.textContent = `${info.title} · ${info.height}p${info.fps > 30 ? info.fps : ''}${info.speedMbps ? ` · link ${info.speedMbps} Mbps` : ''}${info.stall ? ' · may stall, lowest rendition' : ''}${segs.length ? ` · ${segs.length} skip${segs.length > 1 ? 's' : ''}` : ''}`;
     loadClip(deck, { key: 'yt:' + info.id, source: 'youtube', youtube: true, title: info.title, url: info.key, thumb: info.thumbnail || '', duration: info.duration, bytes: info.tbr && info.duration ? info.tbr * 125 * info.duration : null, stall: info.stall, segments: segs });
@@ -1130,7 +1141,7 @@ function browseEnter() {
   if (browseLevel === 'tabs') { setLevel('cards'); return; }
   if (browseLevel === 'filter') { pickFilter(pickAt); return; }
   if (browseLevel === 'actions') { const b = cardButtons(cards()[cursor])[actionAt]; if (b) b.click(); return; }
-  if (cursor >= 0) { setLevel('actions'); return; }
+  if (cursor >= 0) { if (!cards()[cursor].classList.contains('blocked')) setLevel('actions'); return; }      // a clip that cannot play does not open
   const el = rowItems()[rowAt];
   if (el.tagName === 'BUTTON') el.click();
   else if (el === filter) setLevel('filter');
