@@ -63,3 +63,10 @@ Why it is set up the way it is:
 
 These cannot run on GitHub's runners (no GPU, no H.264 Chrome), which is why the Pages
 workflow does not call them.
+
+## Without a browser
+
+`python tests/flaky_source.py` puts the server in front of a local video source that hangs up
+after 150 kB of every answer. The proxy must still hand over the whole file and the whole of a
+byte range, and the cache must store a complete copy (downloads pick up with a Range request
+where the connection broke).

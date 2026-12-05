@@ -42,7 +42,7 @@ With fetch-on-play, the first play of a stream also downloads the whole file in 
 background; a file is listed as cached only once complete. Least recently used clips
 are removed to make room. Only files this proxy wrote are ever deleted.
 """
-import hashlib, json, os, re, shutil, ssl, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser
+import hashlib, http.client, json, os, re, shutil, ssl, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 VALUE_FLAGS = {"--cache-gb", "--reserve-mb", "--cache-dir", "--yt-max", "--fake-speed", "--home", "--library", "--stick", "--unplug-flag"}
@@ -139,6 +139,35 @@ def upstream_size(url):
     except Exception:
         return None
 
+def download(source, f, size, progress=None):
+    """Write the whole of `source` into the open file `f` and return the bytes written. A
+    connection that breaks or runs dry before `size` bytes is picked up with a Range request
+    where it left off: YouTube and a shaky venue network both cut long downloads short, and a
+    read at the end of a cut stream returns nothing instead of failing."""
+    got = stuck = 0
+    for _ in range(12):
+        before, err = got, None
+        try:
+            with upstream(source, f"bytes={got}-" if got else None) as r:
+                if got and r.status != 206: raise OSError("the source does not resume a download")
+                while True:
+                    chunk = r.read(CHUNK)
+                    if not chunk: break
+                    f.write(chunk); got += len(chunk)
+                    if progress: progress(got)
+        except urllib.error.HTTPError: raise          # the source answered: asking again changes nothing
+        except (OSError, http.client.HTTPException) as e: err = e
+        if not size:
+            if err: raise err
+            return got
+        if got >= size: return got
+        stuck = 0 if got > before else stuck + 1
+        if stuck >= 3:
+            if err: raise err
+            return got
+        time.sleep(1)
+    return got
+
 # ---------- link speed ----------
 # Throughput per upstream host group, learned from the cache's full-speed downloads and from
 # short probes. Pass-through streaming is not used: the browser reads a video only as fast
@@ -211,10 +240,31 @@ def find_ytdlp():
 YTDLP = find_ytdlp()
 _yt_cache, _yt_lock = {}, threading.Lock()        # id -> (info json, time)
 
+# Videos YouTube only plays to a signed-in visitor. yt-dlp here never is one, so these can never
+# play: they are remembered (in the library folder, so across runs) and marked in search results,
+# where the controller shows them greyed out instead of letting a load fail again.
+YT_BLOCKED_FILE = "vj-elato-youtube-unplayable.json"
+_yt_blocked = None
+def yt_blocked():
+    global _yt_blocked
+    if _yt_blocked is None:
+        try: _yt_blocked = dict(json.load(open(os.path.join(STICK, YT_BLOCKED_FILE), encoding="utf-8")))
+        except Exception: _yt_blocked = {}
+    return _yt_blocked
+def yt_block_reason(msg):
+    m = msg.lower()
+    if "confirm your age" in m or "age-restricted" in m or "inappropriate for some users" in m: return "age-restricted"
+    if "private video" in m: return "private"
+    if "members-only" in m or "members only" in m or "join this channel" in m: return "members only"
+    return None
+def yt_blocked_error(reason):
+    return {"error": f"{reason}: YouTube only plays this to a signed-in visitor, so it cannot be loaded", "blocked": reason}
+
 def yt_info(vid):
     with _yt_lock:
         hit = _yt_cache.get(vid)
         if hit and time.time() - hit[1] < 3600: return hit[0]
+        if vid in yt_blocked(): return yt_blocked_error(yt_blocked()[vid])
     cmd = [*YTDLP, "--no-playlist", "--no-warnings", "-J", f"https://www.youtube.com/watch?v={vid}"]
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=150)
@@ -222,6 +272,15 @@ def yt_info(vid):
         return {"error": "yt-dlp timed out"}
     if r.returncode != 0 or not r.stdout.strip():
         msg = (r.stderr or "").strip().splitlines()
+        reason = yt_block_reason(r.stderr or "")
+        if reason:
+            with _yt_lock:
+                yt_blocked()[vid] = reason
+                try:
+                    if stick_present(): json.dump(yt_blocked(), open(os.path.join(STICK, YT_BLOCKED_FILE), "w", encoding="utf-8"), indent=1)
+                except OSError: pass
+            logev("warn", "youtube.blocked", f"{vid}: {reason}, will not be tried again")
+            return yt_blocked_error(reason)
         return {"error": (msg[-1] if msg else "yt-dlp failed")[:200]}
     try: info = json.loads(r.stdout)
     except Exception: return {"error": "yt-dlp returned no JSON"}
@@ -285,7 +344,7 @@ def youtube_search(q, n=20):
     if not YTDLP: return {"error": "yt-dlp not found"}
     key = (q, n)
     hit = _search_cache.get(key)
-    if hit and time.time() - hit[1] < 600: return hit[0]
+    if hit and time.time() - hit[1] < 600: return yt_mark(hit[0])
     target = q if re.match(r"^https?://", q) else f"ytsearch{n}:{q}"
     cmd = [*YTDLP, "--flat-playlist", "--no-warnings", "--playlist-end", str(n), "-J", target]
     try:
@@ -306,6 +365,12 @@ def youtube_search(q, n=20):
                         "channel": e.get("channel") or e.get("uploader") or "", "views": e.get("view_count"), "thumb": thumb})
     out = {"query": q, "entries": entries}
     _search_cache[key] = (out, time.time())
+    return yt_mark(out)
+def yt_mark(out):
+    """Search results with the videos known not to play marked `blocked` (the search itself does not tell)."""
+    known = yt_blocked()
+    for e in out["entries"]:
+        if e["id"] in known: e["blocked"] = known[e["id"]]
     return out
 
 # Moving Image Archive's own search: describe a shot in words, their index matches it against
@@ -460,12 +525,13 @@ class Cache:
                 print(f"  cache: not caching {url[:60]} ({'unknown size' if not size else 'no room'})"); return
             rel = self.path_for(url, title); full = os.path.join(self.dir, rel); part = full + ".part"
             os.makedirs(os.path.dirname(full), exist_ok=True)
-            got = 0; t0 = time.time()
-            with upstream(source) as r, open(part, "wb") as f:
-                while True:
-                    chunk = r.read(CHUNK)
-                    if not chunk: break
-                    f.write(chunk); got += len(chunk)
+            t0 = time.time()
+            try:
+                with open(part, "wb") as f: got = download(source, f, size)
+            except Exception:
+                try: os.remove(part)
+                except OSError: pass
+                raise
             speed.record(source, got, time.time() - t0)
             if got != size:
                 os.remove(part); logev("warn", "cache.fetch", f"size mismatch for {rel} ({got} of {size})"); return
@@ -565,11 +631,7 @@ class Keeper:
                     size = upstream_size(src) or 0; j["size"] = size
                     if size and shutil.disk_usage(STICK).free - size < 200e6: raise OSError("not enough room in the clips folder")
                     t0 = time.time()
-                    with upstream(src) as r, open(part, "wb") as f:
-                        while True:
-                            chunk = r.read(CHUNK)
-                            if not chunk: break
-                            f.write(chunk); j["got"] += len(chunk)
+                    with open(part, "wb") as f: download(src, f, size, lambda n: j.__setitem__("got", n))
                     speed.record(src, j["got"], time.time() - t0)
                     if size and j["got"] != size:
                         os.remove(part); raise OSError(f"download broke off ({j['got']} of {size} bytes)")
@@ -831,7 +893,9 @@ class Handler(SimpleHTTPRequestHandler):
         source, title = url, None
         if youtube_id(url):
             info = resolve_youtube(url)
-            if "error" in info: logev("error", "youtube.resolve", f"{url[:80]}: {info['error']}"); self.send_error(502, f"YouTube: {info['error']}"); return
+            if "error" in info:
+                if not info.get("blocked"): logev("error", "youtube.resolve", f"{url[:80]}: {info['error']}")
+                self.send_error(502, f"YouTube: {info['error']}"); return
             url, source, title = info["key"], info["url"], info["title"]
         kept = keeper.file_for(url) if keeper else None     # a clip kept while it plays goes on from its file
         if kept:
@@ -852,12 +916,20 @@ class Handler(SimpleHTTPRequestHandler):
             # a still picture passes through uncached: the cache holds clips, and would file it as one
             if cache.fetch_on_play and not re.search(r"\.(png|jpe?g|gif|webp|avif|svg|bmp)$", urllib.parse.urlparse(url).path, re.I): cache.fetch(url, source, title)
         rng = self.headers.get("Range")
+        r = err = None
+        for attempt in range(3):                       # a reset connection or a failed name lookup often works a moment later
+            try: r = upstream(source, rng); break
+            except urllib.error.HTTPError as e: err = e; break
+            except Exception as e: err = e; time.sleep(0.4 * (attempt + 1))
+        if r is None:
+            logev("error", "proxy.upstream", f"upstream failed for {source[:80]}: {err}")
+            self.send_error(502, f"upstream failed: {err}"); return
+        # where this answer starts and ends in the file, to pick it up again if the source breaks off
+        m = re.match(r"bytes (\d+)-(\d+)/", r.headers.get("Content-Range") or "")
+        start, end = (int(m[1]), int(m[2])) if m else (0, None)
+        if not m and r.status == 200 and (r.headers.get("Content-Length") or "").isdigit(): end = int(r.headers["Content-Length"]) - 1
+        sent = resumed = 0
         try:
-            r = upstream(source, rng)
-        except Exception as e:
-            logev("error", "proxy.upstream", f"upstream failed for {source[:80]}: {e}")
-            self.send_error(502, f"upstream failed: {e}"); return
-        with r:
             self.send_response(r.status)
             for h in ("Content-Type", "Content-Length", "Content-Range", "Last-Modified", "ETag"):
                 v = r.headers.get(h)
@@ -866,11 +938,21 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             try:
                 while True:
-                    chunk = r.read(CHUNK)
-                    if not chunk: break
-                    self.wfile.write(chunk)
+                    try: chunk = r.read(CHUNK)
+                    except (OSError, http.client.HTTPException): chunk = b""
+                    if not chunk:
+                        if end is None or start + sent > end or resumed >= 8: break
+                        resumed += 1; r.close(); time.sleep(0.3)
+                        try: r = upstream(source, f"bytes={start + sent}-{end}")
+                        except Exception as e:
+                            logev("warn", "proxy.upstream", f"stream broke off at {start + sent} for {source[:80]}: {e}"); break
+                        if r.status != 206: break
+                        continue
+                    self.wfile.write(chunk); sent += len(chunk)
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                 pass                                   # the browser moved on, normal for video
+        finally:
+            r.close()
 
 def already_running(port):
     """True if a VJ Elato server answers on this port."""
