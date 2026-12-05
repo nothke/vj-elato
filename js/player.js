@@ -88,7 +88,8 @@ function toggleFullscreen() {
   if (document.fullscreenElement) document.exitFullscreen();
   else document.documentElement.requestFullscreen().catch(() => {});
 }
-overlay.addEventListener('click', toggleFullscreen);
+// a click anywhere in the window goes full screen; it never leaves it (Esc or F does), so a stray click mid-show does nothing
+document.addEventListener('click', () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'f' || e.key === 'F') toggleFullscreen();
   if (e.key === 'h' || e.key === 'H') overlay.classList.toggle('hidden');
