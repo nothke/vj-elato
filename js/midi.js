@@ -23,7 +23,7 @@ export function createMidi(api) {
     if (!navigator.requestMIDIAccess) { state.status = 'unsupported'; emit(); return false; }
     try {
       state.access = await navigator.requestMIDIAccess({ sysex: false });
-    } catch (e) { state.status = 'denied'; state.error = e.message; emit(); return false; }
+    } catch (e) { if (state.status === 'virtual') return false; state.status = 'denied'; state.error = e.message; emit(); return false; }      // a refusal that arrives late does not unseat a device set by hand
     state.access.onstatechange = () => attach();
     attach();
     return true;
@@ -95,6 +95,7 @@ export function createMidi(api) {
       api.setParam(role.deck, role.param, r.wrap && span > 0 ? r.min + ((((next - r.min) % span) + span) % span) : clamp(next, r.min, r.max));
     } else if (role.do === 'seek') api.seek(role.deck, t * (role.step || 0.5));
     else if (role.do === 'browse') api.browse(Math.sign(t));
+    else if (role.do === 'fx') api.fx(role.deck, role.part, role.invert ? -t : t);
     else if (role.do === 'master') { const r = api.masterRange(role.param); api.setMaster(role.param, clamp(api.getMaster(role.param) + t * (role.step || r.step || 0.01), r.min, r.max)); }
   }
 
@@ -143,6 +144,7 @@ export function createMidi(api) {
       case 'browse': break;
       case 'enter': if (pressed) api.browseEnter(); break;
       case 'back': if (pressed) api.browseBack(); break;
+      case 'fxtarget': if (pressed) api.fxTarget(d); break;
       case 'nexttab': if (pressed) api.nextTab(); break;
     }
     if (pressed !== null) refreshLeds();
@@ -174,6 +176,7 @@ export function createMidi(api) {
       else if (role.led === 'hasclip') on = api.hasClip(role.deck);
       else if (role.led === 'param') { const cur = api.getParam(d, role.param); on = 'on' in role ? cur === role.on : !!cur; }
       else if (role.led === 'shift') on = !!state.shift[d];
+      else if (role.led === 'fxmaster') on = api.fxOnMaster(d);          // KEYLOCK: this side's effect knobs are on the master effects
       else if (role.led === 'held') on = state.held.has(id);
       else if (role.led === 'browse') on = role.zone === api.browseZone();      // FOLDER: on the tabs, the search box or the collections; FILE: on a clip
       else if (role.led === 'speed') on = Math.abs((api.getParam(d, 'speed') || 1) - 1) > 0.02;      // the pitch LED: deck off normal speed

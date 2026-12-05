@@ -14,9 +14,10 @@
   "Jog wheels, the browse knob and the six effect-row encoders send relative ticks: 1..3 clockwise, 127..125 counter-clockwise.",
   "MASTER GAIN, MIC GAIN and MIC THROUGH are analog only and send nothing. Cue gain and Cue mix do send.",
   "Holding SCRATCH on a deck is that deck's shift: the EQ knobs become zoom / rotate / crop, the jog scrubs, the hot cues are kaleidoscope presets.",
-  "Roles: do = param (absolute, soft takeover) | relative (ticks) | seek | cmd | toggle | momentary | step | set | reset | master | master-momentary | browse | enter | back | load | nexttab | shift | none.",
+  "Roles: do = param (absolute, soft takeover) | relative (ticks) | fx (part select / one / two: the effect cursor) | fxtarget | seek | cmd | toggle | momentary | step | set | reset | master | master-momentary | browse | enter | back | load | nexttab | shift | none.",
   "Four LEDs that are not buttons were found by lighting notes in batches: 112 and 113 beside the pitch faders, 115 FOLDER and 114 FILE beside the browse knob. They show a deck off normal speed and where the browse knob is: FOLDER on the tabs, the search box or the collections, FILE on a clip.",
   "The browse knob walks the library: the tabs; inside a tab one line of search box, the tab's buttons, collections and clips; a clip's own buttons (A, B, star, keep). Turn moves, press goes in (on a button: presses it; on the collections: opens them so the knob picks one), BACK goes one level up. LOAD A / B load the clip under the cursor at once.",
+  "The three endless knobs of each side are that deck's effect cursor: SELECT moves along the deck's sliders (a generator's three included), CONTROL 1 turns the slider under the cursor, CONTROL 2 the one after it. KEYLOCK sends that side's three knobs to the master effects and back (lit = master); SCRATCH + KEYLOCK is the 4:3 bars toggle it used to be.",
   "layout: the lights as pixels of a 16 x 12 display (cells = [column, row]); rows 6-8 are the gain sliders and hold no light; colours = the LED colour of each light. Controls with noLed (pitch bend, load, back) have no light behind them."
  ],
  "controls": {
@@ -644,12 +645,16 @@
    "dir": 1
   },
   "A.keylock": {
-   "do": "toggle",
+   "do": "fxtarget",
    "deck": "A",
-   "param": "cropX",
-   "on": 0.125,
-   "off": 0,
-   "led": "param"
+   "led": "fxmaster",
+   "shift": {
+    "do": "toggle",
+    "deck": "A",
+    "param": "cropX",
+    "on": 0.125,
+    "off": 0
+   }
   },
   "A.delete": {
    "do": "reset",
@@ -708,22 +713,20 @@
    "led": "held"
   },
   "A.select": {
-   "do": "relative",
+   "do": "fx",
    "deck": "A",
-   "param": "pixelate",
-   "step": 0.02
+   "part": "select",
+   "invert": true
   },
   "A.ctrl1": {
-   "do": "relative",
+   "do": "fx",
    "deck": "A",
-   "param": "rgbShift",
-   "step": 0.02
+   "part": "one"
   },
   "A.ctrl2": {
-   "do": "relative",
+   "do": "fx",
    "deck": "A",
-   "param": "posterize",
-   "step": 1
+   "part": "two"
   },
   "A.mode": {
    "do": "toggle",
@@ -854,12 +857,16 @@
    "dir": 1
   },
   "B.keylock": {
-   "do": "toggle",
+   "do": "fxtarget",
    "deck": "B",
-   "param": "cropX",
-   "on": 0.125,
-   "off": 0,
-   "led": "param"
+   "led": "fxmaster",
+   "shift": {
+    "do": "toggle",
+    "deck": "B",
+    "param": "cropX",
+    "on": 0.125,
+    "off": 0
+   }
   },
   "B.delete": {
    "do": "reset",
@@ -918,22 +925,20 @@
    "led": "held"
   },
   "B.select": {
-   "do": "relative",
+   "do": "fx",
    "deck": "B",
-   "param": "pixelate",
-   "step": 0.02
+   "part": "select",
+   "invert": true
   },
   "B.ctrl1": {
-   "do": "relative",
+   "do": "fx",
    "deck": "B",
-   "param": "rgbShift",
-   "step": 0.02
+   "part": "one"
   },
   "B.ctrl2": {
-   "do": "relative",
+   "do": "fx",
    "deck": "B",
-   "param": "posterize",
-   "step": 1
+   "part": "two"
   },
   "B.mode": {
    "do": "toggle",

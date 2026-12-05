@@ -169,3 +169,80 @@ section { min-height: 0; min-width: 0; display: flex; flex-direction: column; }
   main { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
   #library { border-right: 0; border-bottom: 1px solid var(--line); }
 }
+
+/* ---------- sliders as bars ----------
+   A slider is one wide bar: lit from its resting value to where it stands (--lo to --hi, set by showOutput), its name written on
+   the left of it and its value on the right. The whole bar takes the mouse. --look is what the
+   filled part shows: the deck's colour, or a picture of what the slider does. */
+.params label:has(> input[type=range]) { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: 0; height: 22px; border-radius: 11px; color: var(--text); }
+.params label:has(> input[type=range]) > * { grid-area: 1 / 1; }
+.params label > .pname { justify-self: start; max-width: 62%; padding-left: 10px; overflow: hidden; text-overflow: ellipsis; pointer-events: none; z-index: 1; text-shadow: 0 0 3px #000, 0 0 2px #000; }
+.params label:has(> input[type=range]) > output { justify-self: end; padding-right: 10px; pointer-events: none; z-index: 1; color: var(--text); text-shadow: 0 0 3px #000, 0 0 2px #000; }
+.params label > input[type=range] {
+  -webkit-appearance: none; appearance: none; margin: 0; width: 100%; height: 22px; border-radius: 11px; border: 1px solid var(--line); overflow: hidden; cursor: ew-resize;
+  background: linear-gradient(to right, rgba(24, 24, 28, 0.86) 0 var(--lo, 0%), transparent var(--lo, 0%) var(--hi, 0%), rgba(24, 24, 28, 0.86) var(--hi, 0%) 100%), var(--look, linear-gradient(var(--fill), var(--fill))), var(--panel2);
+}
+.params label > input[type=range]::-webkit-slider-runnable-track { height: 22px; background: none; }
+.params label > input[type=range]::-moz-range-track { height: 22px; background: none; }
+.params label > input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 3px; height: 22px; border: 0; border-radius: 0; background: var(--text); }
+.params label > input[type=range]::-moz-range-thumb { width: 3px; height: 22px; border: 0; border-radius: 0; background: var(--text); }
+.params label > input[type=range]:hover { border-color: #55555f; }
+.params label > input[type=range]:disabled { cursor: not-allowed; }
+.params { --fill: rgba(255, 181, 71, 0.45); row-gap: 4px; }
+.deck[data-deck=A] .params { --fill: rgba(88, 196, 255, 0.42); }
+.deck[data-deck=B] .params { --fill: rgba(255, 111, 163, 0.42); }
+/* what a slider does, drawn on it */
+.params input[data-param=hue], .params input[data-master=fbHue] { --look: linear-gradient(to right, #b94a4a, #b9a64a, #5cb94a, #4ab9a6, #4a6fb9, #a64ab9, #b94a4a); }
+.params input[data-param=saturate] { --look: linear-gradient(to right, #6d6d6d, #8a6a55 33%, #d0562e 66%, #ff3d00); }
+.params input[data-param=brightness], .params input[data-master=tvBright] { --look: linear-gradient(to right, #050505, #d8d8d8); }
+.params input[data-param=contrast] { --look: linear-gradient(to right, #6a6a6a, #6a6a6a 20%, #1a1a1a 60%, #e8e8e8 60.1%); }
+.params input[data-param=invert] { --look: linear-gradient(to right, #d8d8d8, #111); }
+.params input[data-param=threshold] { --look: linear-gradient(to right, #0a0a0a 50%, #e0e0e0 50%); }
+.params input[data-param=posterize] { --look: linear-gradient(to right, #222 25%, #666 25% 50%, #aaa 50% 75%, #e6e6e6 75%); }
+.params input[data-param=rgbShift] { --look: linear-gradient(to right, #d83a3a, #3ad83a, #3a6ad8); }
+.params input[data-param=glow], .params input[data-param=rays] { --look: linear-gradient(to right, #3a2a10, #ffd98a); }
+.params input[data-param=pixelate], .params input[data-param=halftone], .params input[data-param=ledWall] { --look: repeating-linear-gradient(to right, var(--fill) 0 7px, transparent 7px 9px); }
+.params input[data-master=strobe] { --look: repeating-linear-gradient(to right, #e6e6e6 0 8px, #1a1a1a 8px 16px); }
+.params input[data-master=crossfade] { --look: linear-gradient(to right, var(--a), var(--b)); }
+/* Each deck is at most as tall as the space under the crossfader, and its list of effects scrolls
+   inside it: walking one deck's effects leaves the other deck, and the deck's own transport, in place. */
+.mixer-scroll { container-type: size; }
+.deck { max-height: 100cqh; }
+.deck > * { flex: none; }
+.deck > .params:not(.gen-params) { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 3px; align-content: start; }
+/* the effect cursor: solid = CONTROL 1, dashed = CONTROL 2, in the colour of the side whose knobs hold it */
+.params label.fx1-A { outline: 2px solid var(--a); outline-offset: 1px; }
+.params label.fx2-A { outline: 2px dashed var(--a); outline-offset: 1px; }
+.params label.fx1-B { outline: 2px solid var(--b); outline-offset: 1px; }
+.params label.fx2-B { outline: 2px dashed var(--b); outline-offset: 1px; }
+.params label.fx1-A.fx1-B, .params label.fx1-A.fx2-B, .params label.fx2-A.fx1-B, .params label.fx2-A.fx2-B { outline-color: var(--accent); }
+
+/* ---------- the mixer's top block ----------
+   The three previews stand in a narrow column; beside them the master effects (scrolling in the
+   height the previews give) over the crossfader. The decks get everything below. */
+.top-row { display: grid; grid-template-columns: clamp(120px, 19%, 180px) minmax(0, 1fr); gap: 8px; }
+.preview-strip { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 4px; }
+#xfade-bar .live { font-size: 11px; color: var(--muted); display: flex; gap: 4px; align-items: center; white-space: nowrap; }
+.top-side { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; }
+.top-side .master { flex: 1; min-height: 0; position: relative; padding: 0; overflow: hidden; }
+.top-side .master > .master-params { position: absolute; inset: 0; overflow-y: auto; padding: 8px 10px; align-content: start; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); }
+.top-side #xfade-bar { flex: none; }
+/* a deck's head in three lines: title with the time, transport buttons with the scrub bar, the options */
+.deck { padding: 8px 10px; gap: 5px; }
+.deck-head .time { margin-left: auto; white-space: nowrap; font-size: 12px; }
+.deck .transport { flex-wrap: nowrap; }
+.deck .transport .scrub { flex: 1; min-width: 0; width: auto; }
+.deck .transport.opts { flex-wrap: wrap; row-gap: 3px; }
+.deck .transport button { padding: 3px 8px; }
+.deck .transport select { padding: 2px 4px; }
+/* the lights panel shows only when asked for (the lights button in the top bar) */
+body:not(.lights-on) #lightshow { display: none; }
+#lights-toggle.on { color: var(--accent); border-color: var(--accent); }
+
+/* Blackout is a button: the checkbox that holds its state is kept (keys, MIDI and tests set it) but
+   not drawn. Red and filled while the output is black. */
+header .toggle:has(#blackout) { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 4px 12px; cursor: pointer; font-weight: 600; }
+header .toggle:has(#blackout):hover { border-color: #555; }
+header .toggle:has(#blackout) input { position: absolute; opacity: 0; width: 0; height: 0; pointer-events: none; }
+header .toggle:has(#blackout:checked), body.bar-off header > .toggle:has(#blackout:checked) { background: var(--bad); border-color: var(--bad); color: #000; }
+header .toggle:has(#blackout:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }

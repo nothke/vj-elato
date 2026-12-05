@@ -13,7 +13,7 @@ A two-tab browser VJ tool. One tab is the **player** (goes on the projector), th
 
 ## Use
 
-1. Open `player.html`, move it to the projector screen, click it for fullscreen.
+1. Open `player.html`, move it to the projector screen, click anywhere in it for fullscreen (Esc or F leaves it).
 2. Open `controller.html` in another tab of the same browser.
 3. Browse, click a clip to load it into deck A or B, mix with the crossfader, blend modes and filters.
 
@@ -104,11 +104,12 @@ The controller speaks Web MIDI (Chrome, Edge). A device file in `midi/` describe
 | pitch faders | deck speed, centre = normal, ends = half and double |
 | treble, mid, bass | hue, saturation, contrast; with SCRATCH held: zoom, rotate, crop |
 | jog wheels | rotate the picture, round and round without a stop (a turned picture grows just enough to keep the screen filled); with SCRATCH held: scrub |
-| effect SELECT / CONTROL encoders | pixelate, RGB shift, posterize |
+| effect SELECT / CONTROL 1 / CONTROL 2 | the effect cursor: SELECT moves along the deck's sliders (a generator's own three first, while one plays), CONTROL 1 turns the slider under the cursor (solid outline), CONTROL 2 the next one (dashed) |
+| KEYLOCK | sends that side's three effect knobs to the master effects and back (lit = master); with SCRATCH held: 4:3 bars |
 | EFFECT button | hold for kaleidoscope |
 | hot cues 1-3 | mirror modes; with SCRATCH: kaleidoscope presets |
 | PLAY, CUE, SYNC, STUTTER | play-pause, restart, loop, hold for invert |
-| pitch bend, KEYLOCK, MODE, DELETE | kaleido step, 4:3 bars, cover, reset fx |
+| pitch bend, MODE, DELETE | kaleido step, cover, reset fx |
 | loop IN / OUT / RELOOP | hold for zoom 1.5 / 2.5, reset zoom and rotate |
 | cue gain, cue mix, headphone cue A / B | feedback, strobe rate, hold for blackout / strobe burst |
 | browse, BACK, LOAD A / B | the library like folders. Turn walks the tabs; press goes into a tab, onto its first clip. Inside a tab everything is one line: search box, collections, then the clips, so turning left from the first clip reaches the collections and the search box (type, then press or Enter). Press on the collections opens them and the knob picks one; press again closes them. Press on a clip opens its buttons (big A and B, then star and keep where it has them; the same panel a mouse over the clip shows). BACK goes one level up. LOAD A / B load the clip under the cursor at once. The FOLDER light is on while the knob is on the tabs, the search box or the collections, the FILE light while it is on a clip |

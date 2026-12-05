@@ -673,6 +673,31 @@ async def midi(ctx, check, logs):
     await ctrl.evaluate("document.querySelector('.tabs').style.maxWidth = '200px'"); await ctrl.wait_for_timeout(300); n1 = await ctrl.evaluate(nav)
     await ctrl.click("#tabs-right"); await ctrl.wait_for_timeout(900); n2 = await ctrl.evaluate(nav)
     check("the tab strip shows its arrows only while tabs are out of view, and they scroll it", n0 == [True, True] and n1 == [True, False] and n2[0] is False, [n0, n1, n2])
+    # the effect cursor: SELECT walks a deck's sliders, CONTROL 1 and 2 turn the one under it and the next, KEYLOCK goes to the master
+    marks = "(() => ['fx1-A', 'fx2-A'].map(c => { const l = document.querySelector('.params label.' + c); const i = l && l.querySelector('input,select'); return i ? (i.dataset.param || i.dataset.master) : null; }))()"
+    await send("A.select", 127); m0 = await ctrl.evaluate(marks)
+    await send("A.select", 127); await send("A.select", 127); m1 = await ctrl.evaluate(marks)
+    names = await ctrl.evaluate("window.vjFx.list('A')")
+    check("SELECT first shows the cursor, then walks it along the deck's sliders, two in hand", m0 == names[0:2] and m1 == names[2:4] and names[2:4] == ["hue", "saturate"], [m0, m1, names[:5]])
+    p0 = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]["params"]
+    await send("A.ctrl1", 2); await send("A.ctrl2", 127); await ctrl.wait_for_timeout(300)
+    p1 = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]["params"]
+    check("CONTROL 1 turns the slider under the cursor, CONTROL 2 the next one", p1["hue"] - p0["hue"] == 8 and abs(p0["saturate"] - p1["saturate"] - 0.05) < 1e-6, [p0["hue"], p1["hue"], p0["saturate"], p1["saturate"]])
+    await note("A.keylock", True); await note("A.keylock", False)
+    mm = await ctrl.evaluate(marks); ml = await ctrl.evaluate("window.vjFx.list('A')")
+    f0 = (await ctrl.evaluate(PLAYER_STATUS))["master"][mm[0]]
+    await send("A.ctrl1", 3); await ctrl.wait_for_timeout(300)
+    fb = (await ctrl.evaluate(PLAYER_STATUS))["master"][mm[0]] - f0
+    away = await ctrl.evaluate("document.querySelector('.deck[data-deck=A]').classList.contains('fx-away')")
+    await ctrl.screenshot(path=os.path.join(OUT, "fx_cursor.png"))
+    await note("A.keylock", True); await note("A.keylock", False); back = await ctrl.evaluate(marks)
+    check("KEYLOCK sends the side's knobs to the master effects and back, each place keeping its cursor", mm[0] == ml[0] and fb > 0 and away and back == ["hue", "saturate"], [mm, fb, away, back])
+    await ctrl.click(".tabs button[data-tab=gen]"); await ctrl.wait_for_selector("#results .card[data-key='gen:plasma']")
+    await ctrl.evaluate("document.querySelector(\"#results .card[data-key='gen:plasma'] button[data-deck=B]\").click()"); await ctrl.wait_for_timeout(1200)
+    gl = await ctrl.evaluate("window.vjFx.list('B')")
+    await send("B.ctrl1", 3); await ctrl.wait_for_timeout(300)
+    ga = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["B"]["params"]["genA"]
+    check("a generator's own sliders head its deck's list, so the same knobs shape it", gl[:3] == ["genA", "genB", "genC"] and abs(ga - 0.53) < 1e-6, [gl[:4], ga])
 
 async def lightshow(ctx, check, logs):
     """The idle light show: starts after the idle time, writes animated LED frames, stops on the first
@@ -682,6 +707,8 @@ async def lightshow(ctx, check, logs):
     await ctrl.evaluate("(dev) => { window.vjMidi.state.ledLog = []; window.vjMidi.useDevice(dev); }", dev)
     await ctrl.wait_for_function("!document.querySelector('#lightshow').classList.contains('hidden')", timeout=5000)
     check("the lights panel appears for a device with a layout", True)
+    await ctrl.click("#lights-toggle"); await ctrl.wait_for_timeout(200)
+    check("the lights button shows the panel", await ctrl.evaluate("document.querySelector('#show-canvas').offsetParent !== null"))
     names = await ctrl.evaluate("window.vjShow.get().animations.map(a => a.name)")
     lit = await ctrl.evaluate("""() => { const s = window.vjShow.get(); const out = {}; for (const a of s.animations) { let n = 0; for (let t = 0; t < a.seconds; t += 0.5) { const r = s.frame(Date.now() + t * 1000, a); n += Object.values(r.on).filter(Boolean).length; } out[a.name] = n; } return out; }""")
     check("every animation lights something over its run", all(v > 0 for v in lit.values()), lit)

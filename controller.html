@@ -28,6 +28,7 @@
     </span>
     <span class="spacer"></span>
     <button id="bar-toggle" class="small" title="Hide this bar; warnings and blackout stay visible. Key: I">hide <kbd>I</kbd></button>
+    <button id="lights-toggle" class="small" title="Show or hide the panel of the controller's idle light show">lights</button>
     <button id="save-log"class="small" title="Session log: loads, failures, stalls, stick and server events, errors. From the stick it is the server's session file (also on the stick in vj-elato-logs); on the web it is this browser's recent events.">log</button>
     <label class="toggle"><input type="checkbox" id="blackout" data-master="blackout"> <span>Blackout <kbd>B</kbd></span></label>
   </header>
@@ -67,8 +68,9 @@
     </section>
 
     <section id="mixer">
-      <!-- always in view: the previews and the crossfader; the decks and the effects scroll under them -->
+      <!-- always in view: the previews in a column, beside them the master effects over the crossfader; each deck scrolls its own effects below -->
       <div class="mixer-top">
+      <div class="top-row">
       <div class="preview-strip" id="preview-strip">
         <div class="pane" data-pane="A"><img alt=""><span class="label">A</span><span class="badge"></span></div>
         <div class="pane" data-pane="out"><span class="label">OUT</span></div>
@@ -76,19 +78,8 @@
         <video id="pvA" muted playsinline></video>
         <canvas id="preview-gl"></canvas>
         <video id="pvB" muted playsinline></video>
-        <label class="live" title="Decode the clips here too, so the previews show the effects live. Off saves CPU."><input type="checkbox" id="live-preview" checked> live preview</label>
       </div>
-      <div class="xfade" id="xfade-bar">
-        <span class="deck-name a">A</span>
-        <input type="range" id="crossfade" data-master="crossfade" min="0" max="1" step="0.005" value="0">
-        <span class="deck-name b">B</span>
-        <span class="muted"><kbd>←</kbd> <kbd>→</kbd></span>
-      </div>
-      </div>
-
-      <div class="mixer-scroll">
-      <div class="decks" id="decks"></div>
-
+      <div class="top-side">
       <div class="master">
         <div class="params master-params">
           <label>feedback <input type="range" data-master="feedback" min="0" max="0.98" step="0.01" value="0"><output></output></label>
@@ -118,6 +109,19 @@
           <button class="reset" id="master-reset">reset master fx</button>
         </div>
       </div>
+      <div class="xfade" id="xfade-bar">
+        <span class="deck-name a">A</span>
+        <input type="range" id="crossfade" data-master="crossfade" min="0" max="1" step="0.005" value="0">
+        <span class="deck-name b">B</span>
+        <span class="muted"><kbd>←</kbd> <kbd>→</kbd></span>
+        <label class="live" title="Decode the clips here too, so the previews show the effects live. Off saves CPU."><input type="checkbox" id="live-preview" checked> live preview</label>
+      </div>
+      </div>
+      </div>
+      </div>
+
+      <div class="mixer-scroll">
+      <div class="decks" id="decks"></div>
 
       <div id="lightshow" class="master hidden">
         <div class="xfade">
@@ -141,13 +145,14 @@
 
   <template id="deck-template">
     <div class="deck">
-      <div class="deck-head"><span class="deck-name"></span><span class="title">empty</span><span class="mode muted"></span></div>
-      <div class="time"><span class="t">0:00</span> / <span class="d">–:––</span></div>
-      <input type="range" class="scrub" min="0" max="1000" value="0">
+      <div class="deck-head"><span class="deck-name"></span><span class="title">empty</span><span class="mode muted"></span><span class="time"><span class="t">0:00</span> / <span class="d">–:––</span></span></div>
       <div class="transport">
         <button data-cmd="play" title="Play"><svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 1.5v9l8-4.5z"/></svg> <kbd class="key"></kbd></button>
         <button data-cmd="pause" title="Pause"><svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 1.5h2.6v9H2.5zM6.9 1.5h2.6v9H6.9z"/></svg></button>
         <button data-cmd="restart" title="Restart"><svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2.2a3.8 3.8 0 1 0 3.8 3.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M5.2 0.2l3 2-3 2z"/></svg></button>
+        <input type="range" class="scrub" min="0" max="1000" value="0">
+      </div>
+      <div class="transport opts">
         <label><input type="checkbox" data-param="loop" checked> loop</label>
         <label>fit <select data-param="fit"><option value="contain">contain</option><option value="cover">cover</option></select></label>
         <button class="bars" title="Trim the black bars of a 4:3 picture inside a 16:9 file (12.5 % each side)">4:3 bars</button>

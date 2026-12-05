@@ -83,6 +83,14 @@ function readInput(input) {
   return parseFloat(input.value);
 }
 function showOutput(input) {
+  // A slider is drawn as a bar, lit from its resting value to where it stands (--lo to --hi): from the
+  // left end for most, from the middle for one that rests there, so a bar at rest is dark.
+  if (input.type === 'range') {
+    const min = parseFloat(input.min || 0), span = (parseFloat(input.max || 100) - min) || 1;
+    const at = (parseFloat(input.value) - min) / span * 100, rest = (parseFloat(input.defaultValue) - min) / span * 100;
+    const from = rest > 0.5 && rest < 99.5 ? rest : 0;
+    input.style.setProperty('--lo', Math.min(at, from).toFixed(2) + '%'); input.style.setProperty('--hi', Math.max(at, from).toFixed(2) + '%');
+  }
   const out = input.parentElement.querySelector('output');
   if (!out) return;
   const v = readInput(input);
@@ -107,6 +115,15 @@ function setInput(input, value) {
   else if (st) { const i = st.indexOf(Number(value)); input.value = i < 0 ? 0 : i; }
   else input.value = value;
   showOutput(input);
+}
+
+// A slider's name and value are written on its bar: the name's bare text gets an element to place.
+for (const label of $$('.params label')) {
+  const input = $('input[type=range]', label);
+  if (!input) continue;
+  const name = document.createElement('span'); name.className = 'pname';
+  while (label.firstChild && label.firstChild !== input) name.appendChild(label.firstChild);
+  label.insertBefore(name, input);
 }
 
 for (const name of ['A', 'B']) {
@@ -473,6 +490,15 @@ document.addEventListener('keydown', (e) => {
   }
 });
 // The top bar is setup and status; during a show it is hidden and only warnings float in the corner.
+// the lights panel (the idle show's settings and preview) is out of the way until asked for
+const LIGHTS_KEY = 'vj-elato-lights';
+function setLights(on) {
+  document.body.classList.toggle('lights-on', on); $('#lights-toggle').classList.toggle('on', on);
+  try { localStorage.setItem(LIGHTS_KEY, on ? '1' : ''); } catch { /* private mode */ }
+  if (on) $('#lightshow').scrollIntoView({ block: 'nearest' });
+}
+$('#lights-toggle').addEventListener('click', () => setLights(!document.body.classList.contains('lights-on')));
+try { if (localStorage.getItem(LIGHTS_KEY)) setLights(true); } catch { /* private mode */ }
 const BAR_KEY = 'vj-elato-bar-off';
 function setBar(off) {
   document.body.classList.toggle('bar-off', off);
@@ -1182,12 +1208,63 @@ function masterRange(key) {
   if (input.tagName === 'SELECT') return { steps: [...input.options].map((o) => Number(o.value)) };
   return { min: parseFloat(input.min), max: parseFloat(input.max), step: parseFloat(input.step) || 0 };
 }
+// ---------- effect cursor ----------
+// Each side of the controller has three endless knobs. SELECT walks a cursor along that deck's
+// sliders (a generator's own three included while one plays), CONTROL 1 turns the slider under
+// the cursor and CONTROL 2 the one after it, so two neighbours are in hand at once. KEYLOCK
+// sends that side's three knobs to the master effects and back; each place keeps its cursor.
+const fx = { shown: false, A: { on: 'deck', at: { deck: 0, master: 0 } }, B: { on: 'deck', at: { deck: 0, master: 0 } } };
+function fxList(side) {
+  const all = fx[side].on === 'master' ? $$('.master-params [data-master]') : $$('.params [data-param]', deckEls[side]);
+  return all.filter((el) => (el.type === 'range' || el.tagName === 'SELECT') && el.dataset.master !== 'scale' && !el.disabled && el.offsetParent && !el.closest('label.off'));
+}
+const FX_MARKS = ['fx1-A', 'fx2-A', 'fx1-B', 'fx2-B'];
+function paintFx(scroll) {
+  for (const el of $$(FX_MARKS.map((c) => '.' + c).join(','))) el.classList.remove(...FX_MARKS);
+  for (const side of ['A', 'B']) {
+    deckEls[side].classList.toggle('fx-away', fx.shown && fx[side].on === 'master');
+    if (!fx.shown) continue;
+    const list = fxList(side), f = fx[side];
+    f.at[f.on] = Math.max(0, Math.min(list.length - 1, f.at[f.on]));
+    const one = list[f.at[f.on]], two = list[f.at[f.on] + 1];
+    if (one) one.closest('label').classList.add('fx1-' + side);
+    if (two) two.closest('label').classList.add('fx2-' + side);
+    if (scroll === side && one) { (two || one).closest('label').scrollIntoView({ block: 'nearest' }); one.closest('label').scrollIntoView({ block: 'nearest' }); }
+  }
+}
+function fxNudge(el, ticks) {
+  if (el.tagName === 'SELECT') {
+    const i = Math.max(0, Math.min(el.options.length - 1, el.selectedIndex + Math.sign(ticks)));
+    if (i === el.selectedIndex) return;
+    el.selectedIndex = i;
+  } else {
+    const min = parseFloat(el.min || 0), max = parseFloat(el.max || 100), step = parseFloat(el.step) || 1, span = max - min;
+    const unit = Math.max(step, Math.round(span / 100 / step) * step);       // end to end in about a hundred clicks; a stepped slider click by click
+    let v = parseFloat(el.value) + ticks * unit;
+    v = 'wrap' in el.dataset && span > 0 ? min + ((((v - min) % span) + span) % span) : Math.max(min, Math.min(max, v));
+    el.value = v;
+  }
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+}
+function fxTurn(side, part, ticks) {
+  const f = fx[side];
+  if (!fx.shown) { fx.shown = true; paintFx(side); if (part === 'select') return; }      // the first touch only shows where the cursor is
+  const list = fxList(side);
+  if (part === 'select') f.at[f.on] = Math.max(0, Math.min(list.length - 1, f.at[f.on] + Math.sign(ticks)));
+  else { const el = list[f.at[f.on] + (part === 'two' ? 1 : 0)]; if (el) fxNudge(el, ticks); }
+  paintFx(side);
+}
+function fxTarget(side) { fx.shown = true; fx[side].on = fx[side].on === 'master' ? 'deck' : 'master'; paintFx(side); }
+setInterval(() => { if (fx.shown) paintFx(); }, 700);          // sliders come and go (a generator loaded, a look greyed out)
+window.vjFx = { state: fx, list: (side) => fxList(side).map((el) => el.dataset.param || el.dataset.master) };      // for tests
+
 const midiDevices = [];          // device files loaded at boot (midi/*.json)
 const midi = createMidi({
   devices: midiDevices,
   getParam: (d, k) => state.decks[d].params[k],
   setParam: (d, k, v) => { const input = $(`[data-param=${k}]`, deckEls[d]); if (input) setInput(input, v); setParam(d, k, v); },
   paramRange, masterRange,
+  fx: fxTurn, fxTarget, fxOnMaster: (d) => fx[d].on === 'master',
   getMaster: (k) => state.master[k],
   setMaster: (k, v) => { const input = $(`[data-master=${k}]`); if (input) setInput(input, v); setMaster(k, v); },
   command: (cmd, d) => command(cmd === 'playpause' ? (state.decks[d].playing ? 'pause' : 'play') : cmd, d),
