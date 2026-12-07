@@ -13,11 +13,12 @@
   "All messages on MIDI channel 1. Buttons: note on 127, release note on 0. Faders and knobs: absolute 0-127.",
   "Jog wheels, the browse knob and the six effect-row encoders send relative ticks: 1..3 clockwise, 127..125 counter-clockwise.",
   "MASTER GAIN, MIC GAIN and MIC THROUGH are analog only and send nothing. Cue gain and Cue mix do send.",
+  "A fader or knob that stands away from the value on screen (the slider was moved with the mouse, or SCRATCH changed the layer) does not jump: the value glides to it in about 0.3 s and follows it directly from then on. The crossfader is left out (ease: false): it waits until it passes the value on screen, so the mix never moves by itself.",
   "Holding SCRATCH on a deck is that deck's shift: the EQ knobs become zoom / rotate / crop, the jog scrubs, the hot cues are kaleidoscope presets.",
-  "Roles: do = param (absolute, soft takeover) | relative (ticks) | fx (part select / one / two: the effect cursor) | fxtarget | seek | cmd | toggle | momentary | step | set | reset | master | master-momentary | browse | enter | back | load | nexttab | shift | none.",
+  "Roles: do = param (absolute, soft takeover) | relative (ticks) | fx (part select / one / two: the effect cursor) | fxpress | fxtarget | seek | cmd | toggle | momentary | step | set | reset | master | master-momentary | browse | enter | back | load | nexttab | shift | none.",
   "Four LEDs that are not buttons were found by lighting notes in batches: 112 and 113 beside the pitch faders, 115 FOLDER and 114 FILE beside the browse knob. They show a deck off normal speed and where the browse knob is: FOLDER on the tabs, the search box or the collections, FILE on a clip.",
   "The browse knob walks the library: the tabs; inside a tab one line of search box, the tab's buttons, collections and clips; a clip's own buttons (A, B, star, keep). Turn moves, press goes in (on a button: presses it; on the collections: opens them so the knob picks one), BACK goes one level up. LOAD A / B load the clip under the cursor at once.",
-  "The three endless knobs of each side are that deck's effect cursor: SELECT moves along the deck's sliders (a generator's three included), CONTROL 1 turns the slider under the cursor, CONTROL 2 the one after it. KEYLOCK sends that side's three knobs to the master effects and back (lit = master); SCRATCH + KEYLOCK is the 4:3 bars toggle it used to be.",
+  "The three endless knobs of each side are that deck's effect cursor: SELECT moves along the deck's sliders (a generator's three included), CONTROL 1 turns the slider under the cursor, CONTROL 2 the one after it. A press of SELECT opens a dropdown under the cursor as a list (SELECT or CONTROL 1 moves along it, a second press takes the option, that side's DELETE leaves it without resetting the deck) and puts a slider back to its resting value; its note number is still to be captured (num -1). A dropdown or a slider of a few steps moves one step per five ticks of a CONTROL knob. KEYLOCK sends that side's three knobs to the master effects and back (lit = master); SCRATCH + KEYLOCK is the 4:3 bars toggle it used to be.",
   "layout: the lights as pixels of a 16 x 12 display (cells = [column, row]); rows 6-8 are the gain sliders and hold no light; colours = the LED colour of each light. Controls with noLed (pitch bend, load, back) have no light behind them."
  ],
  "controls": {
@@ -264,6 +265,14 @@
    "num": 27,
    "ch": 1
   },
+  "A.selectpress": {
+   "label": "Deck A: effect select encoder, press it (note number not captured yet)",
+   "type": "button",
+   "msg": "note",
+   "num": -1,
+   "ch": 1,
+   "noLed": true
+  },
   "A.ctrl1": {
    "label": "Deck A: effect control encoder left, turn it",
    "type": "encoder",
@@ -420,6 +429,14 @@
    "num": 30,
    "ch": 1
   },
+  "B.selectpress": {
+   "label": "Deck B: effect select encoder, press it (note number not captured yet)",
+   "type": "button",
+   "msg": "note",
+   "num": -1,
+   "ch": 1,
+   "noLed": true
+  },
   "B.ctrl1": {
    "label": "Deck B: effect control encoder left, turn it",
    "type": "encoder",
@@ -509,7 +526,8 @@
   "xfader": {
    "do": "master",
    "param": "crossfade",
-   "invert": true
+   "invert": true,
+   "ease": false
   },
   "cuegain": {
    "do": "master",
@@ -717,6 +735,10 @@
    "deck": "A",
    "part": "select",
    "invert": true
+  },
+  "A.selectpress": {
+   "do": "fxpress",
+   "deck": "A"
   },
   "A.ctrl1": {
    "do": "fx",
@@ -929,6 +951,10 @@
    "deck": "B",
    "part": "select",
    "invert": true
+  },
+  "B.selectpress": {
+   "do": "fxpress",
+   "deck": "B"
   },
   "B.ctrl1": {
    "do": "fx",

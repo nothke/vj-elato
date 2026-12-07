@@ -64,14 +64,14 @@ export function createMidi(api) {
     }
     if (touch) {
       state.lastInput = Date.now();
-      if (state.show) { state.show = false; if (api.onIdleEnd) api.onIdleEnd(); }     // any touch ends the idle show
+      if (state.show) { state.show = false; if (api.onIdleEnd) api.onIdleEnd(`${state.byMsg.get(`${type === 0xB ? 'cc' : 'note'}:${ch}:${d1}`) || 'unmapped'} (${[...data].join(' ')})`); }     // any touch ends the idle show
     }
     let msg, val, pressed = null;
     if (type === 0x9 || type === 0x8) { msg = 'note'; val = type === 0x9 ? d2 : 0; pressed = val > 0; }
     else if (type === 0xB) { msg = 'cc'; val = d2; }
     else return;
     const id = state.byMsg.get(`${msg}:${ch}:${d1}`);
-    if (!id) return;
+    if (!id) { if (pressed !== false && api.unmapped) api.unmapped(msg, ch, d1); return; }
     const ctl = state.device.controls[id];
     let role = state.device.roles[id];
     if (!role || role.do === 'none' || ctl.type === 'led') return;
@@ -79,7 +79,23 @@ export function createMidi(api) {
     if (role.shift && deck && state.shift[deck]) role = role.shift;
     if (ctl.type === 'button') onButton(id, role, pressed);
     else if (ctl.type === 'encoder' || ctl.type === 'jog') onRelative(id, role, val);
-    else onAbsolute(id, role, val);
+    else laterAbsolute(id, role, val);
+  }
+
+  // A fader or a knob sends where it stands, so of several positions waiting only the last one
+  // matters: each new one replaces the one before, and every 15 ms what is there is applied.
+  // (Buttons are never held back: a press and its release both count. The endless knobs send
+  // movement, not a position; theirs is added up in the controller instead.)
+  const waiting = new Map();
+  let flushTimer = 0;
+  function laterAbsolute(id, role, val) {
+    waiting.set(id, [role, val]);
+    if (!flushTimer) flushTimer = setTimeout(flush, 15);
+  }
+  function flush() {
+    clearTimeout(flushTimer); flushTimer = 0;
+    const due = [...waiting]; waiting.clear();
+    for (const [id, [role, val]] of due) onAbsolute(id, role, val);
   }
 
   const ticks = (v) => (v <= 63 ? v : v - 128);          // 1..3 clockwise, 127..125 counter-clockwise
@@ -101,10 +117,11 @@ export function createMidi(api) {
 
   function onAbsolute(id, role, val) {
     const norm = role.invert ? 1 - val / 127 : val / 127;
-    let target, cur, r, set;
-    if (role.do === 'master') { r = api.masterRange(role.param); cur = api.getMaster(role.param); set = (v) => api.setMaster(role.param, v); }
-    else if (role.do === 'param') { r = api.paramRange(role.deck, role.param); cur = api.getParam(role.deck, role.param); set = (v) => api.setParam(role.deck, role.param, v); }
+    let target, cur, r, set, get;
+    if (role.do === 'master') { r = api.masterRange(role.param); get = () => api.getMaster(role.param); set = (v) => api.setMaster(role.param, v); }
+    else if (role.do === 'param') { r = api.paramRange(role.deck, role.param); get = () => api.getParam(role.deck, role.param); set = (v) => api.setParam(role.deck, role.param, v); }
     else return;
+    cur = get();
     if (role.curve === 'pitch') target = Math.pow(2, (norm - 0.5) * 2);           // centre = 1x, ends = 0.5x and 2x
     else target = r.min + norm * (r.max - r.min);
     if (r.step) target = Math.round(target / r.step) * r.step;
@@ -112,11 +129,45 @@ export function createMidi(api) {
     const key = id + (state.shift[role.deck] ? ':shift' : '');
     const to = state.takeover.get(key) || { engaged: false, last: null };
     const span = r.max - r.min || 1;
-    const near = Math.abs(target - cur) <= Math.max(span * 0.03, r.step || 0);
+    // The value is no longer where this control left it (the mouse moved the slider): the control
+    // has lost it and must pick it up again like one that never held it.
+    if (to.engaged && to.left != null && Math.abs(cur - to.left) > 1e-9) to.engaged = false;
+    const near =Math.abs(target - cur) <= Math.max(span * 0.03, r.step || 0);
     const crossed = to.last != null && ((to.last - cur) * (target - cur) <= 0);
-    if (!to.engaged && !(near || crossed)) { to.last = target; state.takeover.set(key, to); api.pickup && api.pickup(role, target, cur); return; }
+    if (!to.engaged && !(near || crossed)) {
+      to.last = target; state.takeover.set(key, to);
+      // The control stands away from the value on screen (the slider was moved with the mouse, or the
+      // shift layer changed). It does not jump there and it is not dead until it comes past either:
+      // the value glides to it, and from then on follows it directly. Not for a control that asks
+      // to be left out (the crossfader: it must never move by itself) or one of a few coarse steps.
+      if (role.ease === false || r.steps || (r.step && span / r.step <= 12)) { api.pickup && api.pickup(role, target, cur); return; }
+      const g = glides.get(key);
+      if (g) g.target = target;
+      else glides.set(key, { target, v: cur, last: cur, at: performance.now(), get, set, step: r.step || 0, close: Math.max(span * 0.004, (r.step || 0) / 2), to });
+      if (!glideTimer) glideTimer = setInterval(glide, 16);
+      return;
+    }
+    glides.delete(key);
     to.engaged = true; to.last = target; state.takeover.set(key, to);
-    set(target);
+    set(target); to.left = get();
+  }
+
+  // The glide of a value towards a control that stood away from it: each step closes a share of
+  // what is left, so it starts quickly and settles in about EASE_MS, wherever the control goes
+  // meanwhile. Something else moving the value (the mouse) ends it.
+  const EASE_MS = 300, glides = new Map();
+  let glideTimer = 0;
+  function glide() {
+    const now = performance.now();
+    for (const [key, g] of glides) {
+      if (Math.abs(g.get() - g.last) > 1e-9) { glides.delete(key); continue; }
+      g.v += (g.target - g.v) * (1 - Math.exp(-(now - g.at) / (EASE_MS / 4))); g.at = now;
+      const there = Math.abs(g.target - g.v) <= g.close;
+      const v = there ? g.target : g.step ? Math.round(g.v / g.step) * g.step : g.v;
+      if (v !== g.last) { g.set(v); g.last = g.get(); }
+      if (there) { g.to.engaged = true; g.to.left = g.get(); glides.delete(key); }
+    }
+    if (!glides.size) { clearInterval(glideTimer); glideTimer = 0; }
   }
 
   function onButton(id, role, pressed) {
@@ -139,18 +190,19 @@ export function createMidi(api) {
         if (steps) { const i = Math.max(0, Math.min(steps.length - 1, steps.indexOf(cur) + role.dir)); api.setParam(d, role.param, steps[i]); }
         else api.setParam(d, role.param, clamp(cur + role.dir * (r.step || 1), r.min, r.max)); } break;
       case 'set': if (pressed) for (const [k, v] of Object.entries(role.params)) api.setParam(d, k, v); led(id, pressed); break;
-      case 'reset': if (pressed) api.reset(d); break;
+      case 'reset': if (pressed && !(api.fxCancel && api.fxCancel(d))) api.reset(d); break;
       case 'load': if (pressed) api.loadSelected(role.deck === 'target' ? null : role.deck); break;
       case 'browse': break;
       case 'enter': if (pressed) api.browseEnter(); break;
       case 'back': if (pressed) api.browseBack(); break;
       case 'fxtarget': if (pressed) api.fxTarget(d); break;
+      case 'fxpress': if (pressed) api.fxPress(d); break;
       case 'nexttab': if (pressed) api.nextTab(); break;
     }
     if (pressed !== null) refreshLeds();
   }
   // when the shift layer changes, every absolute control has to pick up again
-  function disengage(deck) { for (const [k, v] of state.takeover) if (k.startsWith(deck + '.') || !k.includes('.')) v.engaged = false; }
+  function disengage(deck) { for (const [k, v] of state.takeover) if (k.startsWith(deck + '.') || !k.includes('.')) { v.engaged = false; glides.delete(k); } }
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
   // ---------- LEDs ----------
@@ -194,7 +246,7 @@ export function createMidi(api) {
 
   state.lastInput = Date.now(); state.show = false; state.ledLog = null;
   return {
-    connect, state, refreshLeds, allLeds, handle, useDevice, setLeds,
+    connect, state, refreshLeds, allLeds, handle, useDevice, setLeds, flush,
     onChange: (f) => listeners.add(f),
     // the LED self-test: light every button in turn so the user sees which ones the device drives
     async sweep(ms = 120) {

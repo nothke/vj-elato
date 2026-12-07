@@ -228,6 +228,17 @@ async def smoke(ctx, check, logs):
     check("the text generator shows its text box and draws what is typed", diff(t1, t2) > 0.5 and shown and st["decks"]["A"]["params"]["genText"] == "HELLO WORLD 123", [diff(t1, t2), shown])
     await ctrl.screenshot(path=os.path.join(OUT, "smoke_controller.png"))
     await player.screenshot(path=os.path.join(OUT, "smoke_player.png"))
+    # a video shown by CSS (not readable by WebGL) is cut off at the output pane, however it is turned or zoomed
+    clip = await ctrl.evaluate("(() => { const b = document.querySelector('#pvB').parentElement, r = b.getBoundingClientRect(), o = document.querySelector('.pane[data-pane=out]').getBoundingClientRect(); return [b.className, getComputedStyle(b).overflow, Math.abs(r.left - o.left) + Math.abs(r.top - o.top) + Math.abs(r.width - o.width) + Math.abs(r.height - o.height)]; })()")
+    check("the preview's CSS videos sit in a box that cuts them off at the output pane", clip[0] == "css-clip" and clip[1] == "hidden" and clip[2] < 2, clip)
+    # a second player window: the controller says so, keeps following the first, and forgets it once closed
+    pill = "document.querySelector('#player-status').textContent"
+    second = await ctx.new_page(); await second.goto(BASE + "player.html"); await ctrl.wait_for_timeout(1500)
+    two = await ctrl.evaluate(pill)
+    badge = await ctrl.evaluate("document.querySelector('.pane[data-pane=A] .badge').className")
+    await second.close(); await ctrl.wait_for_timeout(3000)
+    one = await ctrl.evaluate(pill)
+    check("two player windows are named on the pill, and it is back to one when the second closes", two == "2 players open" and one == "player connected" and "error" not in badge, [two, one, badge])
 
 async def reload(ctx, check, logs):
     player, ctrl = await open_pages(ctx, logs)
@@ -535,11 +546,12 @@ async def midi(ctx, check, logs):
     player, ctrl = await open_pages(ctx, logs)
     await load_url(ctrl, "A", BASE + "test.mp4"); await ctrl.wait_for_timeout(1000)
     dev = json.load(open(os.path.join(ROOT, "midi", "numark-mixtrack-pro.json"), encoding="utf-8"))
+    dev["controls"]["A.selectpress"]["num"] = 53; dev["controls"]["B.selectpress"]["num"] = 54      # not captured on the unit yet: stand-in numbers
     await ctrl.evaluate("(dev) => window.vjMidi.useDevice(dev)", dev)
     pill = await ctrl.evaluate("document.querySelector('#midi-status').textContent")
     check("engine accepts the device map", "virtual" in pill, pill)
     c = dev["controls"]
-    send = lambda name, val: ctrl.evaluate("([n,v]) => window.vjMidi.handle([0xB0, n, v])", [c[name]["num"], val])
+    send = lambda name, val: ctrl.evaluate("([n,v]) => { window.vjMidi.handle([0xB0, n, v]); window.vjMidi.flush(); }", [c[name]["num"], val])      # flush: a fader's position is otherwise held up to 15 ms
     note = lambda name, on: ctrl.evaluate("([n,v]) => window.vjMidi.handle([0x90, n, v])", [c[name]["num"], 127 if on else 0])
     # every absolute control needs to pass the on-screen value once (soft takeover): the crossfade is at 0,
     # which on this unit's inverted crossfader is the value 127
@@ -549,13 +561,20 @@ async def midi(ctx, check, logs):
     end = float(await ctrl.evaluate("document.querySelector('#crossfade').value"))
     await send("xfader", 64); await ctrl.wait_for_timeout(200)
     check("crossfader moves the master crossfade, inverted (0 is deck B)", abs(mid - 0.5) < 0.02 and end > 0.98, [mid, end])
-    # soft takeover: opacity is 1.0, a fader sitting at 10 must not jump it; passing through engages
-    await send("A.fader", 10); await ctrl.wait_for_timeout(100)
-    op1 = await ctrl.evaluate("document.querySelector('.deck[data-deck=A] [data-param=opacity]').value")
-    for v in (60, 100, 127, 110): await send("A.fader", v)
-    await ctrl.wait_for_timeout(200)
-    op2 = await ctrl.evaluate("document.querySelector('.deck[data-deck=A] [data-param=opacity]').value")
-    check("soft takeover: no jump until the fader passes the on-screen value, then it follows", float(op1) == 1 and abs(float(op2) - 110 / 127) < 0.02, (op1, op2))
+    # the crossfader stood away from the value at first and did nothing until it passed it; a deck fader away from its value glides to it
+    opacity = "parseFloat(document.querySelector('.deck[data-deck=A] [data-param=opacity]').value)"
+    glide = await ctrl.evaluate("([n]) => new Promise((done) => { const el = document.querySelector('.deck[data-deck=A] [data-param=opacity]'); const seen = [parseFloat(el.value)]; window.vjMidi.handle([0xB0, n, 10]); window.vjMidi.flush(); seen.push(parseFloat(el.value)); setTimeout(() => seen.push(parseFloat(el.value)), 90); setTimeout(() => { seen.push(parseFloat(el.value)); done(seen); }, 900); })", [c["A.fader"]["num"]])
+    check("a fader far from the value on screen does not jump: the value glides to it", glide[0] == 1 and glide[1] == 1 and 0.12 < glide[2] < 0.95 and abs(glide[3] - 10 / 127) < 0.02, glide)
+    await send("A.fader", 60); op1 = await ctrl.evaluate(opacity)
+    for v in (100, 127, 110): await send("A.fader", v)
+    op2 = await ctrl.evaluate(opacity)
+    check("once it has arrived the fader is followed directly", abs(op1 - 60 / 127) < 0.02 and abs(op2 - 110 / 127) < 0.02, (op1, op2))
+    await ctrl.evaluate("(() => { const el = document.querySelector('#crossfade'); el.value = 0.9; el.dispatchEvent(new Event('input')); })()")
+    await send("xfader", 100); await ctrl.wait_for_timeout(500); xf1 = float(await ctrl.evaluate("document.querySelector('#crossfade').value"))
+    await send("xfader", 5); await send("xfader", 64); await ctrl.wait_for_timeout(200); xf2 = float(await ctrl.evaluate("document.querySelector('#crossfade').value"))
+    check("the crossfader never glides: away from the value it waits, and takes over when it passes it", xf1 == 0.9 and abs(xf2 - 0.5) < 0.02, [xf1, xf2])
+    burst = await ctrl.evaluate("([n]) => new Promise((done) => { const el = document.querySelector('.deck[data-deck=A] [data-param=opacity]'); const seen = []; for (const v of [100, 30, 90, 20, 64]) { window.vjMidi.handle([0xB0, n, v]); seen.push(parseFloat(el.value)); } setTimeout(() => done([seen, parseFloat(el.value)]), 80); })", [c["A.fader"]["num"]])
+    check("of several fader positions arriving together only the last is applied", all(abs(v - 110 / 127) < 0.02 for v in burst[0]) and abs(burst[1] - 64 / 127) < 0.02, burst)
     await note("A.hot2", True); await note("A.hot2", False); await ctrl.wait_for_timeout(300)
     st = await ctrl.evaluate(PLAYER_STATUS)
     check("hot cue 2 toggles mirror top-bottom on the player", st["decks"]["A"]["params"]["mirror"] == 2, st["decks"]["A"]["params"]["mirror"])
@@ -663,9 +682,9 @@ async def midi(ctx, check, logs):
     for k in "wor": await ctrl.keyboard.press(k)
     await ctrl.keyboard.press("Enter"); await ctrl.wait_for_timeout(300)
     k1 = [await ctrl.evaluate("document.querySelector('#filter').selectedOptions[0].textContent"), await ctrl.evaluate(lst)]
-    await ctrl.click("#filter"); await ctrl.mouse.click(1000, 150); k2 = await ctrl.evaluate(lst)      # on the previews, clear of the list
+    await ctrl.click("#filter"); k2pre = await ctrl.evaluate(lst); hit = await ctrl.evaluate("(() => { const e = document.elementFromPoint(1000, 150); return e ? e.tagName + '#' + e.id + '.' + e.className : null; })()"); await ctrl.mouse.click(1000, 150); await ctrl.wait_for_timeout(200); k2 = await ctrl.evaluate(lst)      # on the previews, clear of the list
     check("typing a name jumps to it, Escape leaves the collection alone, Enter takes it, a click elsewhere closes the list",
-          name.lower().startswith("wor") and k0[0][2] == 3 and not k0[1][0] and k1[0] == name and not k1[1][0] and not k2[0], [name, k0, k1, k2])
+          name.lower().startswith("wor") and k0[0][2] == 3 and not k0[1][0] and k1[0] == name and not k1[1][0] and not k2[0], [name, k0, k1, k2pre, hit, k2])
     row = await ctrl.evaluate("(() => { const t =[...document.querySelectorAll('.tabs button:not(.hidden)')].map(b => b.getBoundingClientRect().top); return Math.max(...t) - Math.min(...t); })()")
     check("the tabs stay in one row", row < 2, row)
     nav = "[document.querySelector('#tabs-left').classList.contains('hidden'), document.querySelector('#tabs-right').classList.contains('hidden')]"
@@ -683,6 +702,11 @@ async def midi(ctx, check, logs):
     await send("A.ctrl1", 2); await send("A.ctrl2", 127); await ctrl.wait_for_timeout(300)
     p1 = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]["params"]
     check("CONTROL 1 turns the slider under the cursor, CONTROL 2 the next one", p1["hue"] - p0["hue"] == 8 and abs(p0["saturate"] - p1["saturate"] - 0.05) < 1e-6, [p0["hue"], p1["hue"], p0["saturate"], p1["saturate"]])
+    # the same thirty ticks go further when they come fast
+    spin = "([n, gap]) => new Promise(async (done) => { const el = document.querySelector('.deck[data-deck=A] [data-param=hue]'); el.value = 0; el.dispatchEvent(new Event('input')); await new Promise(r => setTimeout(r, 400)); for (let i = 0; i < 30; i++) { window.vjMidi.handle([0xB0, n, 1]); await new Promise(r => setTimeout(r, gap)); } setTimeout(() => done(parseFloat(el.value)), 150); })"
+    slow = await ctrl.evaluate(spin, [c["A.ctrl1"]["num"], 70]); fast = await ctrl.evaluate(spin, [c["A.ctrl1"]["num"], 4])
+    check("a slow turn moves a slider one step a tick, a fast spin several", slow == 120 and fast > slow * 1.8, [slow, fast])
+    await ctrl.evaluate("(() => { const el = document.querySelector('.deck[data-deck=A] [data-param=hue]'); el.value = 8; el.dispatchEvent(new Event('input')); })()"); await ctrl.wait_for_timeout(300)
     await note("A.keylock", True); await note("A.keylock", False)
     mm = await ctrl.evaluate(marks); ml = await ctrl.evaluate("window.vjFx.list('A')")
     f0 = (await ctrl.evaluate(PLAYER_STATUS))["master"][mm[0]]
@@ -698,9 +722,33 @@ async def midi(ctx, check, logs):
     await send("B.select", 127); await send("B.ctrl1", 3); await ctrl.wait_for_timeout(300)
     ga = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["B"]["params"]["genA"]
     check("a generator's own sliders head its deck's list, so the same knobs shape it", gl[1:4] == ["genA", "genB", "genC"] and abs(ga - 0.53) < 1e-6, [gl[:5], ga])
-    await send("B.select", 1); await send("B.ctrl1", 1); await send("B.ctrl1", 1); await ctrl.wait_for_timeout(300)
-    bl = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["B"]["params"]["blend"]
-    check("deck B's list starts with its blend mode, which the knob steps through", gl[0] == "blend" and bl == "multiply", [gl[0], bl])
+    blend = "(async () => (await (%s)()).decks.B.params.blend)()" % PLAYER_STATUS
+    await send("B.select", 1); await send("B.ctrl1", 3); await ctrl.wait_for_timeout(200); b0 = await ctrl.evaluate(blend)
+    for v in (3, 3, 1): await send("B.ctrl1", v)
+    await ctrl.wait_for_timeout(300); bl = await ctrl.evaluate(blend)
+    check("deck B's list starts with its blend mode; a dropdown moves one option per five ticks of the knob", gl[0] == "blend" and b0 == "normal" and bl == "multiply", [gl[0], b0, bl])
+    # a press of SELECT: a slider goes back to rest, a dropdown opens as a list
+    await note("A.selectpress", True); await note("A.selectpress", False); await ctrl.wait_for_timeout(300)
+    hue = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]["params"]["hue"]
+    check("a press of SELECT on a slider puts it back to its resting value", p1["hue"] != 0 and hue == 0, [p1["hue"], hue])
+    shown = "(() => { const l = document.querySelector('#fx-list'); return [!l.classList.contains('hidden'), l.children.length, (l.querySelector('.on') || {}).textContent || '']; })()"
+    await note("B.selectpress", True); await note("B.selectpress", False); o1 = await ctrl.evaluate(shown)
+    await send("B.select", 127); await send("B.select", 127); o2 = await ctrl.evaluate(shown); still = await ctrl.evaluate(blend)
+    await ctrl.screenshot(path=os.path.join(OUT, "fx_list.png"))
+    await note("B.selectpress", True); await note("B.selectpress", False); await ctrl.wait_for_timeout(300)
+    o3 = await ctrl.evaluate(shown); picked = await ctrl.evaluate(blend)
+    check("on a dropdown it opens the list, SELECT moves along it and a second press takes the option",
+          o1 == [True, 10, "multiply"] and o2[2] == "lighten" and still == "multiply" and o3[0] is False and picked == "lighten", [o1, o2, still, o3, picked])
+    await note("B.selectpress", True); await note("B.selectpress", False); await send("B.select", 127)
+    lvl = await ctrl.evaluate("document.querySelector('#library').dataset.browse")
+    await note("back", True); await note("back", False); o4a = await ctrl.evaluate(shown)
+    await note("B.delete", True); await note("B.delete", False); await ctrl.wait_for_timeout(300)
+    o4 = await ctrl.evaluate(shown); pb = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["B"]["params"]
+    check("that side's DELETE shuts the list, leaves the option as it was and resets nothing; BACK does not touch the list",
+          o4a[0] is True and o4[0] is False and pb["blend"] == "lighten" and abs(pb["genA"] - 0.53) < 1e-6, [lvl, o4a, o4, pb["blend"], pb["genA"]])
+    await ctrl.evaluate("window.vjMidi.handle([0x90, 61, 127])")
+    pill = await ctrl.evaluate("document.querySelector('#midi-status').textContent")
+    check("a control the device file does not know is named on the MIDI pill", pill == "unmapped note 61", pill)
 
 async def lightshow(ctx, check, logs):
     """The idle light show: starts after the idle time, writes animated LED frames, stops on the first

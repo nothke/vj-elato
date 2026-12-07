@@ -14,6 +14,8 @@ A two-tab browser VJ tool. One tab is the **player** (goes on the projector), th
 ## Use
 
 1. Open `player.html`, move it to the projector screen, click anywhere in it for fullscreen (Esc or F leaves it).
+   Keep one player window open: a second one draws the whole show again and costs frame rate. The controller says
+   "2 players open" when it sees more than one, and its decks then follow the one in full screen.
 2. Open `controller.html` in another tab of the same browser.
 3. Browse, click a clip to load it into deck A or B, mix with the crossfader, blend modes and filters.
 
@@ -104,7 +106,8 @@ The controller speaks Web MIDI (Chrome, Edge). A device file in `midi/` describe
 | pitch faders | deck speed, centre = normal, ends = half and double |
 | treble, mid, bass | hue, saturation, contrast; with SCRATCH held: zoom, rotate, crop |
 | jog wheels | rotate the picture, round and round without a stop (a turned picture grows just enough to keep the screen filled); with SCRATCH held: scrub |
-| effect SELECT / CONTROL 1 / CONTROL 2 | the effect cursor: SELECT moves along the deck's sliders (a generator's own three first, while one plays), deck B's blend mode comes first; CONTROL 1 turns the slider under the cursor (solid outline), CONTROL 2 the next one (dashed) |
+| effect SELECT / CONTROL 1 / CONTROL 2 | the effect cursor: SELECT moves along the deck's sliders (a generator's own three first, while one plays), deck B's blend mode comes first; CONTROL 1 turns the slider under the cursor (solid outline), CONTROL 2 the next one (dashed). A slow turn moves a slider one hundredth per tick, a fast spin up to five times that. A dropdown or a slider of a few steps moves one step per five ticks, so a small turn does not run past the option wanted |
+| SELECT, pressed | on a dropdown: opens it as a list, SELECT or CONTROL 1 moves along it, a second press takes the option, that side's DELETE leaves it as it was (and resets nothing while the list is open); on a slider: puts it back to its resting value. (The Mixtrack's number for this press is not in the device file yet: press it once and the MIDI pill names it) |
 | KEYLOCK | sends that side's three effect knobs to the master effects and back (lit = master); with SCRATCH held: 4:3 bars |
 | EFFECT button | hold for kaleidoscope |
 | hot cues 1-3 | mirror modes; with SCRATCH: kaleidoscope presets |
@@ -117,7 +120,7 @@ The controller speaks Web MIDI (Chrome, Edge). A device file in `midi/` describe
 
 **Idle light show.** When the controller has not been touched for ten seconds (adjustable in the lights panel), its LEDs play animations (diagonal waves, ripples out of each jog wheel, radar cones, rain, a bouncing ball, breathing, a chase, Game of Life, sparkle, christmas lights, a turning stick, a propeller, curtains) cycling in random order, until the next touch, when the state LEDs return. The device file places every LED on a 16 by 12 pixel display laid over the panel; the animations are written for that display as a function of position and time, and each LED samples its own pixel, so the sparse lights still read as one picture. A preview canvas in the controller shows the virtual display with the LEDs on it, which also runs without the hardware. Button LEDs: 
 
-Knobs and faders use soft takeover: after a reload or a shift change a control only takes over once it passes the on-screen value. Button LEDs show state (playing, loop, mirror, cover, bars, shift, held effects, loaded decks); clicking the midi pill runs an LED sweep. Roles are plain JSON: edit the file to change the layout. The master gain and mic controls of the Mixtrack Pro are analog and send nothing.
+A fader or knob that stands away from the value on screen (after a reload, a shift change, or a slider moved with the mouse) does not jump: the value glides to it in about 0.3 seconds and follows it directly from then on. The crossfader is the exception: it only takes over once it passes the on-screen value, so the mix never moves by itself. Of several positions a fader sends in a burst only the last is applied. Button LEDs show state (playing, loop, mirror, cover, bars, shift, held effects, loaded decks); clicking the midi pill runs an LED sweep. Roles are plain JSON: edit the file to change the layout. The master gain and mic controls of the Mixtrack Pro are analog and send nothing.
 
 ## Roadmap
 

@@ -33,8 +33,10 @@ let controllerSeen = 0;
 function applyBlackout() { black.style.opacity = stage.master.blackout ? 1 : 0; }
 
 // ---------- messages ----------
+// id, since, visible: the controller follows one player when several are open, and tells them apart by these
+const me = { id: Math.random().toString(36).slice(2, 10), since: Date.now() };
 function status() {
-  bus.send('status', { ...stage.status(), fullscreen: !!document.fullscreenElement });
+  bus.send('status', { ...stage.status(), fullscreen: !!document.fullscreenElement, visible: document.visibilityState === 'visible', ...me });
 }
 setInterval(status, 250);
 
@@ -65,7 +67,7 @@ bus.on('sync', (m) => {
   applyBlackout();
 });
 bus.on('ping', () => status());
-bus.on('state?', () => { bus.send('state', stage.status()); });
+bus.on('state?', () => { bus.send('state', { ...stage.status(), fullscreen: !!document.fullscreenElement, visible: document.visibilityState === 'visible', ...me }); });
 
 // Is the controller still there? Silence does not say: a controller tab in the background or
 // minimised has its timers throttled, down to one tick a minute, and is quiet while perfectly

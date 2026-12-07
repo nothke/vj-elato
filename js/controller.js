@@ -49,14 +49,16 @@ const preview = new Stage({
     const rect = (el) => { const r = el.getBoundingClientRect(); return [Math.round((r.left - sr.left) * dpr), Math.round((r.top - sr.top) * dpr), Math.round(r.width * dpr), Math.round(r.height * dpr)]; };
     const out = rect(paneEls.out);
     // CSS-mode videos sit exactly over the output pane
-    for (const v of strip.querySelectorAll('video')) {          // active and standby elements alike
+    for (const v of strip.querySelectorAll('.css-clip')) {      // the boxes holding the video elements, active and standby alike
       const r = paneEls.out.getBoundingClientRect();
-      Object.assign(v.style, { left: (r.left - sr.left) + 'px', top: (r.top - sr.top) + 'px', width: r.width + 'px', height: r.height + 'px' });
+      Object.assign(v.style, { left: (r.left - sr.left - strip.clientLeft) + 'px', top: (r.top - sr.top - strip.clientTop) + 'px', width: r.width + 'px', height: r.height + 'px' });
     }
     return { canvas: [Math.round(sr.width * dpr), Math.round(sr.height * dpr)], fbo: [Math.max(out[2], 320), Math.max(out[3], 180)], panes: { out, A: rect(paneEls.A), B: rect(paneEls.B) } };
   },
 });
-new ResizeObserver(() => preview.relayout()).observe(strip);
+// laid out in the next frame, not inside the observer: resizing there made Firefox report a "ResizeObserver loop" error at every start
+let relayoutDue = 0;
+new ResizeObserver(() => { if (!relayoutDue) relayoutDue = requestAnimationFrame(() => { relayoutDue = 0; preview.relayout(); }); }).observe(strip);
 $('#live-preview').addEventListener('change', (e) => { state.live = e.target.checked; preview.setEnabled(state.live); persist(); });
 
 // ---------- deck UI from template ----------
@@ -243,14 +245,37 @@ bus.on('status', onStatus);
 bus.on('state', (m) => { adoptPlayerState(m); onStatus(m); });
 setInterval(() => bus.send('ping'), 500);   // message handlers are not throttled in hidden tabs; timers are
 setInterval(() => {
-  const on = Date.now() - state.lastStatus < 2000;
-  playerPill.textContent = on ? 'player connected' : 'no player';
-  playerPill.className = 'pill ' + (on ? 'on' : 'off');
+  const now = Date.now(), on = now - state.lastStatus < 2000;
+  for (const [id, p] of players) if (now - p.at > 2000) players.delete(id);
+  const many = players.size > 1;
+  playerPill.textContent = !on ? 'no player' : many ? `${players.size} players open` : 'player connected';
+  playerPill.className = 'pill ' + (!on ? 'off' : many ? 'warn' : 'on');
+  playerPill.title = many ? 'More than one player window is open. Each one draws the whole show, which costs frame rate, and a camera may open in only one of them. The decks here follow the one in full screen (else the visible one, else the one opened first). Close the others unless they are meant.' : '';
+  if (many !== manyPlayers) { manyPlayers = many; if (many) log.warn('player.many', `${players.size} player windows are open`); }
   if (!on) { gpuStatus.textContent = ''; state.playerHasState = false; }
 }, 500);
 
+// Several player windows may be open (one left behind in another tab, or one per screen). Each
+// reports its own decks, and one of them may have failed where another plays: taken in turn, the
+// reports made a deck flip between playing and failed four times a second and a fresh load look
+// failed at once. So the decks here follow one player only: the one in full screen, else a
+// visible one, else the one opened first.
+const players = new Map();
+let manyPlayers = false;
+function leadPlayer(m) {
+  const now = Date.now(), id = m.id || 'one';
+  players.set(id, { at: now, rank: (m.fullscreen ? 2 : 0) + (m.visible === false ? 0 : 1), since: m.since || 0 });
+  let lead = id;
+  for (const [k, p] of players) {
+    if (now - p.at > 2000) continue;
+    const q = players.get(lead);
+    if (p.rank > q.rank || (p.rank === q.rank && p.since < q.since)) lead = k;
+  }
+  return lead === id;
+}
 function onStatus(m) {
   state.lastStatus = Date.now();
+  if (!leadPlayer(m)) return;
   for (const name of ['A', 'B']) updateDeckStatus(name, m.decks[name]);
   gpuStatus.textContent = m.gpu ? `${m.fps || 0} fps · ${m.gpu.replace(/^ANGLE \((.*)\)$/, '$1').split(',').slice(0, 2).join(',').slice(0, 48)}` : 'no WebGL';
 }
@@ -421,6 +446,9 @@ const proxyUrl = (u) => new URL('proxy?url=' + encodeURIComponent(u), location.h
 
 async function loadClip(name, clip) {
   const d = state.decks[name];
+  // the same clip asked for again while it is still on its way: the first request stands (starting over only makes a slow source slower)
+  if (d.pendingClip && d.pendingClip.key && d.pendingClip.key === clip.key && Date.now() - (d.pendingAt || 0) < 45000) return;
+  d.pendingAt = Date.now();
   const source = await resolveSource(clip);
   if (!source) { alert('This clip is not on the stick (or the folder is not connected) and has no URL.'); return; }
   if (!d.pendingClip) { d.prevClip = d.clip; d.prevSource = d.source; }     // what the player keeps showing meanwhile
@@ -1211,9 +1239,10 @@ function masterRange(key) {
 // ---------- effect cursor ----------
 // Each side of the controller has three endless knobs. SELECT walks a cursor along that deck's
 // sliders (deck B's blend mode first, a generator's own three included while one plays), CONTROL 1 turns the slider under
-// the cursor and CONTROL 2 the one after it, so two neighbours are in hand at once. KEYLOCK
+// the cursor and CONTROL 2 the one after it, so two neighbours are in hand at once. A press of
+// SELECT opens a dropdown or puts a slider back to rest (fxPress). KEYLOCK
 // sends that side's three knobs to the master effects and back; each place keeps its cursor.
-const fx = { shown: false, A: { on: 'deck', at: { deck: 0, master: 0 } }, B: { on: 'deck', at: { deck: 0, master: 0 } } };
+const fx = { shown: false, open: null, A: { on: 'deck', at: { deck: 0, master: 0 } }, B: { on: 'deck', at: { deck: 0, master: 0 } } };
 function fxList(side) {
   // deck B's list starts with how it is laid over A: the blend dropdown above its sliders
   const all = fx[side].on === 'master' ? $$('.master-params [data-master]') : [...$$('.transport [data-param=blend]', deckEls[side]), ...$$('.params [data-param]', deckEls[side])];
@@ -1226,6 +1255,7 @@ function paintFx(scroll) {
     deckEls[side].classList.toggle('fx-away', fx.shown && fx[side].on === 'master');
     if (!fx.shown) continue;
     const list = fxList(side), f = fx[side];
+    f.list = list;                                  // the CONTROL knobs turn what was found here, without looking again
     f.at[f.on] = Math.max(0, Math.min(list.length - 1, f.at[f.on]));
     const one = list[f.at[f.on]], two = list[f.at[f.on] + 1];
     if (one) one.closest('label').classList.add('fx1-' + side);
@@ -1233,29 +1263,122 @@ function paintFx(scroll) {
     if (scroll === side && one) { (two || one).closest('label').scrollIntoView({ block: 'nearest' }); one.closest('label').scrollIntoView({ block: 'nearest' }); }
   }
 }
-function fxNudge(el, ticks) {
+// A dropdown or a slider of a few steps moves one step per FX_CLICKS ticks of a smooth knob: at one
+// step per tick a small turn ran past everything but the ends. Ticks gather per control and
+// lapse after a pause or a change of direction.
+const FX_CLICKS = 5, fxGather = new WeakMap();
+function fxSteps(el, ticks) {
+  const g = fxGather.get(el) || { n: 0, at: 0 }, now = Date.now();
+  if (now - g.at > 700 || Math.sign(g.n) === -Math.sign(ticks)) g.n = 0;
+  g.n += ticks; g.at = now;
+  const steps = Math.trunc(g.n / FX_CLICKS);
+  g.n -= steps * FX_CLICKS; fxGather.set(el, g);
+  return steps;
+}
+function fxNudge(el, ticks, gain = 1) {
   if (el.tagName === 'SELECT') {
-    const i = Math.max(0, Math.min(el.options.length - 1, el.selectedIndex + Math.sign(ticks)));
+    const i = Math.max(0, Math.min(el.options.length - 1, el.selectedIndex + fxSteps(el, ticks)));
     if (i === el.selectedIndex) return;
     el.selectedIndex = i;
   } else {
     const min = parseFloat(el.min || 0), max = parseFloat(el.max || 100), step = parseFloat(el.step) || 1, span = max - min;
-    const unit = Math.max(step, Math.round(span / 100 / step) * step);       // end to end in about a hundred clicks; a stepped slider click by click
-    let v = parseFloat(el.value) + ticks * unit;
+    const few = span / step <= 12;                                              // mirror, kaleido, posterize and the like
+    const unit = Math.max(step, Math.round(span / 100 / step) * step);       // end to end in about a hundred clicks
+    let v = parseFloat(el.value) + (few ? fxSteps(el, ticks) * step : Math.round(ticks * gain) * unit);      // only a smooth slider speeds up with the knob
     v = 'wrap' in el.dataset && span > 0 ? min + ((((v - min) % span) + span) % span) : Math.max(min, Math.min(max, v));
+    if (v === parseFloat(el.value)) return;
     el.value = v;
   }
   el.dispatchEvent(new Event('input', { bubbles: true }));
 }
+// A dropdown opened by a press of SELECT: a list of our own under it (a page cannot open the
+// browser's own), SELECT or CONTROL 1 moves along it, a second press takes the option in hand,
+// that side's DELETE or a click elsewhere leaves it as it was. (Not BACK: that belongs to the
+// browse knob, is far from the deck's knobs, and would read as a step back in the library.)
+const fxListEl = document.createElement('div'); fxListEl.id = 'fx-list'; fxListEl.className = 'hidden'; document.body.appendChild(fxListEl);
+function fxOpen(side, el) {
+  fx.open = { side, el, at: el.selectedIndex };
+  fxListEl.innerHTML = '';
+  [...el.options].forEach((o, i) => {
+    const d = document.createElement('div'); d.textContent = o.textContent;
+    d.addEventListener('click', () => { fx.open.at = i; fxPick(); });
+    fxListEl.appendChild(d);
+  });
+  fxListEl.dataset.side = side; fxListEl.classList.remove('hidden');
+  const r = el.getBoundingClientRect(), h = Math.min(fxListEl.scrollHeight + 8, window.innerHeight * 0.6);
+  fxListEl.style.left = Math.max(4, Math.min(window.innerWidth - 184, r.left)) + 'px'; fxListEl.style.minWidth = Math.max(120, r.width) + 'px';
+  fxListEl.style.top = (r.bottom + h + 6 > window.innerHeight ? Math.max(4, r.top - h - 4) : r.bottom + 4) + 'px';
+  fxPaintList();
+}
+function fxPaintList() {
+  const o = fx.open; if (!o) return;
+  [...fxListEl.children].forEach((d, i) => { d.classList.toggle('on', i === o.at); d.classList.toggle('current', i === o.el.selectedIndex); });
+  if (fxListEl.children[o.at]) fxListEl.children[o.at].scrollIntoView({ block: 'nearest' });
+}
+function fxClose() { if (!fx.open) return false; fx.open = null; fxListEl.classList.add('hidden'); return true; }
+function fxPick() {
+  const o = fx.open; if (!o) return;
+  fxClose();
+  if (o.el.selectedIndex !== o.at) { o.el.selectedIndex = o.at; o.el.dispatchEvent(new Event('input', { bubbles: true })); }
+}
+document.addEventListener('mousedown', (e) => { if (fx.open && !fxListEl.contains(e.target)) fxClose(); });
 function fxTurn(side, part, ticks) {
   const f = fx[side];
+  if (fx.open) {                    // an open dropdown takes the knobs of its side; the other side's close it
+    if (fx.open.side !== side) fxClose();
+    else if (part !== 'two') {
+      const o = fx.open, by = part === 'select' ? Math.sign(ticks) : fxSteps(fxListEl, ticks);
+      o.at = Math.max(0, Math.min(o.el.options.length - 1, o.at + by)); fxPaintList();
+      return;
+    } else return;
+  }
   if (!fx.shown) { fx.shown = true; paintFx(side); if (part === 'select') return; }      // the first touch only shows where the cursor is
-  const list = fxList(side);
-  if (part === 'select') f.at[f.on] = Math.max(0, Math.min(list.length - 1, f.at[f.on] + Math.sign(ticks)));
-  else { const el = list[f.at[f.on] + (part === 'two' ? 1 : 0)]; if (el) fxNudge(el, ticks); }
+  if (part === 'select') { f.at[f.on] = Math.max(0, Math.min(fxList(side).length - 1, f.at[f.on] + Math.sign(ticks))); paintFx(side); return; }
+  const el = (f.list || fxList(side))[f.at[f.on] + (part === 'two' ? 1 : 0)];
+  if (el) fxQueue(el, ticks);
+}
+// A smooth knob sends a message for every tick, hundreds a second when spun. Each used to be a
+// full slider change of its own (state, a message to the player, the preview, the bar redrawn, the
+// cursor found and painted again), and the knob sends them faster than the page can do that: they
+// queued, and the value went on creeping after the hand had stopped. Now ticks only add up here,
+// and every 15 ms what has gathered is applied as one change per slider.
+// A knob turned fast also goes further per tick: below FX_SLOW ticks a second a tick is one step
+// (a hundredth of the slider), from there the step grows evenly up to FX_GAIN times at FX_FAST and
+// beyond, so a flick crosses the slider and a slow turn stays fine. The speed is read per slider,
+// smoothed over the last flushes.
+const FX_SLOW = 25, FX_FAST = 120, FX_GAIN = 5, fxSpeed = new WeakMap();
+function fxGain(el, ticks, now) {
+  const s = fxSpeed.get(el) || { at: 0, rate: 0 };
+  const dt = Math.max(15, now - s.at), fresh = dt > 200;                    // after a pause the knob starts slow again
+  const inst = Math.abs(ticks) / Math.min(dt, 200) * 1000;
+  s.rate = fresh ? inst : s.rate * 0.5 + inst * 0.5; s.at = now; fxSpeed.set(el, s);
+  return 1 + Math.max(0, Math.min(1, (s.rate - FX_SLOW) / (FX_FAST - FX_SLOW))) * (FX_GAIN - 1);
+}
+const fxTicks = new Map();
+let fxFlush = 0;
+function fxQueue(el, ticks) {
+  fxTicks.set(el, (fxTicks.get(el) || 0) + ticks);
+  if (fxFlush) return;
+  fxFlush = setTimeout(() => {              // a timer, not an animation frame: those stop in a window that is not in view
+    fxFlush = 0;
+    const due = [...fxTicks]; fxTicks.clear();
+    const now = performance.now();
+    for (const [e, t] of due) if (t) fxNudge(e, t, fxGain(e, t, now));
+  }, 15);
+}
+// A press of SELECT: on a dropdown it opens the list (and a second press takes the option), on a
+// slider it puts the slider back to where it rests.
+function fxPress(side) {
+  if (fx.open) { if (fx.open.side === side) fxPick(); else fxClose(); return; }
+  if (!fx.shown) { fx.shown = true; paintFx(side); return; }
+  const f = fx[side], el = fxList(side)[f.at[f.on]];
+  if (!el) return;
+  if (el.tagName === 'SELECT') { fxOpen(side, el); return; }
+  const rest = el.defaultValue !== '' ? el.defaultValue : String((parseFloat(el.min || 0) + parseFloat(el.max || 100)) / 2);
+  if (el.value !== rest) { el.value = rest; el.dispatchEvent(new Event('input', { bubbles: true })); }
   paintFx(side);
 }
-function fxTarget(side) { fx.shown = true; fx[side].on = fx[side].on === 'master' ? 'deck' : 'master'; paintFx(side); }
+function fxTarget(side) { fxClose(); fx.shown = true; fx[side].on = fx[side].on === 'master' ? 'deck' : 'master'; paintFx(side); }
 setInterval(() => { if (fx.shown) paintFx(); }, 700);          // sliders come and go (a generator loaded, a look greyed out)
 window.vjFx = { state: fx, list: (side) => fxList(side).map((el) => el.dataset.param || el.dataset.master) };      // for tests
 
@@ -1265,7 +1388,11 @@ const midi = createMidi({
   getParam: (d, k) => state.decks[d].params[k],
   setParam: (d, k, v) => { const input = $(`[data-param=${k}]`, deckEls[d]); if (input) setInput(input, v); setParam(d, k, v); },
   paramRange, masterRange,
-  fx: fxTurn, fxTarget, fxOnMaster: (d) => fx[d].on === 'master',
+  fx: fxTurn, fxPress, fxTarget,
+  fxCancel: (d) => !!fx.open && fx.open.side === d && fxClose(),          // DELETE while that side's dropdown is open only shuts it
+  // a control the device file does not know: named on the MIDI pill and in the log, so its number can be added
+  unmapped: (msg, ch, num) => { log.info('midi.unmapped', `${msg} ${num} on channel ${ch}`); midiPill.textContent = `unmapped ${msg} ${num}`; },
+  fxOnMaster: (d) => fx[d].on === 'master',
   getMaster: (k) => state.master[k],
   setMaster: (k, v) => { const input = $(`[data-master=${k}]`); if (input) setInput(input, v); setMaster(k, v); },
   command: (cmd, d) => command(cmd === 'playpause' ? (state.decks[d].playing ? 'pause' : 'play') : cmd, d),
@@ -1285,7 +1412,7 @@ const midi = createMidi({
   browseZone,
   nextTab: () => { const t = tabs.filter((b) => !b.classList.contains('hidden')); const i = t.findIndex((b) => b.classList.contains('active')); setTab(t[(i + 1) % t.length].dataset.tab); },
   pickup: null,
-  onIdleEnd: () => stopShow(),
+  onIdleEnd: (by) => stopShow(by),
 });
 window.vjMidi = midi;            // for tests and the LED self-test
 const midiPill = $('#midi-status');
@@ -1320,11 +1447,15 @@ function ensureShow() {
 function startShow() {
   if (!show || midi.state.show) return;
   midi.state.show = true; show.reset(); showFrames = 0;
-  log.info('midi.show', 'idle light show started');
+  log.info('midi.show', 'idle light show started'); showSince = Date.now();
   showTimer = setInterval(showFrame, 1000 / 15);
 }
-function stopShow() {
+let showSince = 0;
+function stopShow(by) {
   if (!midi.state.show && !showTimer) return;
+  // a show that ends within seconds of starting was not ended by a hand: say what did it
+  if (showSince && Date.now() - showSince < 5000) log.info('midi.show.short', `light show ended after ${((Date.now() - showSince) / 1000).toFixed(1)} s by ${by || 'the page'}`);
+  showSince = 0;
   clearInterval(showTimer); showTimer = null; midi.state.show = false;
   midi.refreshLeds(); $('#show-name').textContent = '';
 }
