@@ -85,6 +85,35 @@ async function checkController() {
 }
 setInterval(checkController, 2000);
 
+// ---------- cameras: allowed in this window? ----------
+// A camera on a deck is opened by this window, and the browser asks first. In full screen the
+// question cannot be seen (the address bar it hangs from is hidden), so it is best answered here,
+// on the start panel, before the show: the panel says how things stand and has a button that
+// makes the browser ask now. Firefox forgets the answer, and asks anew for a camera plugged in
+// later, unless "Remember this decision" is ticked.
+const camState = document.getElementById('cam-state'), camAllow = document.getElementById('cam-allow'), camCheck = document.getElementById('cam-check');
+let camHere = false;      // allowed by the button in this visit, whatever the browser says it will remember
+async function checkCameras() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { camState.textContent = 'Cameras: this browser gives no camera access here.'; camAllow.classList.add('hidden'); return; }
+  let state = 'unknown';
+  try { state = (await navigator.permissions.query({ name: 'camera' })).state; } catch { /* a browser that cannot say */ }
+  camCheck.className = 'hint' + (state === 'granted' ? ' ok' : state === 'denied' ? ' bad' : '');
+  camState.textContent = state === 'granted' ? 'Cameras are allowed in this window.'
+    : state === 'denied' ? 'Cameras are blocked for this page: allow them in the browser\'s site settings, or no camera will show here.'
+    : camHere ? 'Cameras are allowed in this window for now. To keep it so, and for a camera plugged in later, tick "Remember this decision" when the browser asks.'
+    : 'Cameras are not allowed in this window yet. Allow them now: full screen hides the browser\'s question. In Firefox tick "Remember this decision".';
+  camAllow.classList.toggle('hidden', state === 'granted' || state === 'denied');
+  camAllow.textContent = camHere ? 'ask again' : 'allow cameras';
+}
+camAllow.addEventListener('click', async (e) => {
+  e.stopPropagation();      // not a click for full screen
+  try { const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); for (const t of s.getTracks()) t.stop(); camHere = true; log.info('cam.allowed', 'cameras allowed from the start panel'); }
+  catch (err) { camHere = false; log.warn('cam.refused', `camera not allowed from the start panel: ${(err && err.name) || err}`); }
+  checkCameras();
+});
+checkCameras();
+if (navigator.permissions && navigator.permissions.query) navigator.permissions.query({ name: 'camera' }).then((p) => { p.onchange = checkCameras; }, () => {});
+
 // ---------- local interaction ----------
 function toggleFullscreen() {
   if (document.fullscreenElement) document.exitFullscreen();

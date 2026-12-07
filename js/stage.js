@@ -173,22 +173,27 @@ export class Stage {
     };
     const onReady = () => { if (d.pending && d.pending.token === token) { finish(); this._commit(name); } };
     const onError = () => { const e = nv.error; fail(e ? `media error ${e.code}${e.message ? ': ' + e.message : ''}` : 'could not load'); };
-    const timer = setTimeout(() => fail('no data from the source (timed out)'), LOAD_TIMEOUT[source.kind] || LOAD_TIMEOUT.url);
+    // A camera's clock starts when the browser hands the stream over, not before: until then the
+    // browser may be asking whether this window may use it, and that question can stand for as
+    // long as it takes (full screen hides it). The deck says it is waiting (`asking`) meanwhile.
+    const arm = () => setTimeout(() => fail('no data from the source (timed out)'), LOAD_TIMEOUT[source.kind] || LOAD_TIMEOUT.url);
+    let timer = cam ? 0 : arm();
     nv.addEventListener('canplay', onReady);
     nv.addEventListener('error', onError);
-    d.pending = { token, source, meta: meta || null, wantGl, el: nv, cancel: () => { finish(); this._release(nv); } };
-    if (cam) this._openCamera(name, source, nv, token, fail);
+    d.pending = { token, source, meta: meta || null, wantGl, el: nv, asking: cam, cancel: () => { finish(); this._release(nv); } };
+    if (cam) this._openCamera(name, source, nv, token, fail, () => { d.pending.asking = false; timer = arm(); });
     else if (nv.readyState >= 3) onReady();
   }
 
   // A live camera: the browser hands over a stream, the element plays it like a clip without an
   // end. Each load opens its own stream, so both decks (and the preview) can show one camera.
-  _openCamera(name, source, nv, token, fail) {
+  _openCamera(name, source, nv, token, fail, granted) {
     const d = this.decks[name], md = navigator.mediaDevices;
     if (!md || !md.getUserMedia) { fail('this browser gives no camera access here'); return; }
     const stop = (s) => { for (const t of s.getTracks()) t.stop(); };
     md.getUserMedia({ audio: false, video: { deviceId: source.deviceId ? { exact: source.deviceId } : undefined, width: { ideal: 1280 }, height: { ideal: 720 } } }).then((stream) => {
       if (!d.pending || d.pending.token !== token) { stop(stream); return; }      // another load took over meanwhile
+      granted();
       nv.srcObject = stream;
       const track = stream.getVideoTracks()[0];
       if (track) track.addEventListener('ended', () => {
@@ -514,7 +519,7 @@ export class Stage {
       decks[name] = {
         time: d.still ? (d.still.anim ? d.still.anim.t : 0) : d.gen ? this._genTime(name) : v.currentTime, duration: d.still || d.gen || !isFinite(v.duration) ? null : v.duration,
         paused: d.still ? d.still.paused : d.gen ? d.gen.paused : v.paused, ready: d.still || d.gen ? true : v.readyState >= 2, error: d.error, mode: d.mode,
-        loading: d.pending ? (d.pending.meta && d.pending.meta.key) || true : null,
+        loading: d.pending ? (d.pending.meta && d.pending.meta.key) || true : null, asking: !!(d.pending && d.pending.asking),
         meta: d.meta, params: d.params,
       };
     }

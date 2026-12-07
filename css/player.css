@@ -23,6 +23,10 @@ body.show-cursor { cursor: default; }
 #overlay p { margin: 6px 0; }
 #overlay .hint { color: #999; font-size: 13px; }
 #overlay a { color: #8fd3ff; }
+#overlay button { font: inherit; color: #111; background: #8fd3ff; border: 0; border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+#overlay button.hidden { display: none; }
+#cam-check.ok { color: #7c7; }
+#cam-check.bad { color: #e88; }
 /* the controller tab has been closed: a small line in the corner, never over the picture's middle */
 #note {
   position: fixed; left: 10px; bottom: 8px; padding: 2px 9px; border-radius: 999px;

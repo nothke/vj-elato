@@ -906,6 +906,17 @@ async def camera(ctx, check, logs):
     st = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]
     a = gray(await player.screenshot()); await ctrl.wait_for_timeout(1000); b = gray(await player.screenshot())
     check("a reloaded player opens the camera again", st["mode"] == "gl" and not st["error"] and st["ready"] and diff(a, b) > 0.05, [st["mode"], st["error"], st["ready"], diff(a, b)])
+    # the browser's question left unanswered (stood in for by a camera request that does not return until told):
+    # the deck says it is waiting to be allowed, does not give up, and takes the camera once it is allowed
+    await player.evaluate("(() => { const md = navigator.mediaDevices, real = md.getUserMedia.bind(md); md.getUserMedia = (c) => new Promise((ok, no) => { window.__allow = () => real(c).then(ok, no); }); })()")
+    await ctrl.evaluate("document.querySelector('#results .card button[data-deck=B]').click()"); await ctrl.wait_for_timeout(2500)
+    badge = "document.querySelector('.pane[data-pane=B] .badge').textContent"
+    waiting = await ctrl.evaluate(badge); asking = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["B"]["asking"]
+    await player.evaluate("window.__allow()"); await ctrl.wait_for_timeout(3000)
+    st = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["B"]; after = await ctrl.evaluate(badge)
+    check("a camera the player may not use yet: the deck says it waits to be allowed, and plays once it is", "waiting to be allowed in the player window" in waiting and asking and not st["asking"] and not st["error"] and st["ready"] and "waiting" not in after, [waiting, asking, st["asking"], st["error"], after])
+    panel = await player.evaluate("[document.querySelector('#cam-state').textContent, document.querySelector('#cam-allow').className]")
+    check("the player's start panel says whether cameras are allowed in its window", panel[0].startswith("Cameras are"), panel)
     await ctrl.screenshot(path=os.path.join(OUT, "camera_controller.png"))
 
 SCENARIOS = {"scrub": scrub, "picture": picture, "camera": camera, "smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "lightshow": lightshow}

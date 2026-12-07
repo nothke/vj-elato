@@ -14,6 +14,10 @@ A two-tab browser VJ tool. One tab is the **player** (goes on the projector), th
 ## Use
 
 1. Open `player.html`, move it to the projector screen, click anywhere in it for fullscreen (Esc or F leaves it).
+   If you use cameras, allow them here first: the start panel says whether this window may use them and has an
+   "allow cameras" button (in Firefox tick "Remember this decision", or a camera plugged in later asks again). Full
+   screen hides the browser's question; a deck waiting for it says so in the controller and takes the camera as soon
+   as it is allowed. Press H in the player to see the panel again.
    Keep one player window open: a second one draws the whole show again and costs frame rate. The controller says
    "2 players open" when it sees more than one, and its decks then follow the one in full screen.
 2. Open `controller.html` in another tab of the same browser.
