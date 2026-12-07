@@ -104,6 +104,17 @@ CACHE_ON = "--no-cache" not in sys.argv
 # log goes to the user's own data folder. A library that is merely absent right now is not that.
 READ_ONLY = os.path.isdir(STICK) and not can_write(STICK)
 if READ_ONLY and not opt("--cache-dir", ""): CACHE_ON = False
+# A video is handed to the browser in pieces of this size, each a finished answer. A browser opens
+# about six connections to one address for all its tabs, and a video answered in one go holds one
+# for as long as it plays (the browser stops reading once it has buffered ahead, and the answer
+# stays open). Six long clips, two decks in the player, the preview and a second player, and
+# nothing else got through: not a new clip, not a cached file, not the controller's own check
+# (the gig of 2026-12-05; tests/many_streams.py). 0 = one answer for the whole file, as before.
+PIECE = int(float(opt("--piece-mb", "4")) * 1e6)
+def piece_range(rng):
+    """The Range to answer for the browser's Range: an open-ended one ("from here on") is cut to one piece."""
+    m = re.match(r"bytes=(\d+)-$", rng or "")
+    return f"bytes={m[1]}-{int(m[1]) + PIECE - 1}" if m and PIECE else rng
 PROXY_ON = "--no-proxy" not in sys.argv          # off = behave like plain static hosting (GitHub Pages)
 UA = "vj-elato local proxy"
 CHUNK = 256 * 1024
@@ -345,7 +356,29 @@ def youtube_search(q, n=20):
     key = (q, n)
     hit = _search_cache.get(key)
     if hit and time.time() - hit[1] < 600: return yt_mark(hit[0])
-    target = q if re.match(r"^https?://", q) else f"ytsearch{n}:{q}"
+    words = not re.match(r"^https?://", q)
+    d = yt_flat(f"ytsearch{n}:{q}" if words else q, n)
+    if "error" in d: return d
+    # For some words YouTube's search answers in a form yt-dlp reads as nothing found ("mcbaise",
+    # 2026-12: no results, while the results page sorted by views lists twenty). So an empty
+    # search is asked once more that way; what comes back also holds mixes and channels, dropped below.
+    if words and not d.get("entries"):
+        again = yt_flat("https://www.youtube.com/results?search_query=" + urllib.parse.quote_plus(q) + "&sp=CAM%3D", n)
+        if again.get("entries"):
+            d = again; logev("info", "youtube.search", f"\"{q[:60]}\": the plain search found nothing, the results page did")
+    entries = []
+    # a playlist (a search, a channel) lists its videos, and may list none; only an answer that is itself one video stands for itself
+    for e in (d.get("entries") or []) if d.get("_type") == "playlist" or "entries" in d else ([d] if d.get("id") else []):
+        if not e or not re.fullmatch(r"[\w-]{11}", e.get("id") or ""): continue          # a video id; not a mix, a channel or a playlist
+        thumbs = e.get("thumbnails") or []
+        thumb = e.get("thumbnail") or (thumbs[-1]["url"] if thumbs else f"https://i.ytimg.com/vi/{e['id']}/hqdefault.jpg")
+        entries.append({"id": e["id"], "title": e.get("title") or e["id"], "duration": e.get("duration"),
+                        "channel": e.get("channel") or e.get("uploader") or "", "views": e.get("view_count"), "thumb": thumb})
+    out = {"query": q, "entries": entries}
+    if entries: _search_cache[key] = (out, time.time())          # nothing found is not remembered: it may be a passing fault
+    return yt_mark(out)
+def yt_flat(target, n):
+    """yt-dlp's flat listing of a search, a playlist, a channel or one video, as its JSON; or {"error": ...}."""
     cmd = [*YTDLP, "--flat-playlist", "--no-warnings", "--playlist-end", str(n), "-J", target]
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=90)
@@ -354,18 +387,8 @@ def youtube_search(q, n=20):
     if r.returncode != 0 or not r.stdout.strip():
         msg = (r.stderr or "").strip().splitlines()
         return {"error": (msg[-1] if msg else "search failed")[:200]}
-    try: d = json.loads(r.stdout)
+    try: return json.loads(r.stdout)
     except Exception: return {"error": "no JSON from yt-dlp"}
-    entries = []
-    for e in d.get("entries") or ([d] if d.get("id") else []):
-        if not e or not e.get("id"): continue
-        thumbs = e.get("thumbnails") or []
-        thumb = e.get("thumbnail") or (thumbs[-1]["url"] if thumbs else f"https://i.ytimg.com/vi/{e['id']}/hqdefault.jpg")
-        entries.append({"id": e["id"], "title": e.get("title") or e["id"], "duration": e.get("duration"),
-                        "channel": e.get("channel") or e.get("uploader") or "", "views": e.get("view_count"), "thumb": thumb})
-    out = {"query": q, "entries": entries}
-    _search_cache[key] = (out, time.time())
-    return yt_mark(out)
 def yt_mark(out):
     """Search results with the videos known not to play marked `blocked` (the search itself does not tell)."""
     known = yt_blocked()
@@ -775,7 +798,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return f
             return super().send_head()
         size = os.path.getsize(path)
-        if m.group(1): start = int(m.group(1)); end = int(m.group(2)) if m.group(2) else size - 1
+        if m.group(1): start = int(m.group(1)); end = int(m.group(2)) if m.group(2) else (start + PIECE - 1 if PIECE else size - 1)      # "from here on": one piece
         else: start = max(0, size - int(m.group(2))); end = size - 1
         end = min(end, size - 1)
         if start > end: self.send_error(416); return None
@@ -915,7 +938,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             # a still picture passes through uncached: the cache holds clips, and would file it as one
             if cache.fetch_on_play and not re.search(r"\.(png|jpe?g|gif|webp|avif|svg|bmp)$", urllib.parse.urlparse(url).path, re.I): cache.fetch(url, source, title)
-        rng = self.headers.get("Range")
+        rng = piece_range(self.headers.get("Range"))
         r = err = None
         for attempt in range(3):                       # a reset connection or a failed name lookup often works a moment later
             try: r = upstream(source, rng); break

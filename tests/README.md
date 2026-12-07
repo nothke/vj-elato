@@ -22,6 +22,9 @@ Scenarios:
   the generators tab lists sixteen generators with thumbnails, each draws a moving picture, a paused one holds still and
   answers its slider and a deck look, the text generator draws what is typed, the preview's CSS videos are cut off at
   the output pane, and a second player window is named on the pill.
+- **many_streams.py** (its own script, `python tests/many_streams.py`) – six long videos play through the proxy until the
+  browser stops reading ahead, then two more are asked for: they must become playable and the server must still answer
+  at once. Needs ffmpeg: it makes a two-minute, 60 MB video for the run and deletes it afterwards (or pass `--big`).
 - **reload** – reloading the controller restores clips and settings, leaves the player
   playing and resumes the previews in sync; reloading the player resumes where it was.
 - **crop** – the 4:3 bars button trims the pillarbox so cover differs from contain.

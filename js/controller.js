@@ -300,7 +300,11 @@ function updateDeckStatus(name, s) {
   // A clip we sent is "pending" until the player says it plays. The player keeps the previous
   // clip on screen meanwhile; if the new one fails, fall back to the previous clip here too.
   if (d.pendingClip) {
-    if (s.loading) { badge.textContent = 'loading ' + sourceLabel(d.source) + '…'; badge.className = 'badge'; }
+    if (s.loading && s.asking) {      // the player's browser is asking whether it may use the camera, and full screen hides the question
+      badge.textContent = 'camera: waiting to be allowed in the player window (leave full screen there and allow it)'; badge.className = 'badge error';
+      if (!d.askLogged) { d.askLogged = true; log.warn('cam.asking', `deck ${name}: the player window is waiting for camera permission`, { title: d.pendingClip.title }); }
+    }
+    else if (s.loading) { badge.textContent = 'loading ' + sourceLabel(d.source) + '…'; badge.className = 'badge'; }
     else if (s.error && !(s.meta && s.meta.key === d.pendingClip.key)) {
       const failed = d.pendingClip;
       d.clip = d.prevClip; d.source = d.prevSource; d.pendingClip = null;
@@ -448,7 +452,7 @@ async function loadClip(name, clip) {
   const d = state.decks[name];
   // the same clip asked for again while it is still on its way: the first request stands (starting over only makes a slow source slower)
   if (d.pendingClip && d.pendingClip.key && d.pendingClip.key === clip.key && Date.now() - (d.pendingAt || 0) < 45000) return;
-  d.pendingAt = Date.now();
+  d.pendingAt = Date.now(); d.askLogged = false;
   const source = await resolveSource(clip);
   if (!source) { alert('This clip is not on the stick (or the folder is not connected) and has no URL.'); return; }
   if (!d.pendingClip) { d.prevClip = d.clip; d.prevSource = d.source; }     // what the player keeps showing meanwhile
@@ -892,7 +896,7 @@ async function youtubeSearch(q) {
     const d = await r.json();
     if (d.error) { status.textContent = 'YouTube: ' + d.error; return; }
     state.ytResults = d.entries || [];
-    status.textContent = `${state.ytResults.length} results`;
+    status.textContent = state.ytResults.length ? `${state.ytResults.length} results` : 'nothing found for these words: try others, or paste the video\'s address';
     render();
   } catch (e) { status.textContent = 'YouTube: ' + e.message; }
 }
