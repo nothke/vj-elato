@@ -1279,7 +1279,7 @@ function fxSteps(el, ticks) {
   g.n -= steps * FX_CLICKS; fxGather.set(el, g);
   return steps;
 }
-function fxNudge(el, ticks, gain = 1) {
+function fxNudge(el, ticks, gain = 1, fine = false) {
   if (el.tagName === 'SELECT') {
     const i = Math.max(0, Math.min(el.options.length - 1, el.selectedIndex + fxSteps(el, ticks)));
     if (i === el.selectedIndex) return;
@@ -1288,7 +1288,13 @@ function fxNudge(el, ticks, gain = 1) {
     const min = parseFloat(el.min || 0), max = parseFloat(el.max || 100), step = parseFloat(el.step) || 1, span = max - min;
     const few = span / step <= 12;                                              // mirror, kaleido, posterize and the like
     const unit = Math.max(step, Math.round(span / 100 / step) * step);       // end to end in about a hundred clicks
-    let v = parseFloat(el.value) + (few ? fxSteps(el, ticks) * step : Math.round(ticks * gain) * unit);      // only a smooth slider speeds up with the knob
+    let by;
+    if (few) by = fxSteps(el, ticks) * step;
+    else if (fine) {                                                          // the wheel: a fifth of a knob's click a tick, what does not make a whole step yet is kept for the next
+      const acc = (fxFineLeft.get(el) || 0) + ticks * unit / 5, whole = Math.trunc(acc / step + (acc < 0 ? -1e-9 : 1e-9)) * step;
+      fxFineLeft.set(el, acc - whole); by = whole;
+    } else by = Math.round(ticks * gain) * unit;                              // only a smooth slider speeds up with the knob
+    let v = parseFloat(el.value) + by;
     v = 'wrap' in el.dataset && span > 0 ? min + ((((v - min) % span) + span) % span) : Math.max(min, Math.min(max, v));
     if (v === parseFloat(el.value)) return;
     el.value = v;
@@ -1326,12 +1332,13 @@ function fxPick() {
   if (o.el.selectedIndex !== o.at) { o.el.selectedIndex = o.at; o.el.dispatchEvent(new Event('input', { bubbles: true })); }
 }
 document.addEventListener('mousedown', (e) => { if (fx.open && !fxListEl.contains(e.target)) fxClose(); });
+const fxFineLeft = new WeakMap(), fxFineTicks = new Map();
 function fxTurn(side, part, ticks) {
   const f = fx[side];
   if (fx.open) {                    // an open dropdown takes the knobs of its side; the other side's close it
     if (fx.open.side !== side) fxClose();
     else if (part !== 'two') {
-      const o = fx.open, by = part === 'select' ? Math.sign(ticks) : fxSteps(fxListEl, ticks);
+      const o = fx.open, by = part === 'select' ? Math.sign(ticks) : fxSteps(fxListEl, ticks);      // the wheel moves along the list like CONTROL 1
       o.at = Math.max(0, Math.min(o.el.options.length - 1, o.at + by)); fxPaintList();
       return;
     } else return;
@@ -1339,7 +1346,7 @@ function fxTurn(side, part, ticks) {
   if (!fx.shown) { fx.shown = true; paintFx(side); if (part === 'select') return; }      // the first touch only shows where the cursor is
   if (part === 'select') { f.at[f.on] = Math.max(0, Math.min(fxList(side).length - 1, f.at[f.on] + Math.sign(ticks))); paintFx(side); return; }
   const el = (f.list || fxList(side))[f.at[f.on] + (part === 'two' ? 1 : 0)];
-  if (el) fxQueue(el, ticks);
+  if (el) fxQueue(el, ticks, part === 'fine');
 }
 // A smooth knob sends a message for every tick, hundreds a second when spun. Each used to be a
 // full slider change of its own (state, a message to the player, the preview, the bar redrawn, the
@@ -1360,14 +1367,17 @@ function fxGain(el, ticks, now) {
 }
 const fxTicks = new Map();
 let fxFlush = 0;
-function fxQueue(el, ticks) {
-  fxTicks.set(el, (fxTicks.get(el) || 0) + ticks);
+function fxQueue(el, ticks, fine) {
+  const into = fine ? fxFineTicks : fxTicks;
+  into.set(el, (into.get(el) || 0) + ticks);
   if (fxFlush) return;
   fxFlush = setTimeout(() => {              // a timer, not an animation frame: those stop in a window that is not in view
     fxFlush = 0;
     const due = [...fxTicks]; fxTicks.clear();
     const now = performance.now();
     for (const [e, t] of due) if (t) fxNudge(e, t, fxGain(e, t, now));
+    const fineDue = [...fxFineTicks]; fxFineTicks.clear();
+    for (const [e, t] of fineDue) if (t) fxNudge(e, t, 1, true);
   }, 15);
 }
 // A press of SELECT: on a dropdown it opens the list (and a second press takes the option), on a

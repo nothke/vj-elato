@@ -591,15 +591,17 @@ async def midi(ctx, check, logs):
     check("holding scratch shifts the treble knob to zoom and leaves hue alone", z["zoom"] > 2.5 and z["hue"] == 0, (z["zoom"], z["hue"]))
     await note("A.play", True); await note("A.play", False); await ctrl.wait_for_timeout(500)
     check("play button pauses the running deck", (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]["paused"] is True)
-    # the jog turns the picture 6 degrees a message here: 40 of them are 240 degrees, which runs past 180 and on from -180
-    for _ in range(40): await send("A.jog", 3)
-    await ctrl.wait_for_timeout(300)
-    r1 = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]["params"]["rotate"]
-    for _ in range(30): await send("A.jog", 125)
-    await ctrl.wait_for_timeout(300)
-    r2 = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]["params"]["rotate"]
-    shown = float(await ctrl.evaluate("document.querySelector('.deck[data-deck=A] [data-param=rotate]').value"))
-    check("jog wheel turns the picture round and round, both ways, instead of stopping at 180", r1 == -120 and r2 == 60 and shown == 60, (r1, r2, shown))
+    # the jog moves through the paused clip, half a second a tick, both ways, and turns nothing
+    await ctrl.evaluate(CLICK_CMD, ["A", "restart"]); await ctrl.wait_for_timeout(300); await ctrl.evaluate(CLICK_CMD, ["A", "pause"]); await ctrl.wait_for_timeout(600)
+    j0 = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]["time"]
+    await send("A.jog", 3); await ctrl.wait_for_timeout(700)
+    j1 = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]
+    await send("A.jog", 126); await ctrl.wait_for_timeout(700)
+    j2 = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]["time"]
+    check("the jog wheel moves through the clip, both ways, and no longer turns the picture", abs(j1["time"] - j0 - 1.5) < 0.3 and abs(j1["time"] - j2 - 1.0) < 0.3 and j1["params"]["rotate"] == 0, (j0, j1["time"], j2, j1["params"]["rotate"]))
+    # the rotate slider itself still goes round and round
+    wrap = await ctrl.evaluate("(() => { const el = document.querySelector('.deck[data-deck=A] [data-param=rotate]'); return 'wrap' in el.dataset; })()")
+    check("the rotate slider wraps instead of stopping at 180", wrap is True, wrap)
     fill = await ctrl.evaluate("import('./js/gl.js').then((m) => [0, 45, 90, 180, 270].map((d) => m.rotateFill(d, 16 / 9, 16 / 9, true)).concat([m.rotateFill(0, 16 / 9, 4 / 3, false), m.rotateFill(90, 16 / 9, 4 / 3, false)]))")
     ok = abs(fill[0] - 1) < 1e-6 and abs(fill[2] - 16 / 9) < 1e-3 and abs(fill[3] - 1) < 1e-3 and abs(fill[4] - 16 / 9) < 1e-3 and 1 < fill[1] and abs(fill[5] - 1) < 1e-6 and abs(fill[6] - 16 / 9) < 1e-3
     check("a turned picture is grown just enough to fill the screen, and not at all upright", ok, [round(f, 3) for f in fill])
@@ -702,6 +704,13 @@ async def midi(ctx, check, logs):
     await send("A.ctrl1", 2); await send("A.ctrl2", 127); await ctrl.wait_for_timeout(300)
     p1 = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]["params"]
     check("CONTROL 1 turns the slider under the cursor, CONTROL 2 the next one", p1["hue"] - p0["hue"] == 8 and abs(p0["saturate"] - p1["saturate"] - 0.05) < 1e-6, [p0["hue"], p1["hue"], p0["saturate"], p1["saturate"]])
+    # SCRATCH held: the jog is the fine control of the same slider, five ticks to one click of the knob
+    await note("A.scratch", True)
+    await send("A.jog", 2); await ctrl.wait_for_timeout(200); f1 = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]["params"]["hue"]
+    await send("A.jog", 3); await ctrl.wait_for_timeout(200); f2 = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]["params"]["hue"]
+    await send("A.jog", 123); await ctrl.wait_for_timeout(200); f3 = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]["params"]["hue"]
+    await note("A.scratch", False)
+    check("with SCRATCH held the jog wheel is the fine control of the slider under the cursor", [f1 - p1["hue"], f2 - p1["hue"], f3 - p1["hue"]] == [1, 4, 0], [p1["hue"], f1, f2, f3])
     # the same thirty ticks go further when they come fast
     spin = "([n, gap]) => new Promise(async (done) => { const el = document.querySelector('.deck[data-deck=A] [data-param=hue]'); el.value = 0; el.dispatchEvent(new Event('input')); await new Promise(r => setTimeout(r, 400)); for (let i = 0; i < 30; i++) { window.vjMidi.handle([0xB0, n, 1]); await new Promise(r => setTimeout(r, gap)); } setTimeout(() => done(parseFloat(el.value)), 150); })"
     slow = await ctrl.evaluate(spin, [c["A.ctrl1"]["num"], 70]); fast = await ctrl.evaluate(spin, [c["A.ctrl1"]["num"], 4])
