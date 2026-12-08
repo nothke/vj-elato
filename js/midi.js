@@ -69,10 +69,13 @@ export function createMidi(api) {
     let msg, val, pressed = null;
     if (type === 0x9 || type === 0x8) { msg = 'note'; val = type === 0x9 ? d2 : 0; pressed = val > 0; }
     else if (type === 0xB) { msg = 'cc'; val = d2; }
+    else if (type === 0xE) { msg = 'pb'; val = d2; }          // a pitch fader that sends pitch bend: its coarse seven bits
     else return;
-    const id = state.byMsg.get(`${msg}:${ch}:${d1}`);
-    if (!id) { if (pressed !== false && api.unmapped) api.unmapped(msg, ch, d1); return; }
+    const num = msg === 'pb' ? 0 : d1;
+    const id = state.byMsg.get(`${msg}:${ch}:${num}`);
+    if (!id) { if (pressed !== false && msg !== 'pb' && api.unmapped) api.unmapped(msg, ch, d1); return; }
     const ctl = state.device.controls[id];
+    if (ctl.type === 'button' && pressed === null) pressed = val > 0;      // a button that sends a control change, not a note
     let role = state.device.roles[id];
     if (!role || role.do === 'none' || ctl.type === 'led') return;
     const deck = role.deck || (role.shift && role.shift.deck);
@@ -98,10 +101,12 @@ export function createMidi(api) {
     for (const [id, [role, val]] of due) onAbsolute(id, role, val);
   }
 
-  const ticks = (v) => (v <= 63 ? v : v - 128);          // 1..3 clockwise, 127..125 counter-clockwise
+  // How an endless knob counts: 1..3 clockwise and 127..125 back (the Mixtrack), or around 64
+  // (`rel: 'offset'`: 65 = one step clockwise, 63 = one back); `reverse` for one built the other way.
+  const ticks = (v, c) => { const t = c && c.rel === 'offset' ? v - 64 : (v <= 63 ? v : v - 128); return c && c.reverse ? -t : t; };
 
   function onRelative(id, role, val) {
-    const t = ticks(val); if (!t) return;
+    const t = ticks(val, state.device.controls[id]); if (!t) return;
     if (role.do === 'relative') {
       const r = api.paramRange(role.deck, role.param);
       const cur = api.getParam(role.deck, role.param);
@@ -247,6 +252,7 @@ export function createMidi(api) {
   state.lastInput = Date.now(); state.show = false; state.ledLog = null;
   return {
     connect, state, refreshLeds, allLeds, handle, useDevice, setLeds, flush,
+    rescan: () => { if (state.access && state.status !== 'virtual') { state.portSig = null; attach(); } },      // the device files changed: look at the ports again
     onChange: (f) => listeners.add(f),
     // the LED self-test: light every button in turn so the user sees which ones the device drives
     async sweep(ms = 120) {

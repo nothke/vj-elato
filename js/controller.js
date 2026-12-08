@@ -1431,17 +1431,41 @@ const midi = createMidi({
 window.vjMidi = midi;            // for tests and the LED self-test
 const midiPill = $('#midi-status');
 midi.onChange((s) => {
-  const text = { connected: s.name, none: 'no midi device', unknown: 'unmapped midi: ' + (s.deviceNames || []).join(', '), denied: 'midi denied', unsupported: 'no web midi', off: 'midi' }[s.status] || s.status;
+  const text = { connected: s.name, none: 'no midi device', unknown: 'unknown controller: set it up', denied: 'midi denied', unsupported: 'no web midi', off: 'midi' }[s.status] || s.status;
   midiPill.textContent = text; midiPill.className = 'pill ' + (s.status === 'connected' ? 'on' : 'off');
-  midiPill.title = s.status === 'connected' ? `${s.name}: ${Object.keys(s.device.controls).length} controls mapped. Click for an LED sweep.` : 'Click to connect a MIDI controller';
+  midiPill.title = s.status === 'connected' ? `${s.name}: ${Object.keys(s.device.controls).length} controls mapped. Click for an LED sweep.`
+    : s.status === 'unknown' ? `${(s.deviceNames || []).join(', ')}: the tool has no mapping for this controller. Click for the guided setup: it asks for each control in turn and takes a few minutes.`
+    : 'Click to connect a MIDI controller';
   if (s.status === 'connected') log.info('midi.connected', s.name); else if (s.status === 'denied') log.warn('midi.denied', s.error || '');
 });
-midiPill.addEventListener('click', async () => { if (midi.state.status === 'connected') { const n = await midi.sweep(); log.info('midi.sweep', `${n} LEDs`); } else midi.connect(); });
+midiPill.addEventListener('click', async () => {
+  if (midi.state.status === 'connected') { const n = await midi.sweep(); log.info('midi.sweep', `${n} LEDs`); }
+  else if (midi.state.status === 'unknown') window.open('midi-setup.html', 'vj-elato-setup');
+  else midi.connect();
+});
+// Device files written by the guided setup (midi-setup.html): kept in this browser and, with the
+// local server, in the library folder. They come before the built-in ones, so a unit set up by
+// hand is used as its owner set it up. A setup finished in another tab is taken up at once.
+const MIDI_STORE = 'vj-elato-midi-devices';
+async function userDevices() {
+  const found = {};
+  try { const r = await fetch(new URL('midi/user', location.href), { cache: 'no-store' }); if (r.ok) for (const d of (await r.json()).devices || []) found[d.device] = d; } catch { /* no local server */ }
+  try { for (const d of Object.values(JSON.parse(localStorage.getItem(MIDI_STORE) || '{}'))) found[d.device] = d; } catch { /* nothing kept */ }
+  return Object.values(found).filter((d) => d && d.controls && d.roles && Array.isArray(d.match));
+}
+async function loadUserDevices() {
+  const mine = await userDevices();
+  for (let i = midiDevices.length - 1; i >= 0; i--) if (midiDevices[i].by === 'guided setup') midiDevices.splice(i, 1);
+  midiDevices.unshift(...mine);
+  return mine.length;
+}
+window.addEventListener('storage', async (e) => { if (e.key === MIDI_STORE) { const n = await loadUserDevices(); log.info('midi.setup', `device files from the guided setup: ${n}`); midi.rescan(); } });
 async function initMidi() {
   try {
     const r = await fetch(new URL('midi/numark-mixtrack-pro.json', location.href), { cache: 'no-store' });
     if (r.ok) midi.state.devicesLoaded = true, midiDevices.push(await r.json());
   } catch { /* no device files */ }
+  await loadUserDevices();
   if (navigator.requestMIDIAccess) midi.connect();
 }
 

@@ -11,6 +11,7 @@ on:
       - index.html
       - player.html
       - controller.html
+      - midi-setup.html
       - css/**
       - js/**
       - catalog/**

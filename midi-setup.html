@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>VJ Elato · Controller setup</title>
+  <style>
+    body { margin: 0; min-height: 100vh; background: #121214; color: #e6e6ea; font: 15px/1.5 system-ui, sans-serif; user-select: none; }
+    main { max-width: 760px; margin: 0 auto; padding: 28px 20px 60px; }
+    h1 { color: #ffb547; letter-spacing: .04em; margin: 0 0 4px; font-size: 22px; }
+    p { margin: 8px 0; }
+    .muted { color: #9a9aa6; }
+    .hidden { display: none !important; }
+    button { font: inherit; color: inherit; background: #232329; border: 1px solid #2e2e36; border-radius: 8px; padding: 8px 16px; cursor: pointer; }
+    button:hover { border-color: #ffb547; }
+    button.main { background: #ffb547; color: #111; border-color: #ffb547; font-weight: 600; }
+    .port { display: block; margin: 8px 0; font-weight: 600; }
+    label.opt { display: flex; gap: 8px; align-items: baseline; margin: 6px 0; }
+    #run .card { background: #18181c; border: 1px solid #2e2e36; border-radius: 12px; padding: 24px 26px; margin: 18px 0; min-height: 190px; }
+    #group { color: #ffb547; font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    #ask { font-size: 24px; line-height: 1.3; margin: 10px 0 12px; font-weight: 600; }
+    #does { color: #9a9aa6; }
+    .note { min-height: 24px; margin-top: 14px; }
+    .note.ok { color: #7c7; }
+    .note.warn { color: #e0a030; }
+    .track { height: 6px; background: #232329; border-radius: 3px; overflow: hidden; }
+    #bar { height: 100%; width: 0; background: #ffb547; transition: width .2s; }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .actions .grow { flex: 1; }
+    #list { display: grid; gap: 3px; margin: 14px 0; }
+    .row { display: grid; grid-template-columns: 110px 1fr auto; gap: 10px; text-align: left; padding: 5px 10px; border-radius: 6px; font-size: 13px; }
+    .row .g { color: #9a9aa6; }
+    .row .m { color: #9a9aa6; font-family: ui-monospace, monospace; font-size: 12px; }
+    .row.none .n, .row.none .m { color: #666; }
+    .row.hit { background: #ffb547; color: #111; border-color: #ffb547; }
+    .row.hit .g, .row.hit .m { color: #111; }
+    #lights { background: #18181c; border: 1px solid #ffb547; border-radius: 10px; padding: 14px 18px; margin: 14px 0; }
+    input[type=text] { font: inherit; color: inherit; background: #18181c; border: 1px solid #2e2e36; border-radius: 6px; padding: 6px 10px; width: 280px; user-select: text; }
+    a { color: #8fd3ff; }
+    a.btn { display: inline-block; background: #232329; border: 1px solid #2e2e36; border-radius: 8px; padding: 8px 16px; color: inherit; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>VJ Elato · Controller setup</h1>
+
+    <section id="pick">
+      <p>For a DJ controller the tool does not know yet. It asks for one control after the other, you press or turn it, and the tool learns what your unit sends. What each control does is the same on every controller.</p>
+      <p id="status" class="muted">Looking for MIDI controllers…</p>
+      <div id="ports"></div>
+      <label class="opt"><input type="radio" name="len" id="short" checked> <span>The essentials: about 20 controls, a few minutes. Enough to play.</span></label>
+      <label class="opt"><input type="radio" name="len"> <span>Everything: about 65 controls. Any your unit does not have can be skipped.</span></label>
+      <p class="muted">Nothing here changes a controller the tool already knows. <a href="controller.html">Back to the controller</a></p>
+    </section>
+
+    <section id="run" class="hidden">
+      <div class="track"><div id="bar"></div></div>
+      <div class="card">
+        <div id="group"></div>
+        <div id="ask"></div>
+        <div id="does"></div>
+        <div id="note" class="note"></div>
+      </div>
+      <div class="actions">
+        <button id="back">back</button>
+        <button id="skip">my controller has no such control: skip</button>
+        <button id="skip-group">skip the rest</button>
+        <span class="grow"></span>
+        <span id="count" class="muted"></span>
+      </div>
+    </section>
+
+    <section id="end" class="hidden">
+      <div id="lights" class="hidden">
+        <p><b>Look at the controller: are its button lights on now?</b></p>
+        <div class="actions"><button id="lights-yes" class="main">yes, they are lit</button><button id="lights-no">no</button></div>
+      </div>
+      <p id="summary"></p>
+      <div class="actions">
+        <label>Name <input type="text" id="device-name"></label>
+        <button id="save" class="main">save and use</button>
+        <a id="download" class="btn hidden">download the file</a>
+        <span class="grow"></span>
+        <button id="again">start over</button>
+      </div>
+      <p id="saved" class="muted"></p>
+      <div id="list"></div>
+      <p class="muted"><a href="controller.html">Open the controller</a></p>
+    </section>
+  </main>
+  <script type="module" src="js/midi-setup.js"></script>
+</body>
+</html>

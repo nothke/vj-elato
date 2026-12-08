@@ -928,7 +928,78 @@ async def camera(ctx, check, logs):
     check("the player's start panel says whether cameras are allowed in its window", panel[0].startswith("Cameras are"), panel)
     await ctrl.screenshot(path=os.path.join(OUT, "camera_controller.png"))
 
-SCENARIOS = {"scrub": scrub, "picture": picture, "camera": camera, "smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "lightshow": lightshow}
+FAKE_MIDI = """(() => {
+  // a controller that exists only here: one input, one output, and a way for the test to make it speak
+  const port = { id: 'in1', name: 'Fake DJ 2000', type: 'input', state: 'connected', onmidimessage: null };
+  window.__midiOut = [];
+  const out = { id: 'out1', name: 'Fake DJ 2000', type: 'output', state: 'connected', send: (d) => window.__midiOut.push([...d]) };
+  const access = { inputs: new Map([['in1', port]]), outputs: new Map([['out1', out]]), onstatechange: null };
+  navigator.requestMIDIAccess = async () => access;
+  window.__midiIn = (bytes) => { if (port.onmidimessage) port.onmidimessage({ data: new Uint8Array(bytes) }); };
+})()"""
+
+async def setup(ctx, check, logs):
+    """The guided setup learns a controller the tool has no file for, and the controller page takes the result up."""
+    await ctx.add_init_script(FAKE_MIDI)
+    player, ctrl = await open_pages(ctx, logs)
+    pill = "document.querySelector('#midi-status').textContent"
+    await ctrl.wait_for_function(pill + ".includes('unknown controller')", timeout=15000)
+    check("a controller without a device file is named unknown, with the way to set it up", "set it up" in await ctrl.evaluate(pill), await ctrl.evaluate(pill))
+    page = await ctx.new_page(); await page.goto(BASE + "midi-setup.html")
+    page.on("pageerror", lambda e: logs.append(("setup", "pageerror", str(e)[:300])))
+    await page.click("button.port")
+    steps = await page.evaluate("window.vjSetup.st.steps.map((s) => [s.id, s.type])")
+    say = lambda bytes_: page.evaluate("(b) => window.__midiIn(b)", bytes_)
+    # this unit is built unlike the Mixtrack: channel 2, crossfader low on the left, pitch low when pulled down,
+    # the browse knob counts around 64, the SELECT knobs count backwards
+    n = 20; dup = None
+    for i, (cid, typ) in enumerate(steps):
+        n += 1
+        if typ == "button":
+            first = next(k for k, (c, t) in enumerate(steps) if t == "button")
+            if dup is None and i > first:
+                await say([0x91, 21 + first, 127]); await page.wait_for_timeout(250)
+                dup = await page.evaluate("document.querySelector('#note').textContent")
+            await say([0x91, n, 127]); await say([0x81, n, 0])
+        elif typ in ("fader", "knob"):
+            low = cid == "xfader" or cid.endswith(".pitch")
+            for v in ([100, 80, 60, 40, 20, 5, 0] if low else [10, 30, 50, 70, 90, 110, 127]): await say([0xB1, n, v])
+        else:
+            v = 65 if cid == "browse.turn" else 127 if cid.endswith(".select") else 1
+            for _ in range(5): await say([0xB1, n, v])
+        if i == 5: await page.screenshot(path=os.path.join(OUT, "setup_step.png"))
+        await page.wait_for_function("(i) => window.vjSetup.st.at > i", arg=i, timeout=8000)
+    check("pressing a control that is already taken is refused, by name", dup is not None and "already taken" in dup, dup)
+    await page.wait_for_selector("#end:not(.hidden)")
+    lit = await page.evaluate("window.__midiOut.filter((m) => m[2] === 127).length")
+    await page.click("#lights-yes")
+    await page.fill("#device-name", "Fake DJ 2000"); await page.click("#save"); await page.wait_for_timeout(800)
+    await page.screenshot(path=os.path.join(OUT, "setup_end.png"))
+    dev = await page.evaluate("Object.values(window.vjSetup.stored())[0]")
+    c, r = dev["controls"], dev["roles"]
+    ok = (len(c) == len(steps) and dev["match"] == ["Fake DJ 2000"] and c["A.play"]["msg"] == "note" and c["A.play"]["ch"] == 2
+          and c["browse.turn"].get("rel") == "offset" and c["A.select"].get("reverse") is True and "rel" not in c["A.jog"] and "reverse" not in c["A.jog"]
+          and "invert" not in r["xfader"] and r["A.pitch"].get("invert") is True and "invert" not in r["A.fader"] and "invert" not in r["A.select"]
+          and r["A.play"]["do"] == "cmd" and r["A.jog"]["do"] == "seek" and "noLed" not in c["A.play"] and c["A.fader"].get("noLed") is True)
+    check("the setup learns every control asked for: its message, how its knobs count, which way its faders run; the roles are the reference ones",
+          ok and lit >= 5, [len(c), len(steps), lit, c.get("browse.turn"), c.get("A.select"), r.get("xfader"), r.get("A.pitch")])
+    # touching a control on the last screen lights its line
+    await say([0x91, c["A.play"]["num"], 127]); await page.wait_for_timeout(100)
+    hit = await page.evaluate("document.querySelector('.row.hit .n') ? document.querySelector('.row.hit .n').textContent : ''")
+    check("on the last screen a touched control lights its line", hit == "PLAY", hit)
+    # the controller page, open all the while, takes the file up without a reload
+    await ctrl.wait_for_function(pill + " === 'Fake DJ 2000'", timeout=10000)
+    speak = lambda bytes_: ctrl.evaluate("(b) => { window.__midiIn(b); window.vjMidi.flush(); }", bytes_)
+    await speak([0xB1, c["A.fader"]["num"], 127]); await speak([0xB1, c["A.fader"]["num"], 64]); await ctrl.wait_for_timeout(200)
+    op = float(await ctrl.evaluate("document.querySelector('.deck[data-deck=A] [data-param=opacity]').value"))
+    for _ in range(2): await speak([0xB1, c["browse.turn"]["num"], 65])
+    lvl = await ctrl.evaluate("document.querySelector('#library').dataset.browse || ''")
+    await speak([0xB1, c["A.pitch"]["num"], 0]); await ctrl.wait_for_timeout(600); await speak([0xB1, c["A.pitch"]["num"], 2]); await ctrl.wait_for_timeout(600)
+    sp = float(await ctrl.evaluate("document.querySelector('.deck[data-deck=A] [data-param=speed]').value"))
+    check("the open controller page takes the new file up at once: fader, browse knob and the pitch fader built the other way all work", abs(op - 64 / 127) < 0.02 and lvl == "tabs" and sp > 1.8, [op, lvl, sp])
+    await page.close()
+
+SCENARIOS = {"setup": setup, "scrub": scrub, "picture": picture, "camera": camera, "smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "lightshow": lightshow}
 
 async def run(names, keep):
     from playwright.async_api import async_playwright

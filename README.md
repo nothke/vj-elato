@@ -126,6 +126,17 @@ The controller speaks Web MIDI (Chrome, Edge). A device file in `midi/` describe
 
 A fader or knob that stands away from the value on screen (after a reload, a shift change, or a slider moved with the mouse) does not jump: the value glides to it in about 0.3 seconds and follows it directly from then on. The crossfader is the exception: it only takes over once it passes the on-screen value, so the mix never moves by itself. Of several positions a fader sends in a burst only the last is applied. Button LEDs show state (playing, loop, mirror, cover, bars, shift, held effects, loaded decks); clicking the midi pill runs an LED sweep. Roles are plain JSON: edit the file to change the layout. The master gain and mic controls of the Mixtrack Pro are analog and send nothing.
 
+### Another controller
+
+A DJ controller the tool has no file for shows as "unknown controller: set it up" on the MIDI pill. A click opens the
+guided setup (`midi-setup.html`, also linked from the start page): it asks for one control after the other in DJ terms
+("press PLAY on the left deck"), you press or turn it, and it learns what the unit sends, how its endless knobs count
+and which way round its faders are built. The essentials are about 20 controls and take a few minutes; anything the
+unit lacks is skipped. What a control does is the same on every controller (the roles of the Mixtrack file). The result
+is kept in the browser and, with the local server, in the library folder (`vj-elato-midi-<name>.json`); an open
+controller page uses it at once. It can be downloaded, and sent in so the next owner of that model needs no setup.
+Units that do not speak MIDI (some Traktor models) cannot be used. Tried with a simulated controller only.
+
 ## Roadmap
 
 - Chroma key, LFO modulation of parameters

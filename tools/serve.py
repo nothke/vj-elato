@@ -115,6 +115,7 @@ def piece_range(rng):
     """The Range to answer for the browser's Range: an open-ended one ("from here on") is cut to one piece."""
     m = re.match(r"bytes=(\d+)-$", rng or "")
     return f"bytes={m[1]}-{int(m[1]) + PIECE - 1}" if m and PIECE else rng
+MIDI_PREFIX = "vj-elato-midi-"                 # + a controller's name: a device file from the guided setup
 PROXY_ON = "--no-proxy" not in sys.argv          # off = behave like plain static hosting (GitHub Pages)
 UA = "vj-elato local proxy"
 CHUNK = 256 * 1024
@@ -839,6 +840,15 @@ class Handler(SimpleHTTPRequestHandler):
                 try: out[where] = sorted(f for f in os.listdir(d) if f.endswith(".jsonl"))
                 except OSError: out[where] = []
             return self.json(out)
+        if u.path == "/midi/user":                     # device files written by the guided setup, kept in the library folder
+            out = []
+            try:
+                for f in sorted(os.listdir(STICK)):
+                    if f.startswith(MIDI_PREFIX) and f.endswith(".json"):
+                        try: out.append(json.load(open(os.path.join(STICK, f), encoding="utf-8")))
+                        except Exception: pass
+            except OSError: pass
+            return self.json({"devices": out})
         if u.path == "/stick/index": return self.json(scan_stick())
         if u.path == "/stick/keep":                    # how a keep is going
             url = urllib.parse.parse_qs(u.query).get("url", [""])[0]
@@ -883,6 +893,21 @@ class Handler(SimpleHTTPRequestHandler):
                 for e in events[:200]:
                     if isinstance(e, dict) and "type" in e: slog.write({k: e[k] for k in ("ts", "src", "level", "type", "message", "details", "count") if k in e})
             return self.json({"ok": True, "n": len(events)})
+        if u.path == "/midi/user":
+            try: data = json.loads(body)
+            except Exception: data = None
+            if not isinstance(data, dict) or not isinstance(data.get("controls"), dict) or not isinstance(data.get("roles"), dict) or not data.get("device"):
+                return self.json({"saved": False, "error": "not a device file"}, 400)
+            name = re.sub(r"[^a-z0-9]+", "-", str(data["device"]).lower()).strip("-")[:40] or "controller"
+            try:
+                os.makedirs(STICK, exist_ok=True)
+                tmp = os.path.join(STICK, MIDI_PREFIX + name + ".json.tmp")
+                json.dump(data, open(tmp, "w", encoding="utf-8"), indent=1, ensure_ascii=False)
+                os.replace(tmp, os.path.join(STICK, MIDI_PREFIX + name + ".json"))
+                logev("info", "midi.setup", f"device file saved: {data['device'][:60]} ({len(data['controls'])} controls)")
+                return self.json({"saved": True, "file": MIDI_PREFIX + name + ".json"})
+            except OSError as e:
+                return self.json({"saved": False, "error": str(e)})
         if u.path == "/stick/collections":
             if not stick_present(): return self.json({"saved": False, "error": "stick absent"})
             try: data = json.loads(body)
