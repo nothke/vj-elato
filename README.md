@@ -53,7 +53,13 @@ The master effects hold the music's tempo: tap the **tap** button (or key T) on 
 the number; **half** and **double** correct a tempo tapped at the wrong multiple. One tap alone moves the beat without
 changing the tempo, for when it has drifted off the music. The button blinks on the beat, stronger on every fourth.
 **Strobe on beat** ties the strobe to it: one blink every 4, 2 or 1 beats, or 2, 4 or 8 a beat, each starting on a
-beat. It works on streamed decks too. Nothing listens to the music: the tempo is what was tapped.
+beat. It works on streamed decks too.
+
+**Follow** lets the music steer the tempo (it needs Listen, below, and switches it on). While a steady beat is heard
+the button is green: the tempo comes from the spacing of the beats and the place of the beat is pulled onto them. When
+the beat is lost (a breakdown, a quiet passage) the button turns amber and the tempo runs on as it was until the beat
+is back. Half and double stay as chosen. A tap or a typed tempo takes over and switches Follow off. It suits music
+with a steady kick; for anything loose, tapping stays the better tool.
 
 ### Sound
 

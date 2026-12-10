@@ -200,11 +200,54 @@ function tapTempo() {
   const now = Date.now();
   if (taps.length && now - taps[taps.length - 1] > 2000) taps = [];
   taps.push(now); if (taps.length > 8) taps.shift();
+  setFollow(false);          // the hand takes over
   setTempo(taps.length > 1 ? 60000 * (taps.length - 1) / (now - taps[0]) : null, now);
   if (taps.length === 4) log.info('tempo.tap', `${state.master.bpm} BPM`);
 }
 tapBtn.addEventListener('click', tapTempo);
-bpmField.addEventListener('change', () => { const v = parseFloat(bpmField.value); if (v > 0) setTempo(v, null); bpmField.blur(); });
+bpmField.addEventListener('change', () => { const v = parseFloat(bpmField.value); if (v > 0) { setFollow(false); setTempo(v, null); } bpmField.blur(); });
+
+// Following the music: the beats the listening hears (sound.js) steer the tempo while they come
+// evenly. Their spacing, taken as the middle one of the last few, gives a tempo; it is read as
+// the half, the same or the double of the tempo that is set, whichever is nearest, so half and
+// double stay as chosen. When it fits none of those for several beats running, the music has
+// changed and its own tempo is taken. Each even beat also pulls the place of the beat a third of
+// the way onto itself. Uneven or missing beats change nothing: the tempo runs on as it was.
+const followBtn = $('#follow');
+const follow = { on: false, heard: [], lockedAt: 0, off: 0 };
+function setFollow(on) {
+  if (follow.on === on) return;
+  follow.on = on; follow.heard = []; follow.lockedAt = 0; follow.off = 0;
+  followBtn.classList.toggle('on', on); followBtn.classList.remove('locked');
+  if (on) log.info('tempo.follow', 'following the music');
+}
+function heardBeat(at) {
+  if (!follow.on) return;
+  const h = follow.heard; h.push(at); if (h.length > 9) h.shift();
+  const gaps = h.slice(1).map((t, i) => t - h[i]).filter((g) => g > 240 && g < 1500);
+  if (gaps.length < 4) return;
+  const mid = [...gaps].sort((a, b) => a - b)[gaps.length >> 1];
+  const even = gaps.filter((g) => Math.abs(g - mid) < mid * 0.08).length;
+  if (even < Math.max(4, gaps.length - 2) || Math.abs(gaps[gaps.length - 1] - mid) > mid * 0.08) return;      // not a steady beat, or this one came out of step
+  let heard = 60000 / mid;
+  while (heard < 70) heard *= 2; while (heard > 180) heard /= 2;          // a beat heard at 60 or at 200 is taken as 120 or 100
+  const now = state.master.bpm;
+  let fit = null;
+  for (const k of [1, 2, 0.5]) if (Math.abs(heard * k - now) < now * 0.08 && (fit == null || Math.abs(heard * k - now) < Math.abs(heard * fit - now))) fit = k;
+  if (fit == null) { if (++follow.off < 4) return; fit = 1; }             // another tempo altogether, four beats running: the music has changed
+  follow.off = 0;
+  const bpm = Math.abs(heard * fit - now) > now * 0.08 ? heard * fit : now + (heard * fit - now) * 0.3;
+  // where the clock stands at this beat, in its own beats: a heard beat belongs on a whole one (on a half one when the clock runs at half)
+  const beatMs = 60000 / bpm, pos = (at - (state.master.beatAt || at)) / beatMs, step = Math.min(1, fit), err = pos - Math.round(pos / step) * step;
+  setTempo(bpm, (state.master.beatAt || at) + err * beatMs * (follow.lockedAt ? 0.3 : 1));
+  follow.lockedAt = at; followBtn.classList.add('locked');
+}
+setInterval(() => { if (follow.on && follow.lockedAt && Date.now() - follow.lockedAt > 2500) { follow.lockedAt = 0; followBtn.classList.remove('locked'); } }, 500);
+followBtn.addEventListener('click', async () => {
+  if (follow.on) { setFollow(false); return; }
+  if (!state.sound.on) await soundSwitch(true);          // following needs the listening
+  if (state.sound.on) setFollow(true);
+});
 $('#bpm-half').addEventListener('click', () => setTempo(state.master.bpm / 2, null));
 $('#bpm-double').addEventListener('click', () => setTempo(state.master.bpm * 2, null));
 // the tap button blinks on the beat, stronger on every fourth, so the tempo can be checked against the music by eye
@@ -212,7 +255,8 @@ setInterval(() => {
   const b = beatsNow(state.master), on = state.master.beatAt > 0 && ((b % 1) + 1) % 1 < 0.2;
   tapBtn.classList.toggle('beat', on); tapBtn.classList.toggle('bar', on && ((Math.floor(b) % 4) + 4) % 4 === 0);
 }, 30);
-window.vjTempo = { tap: tapTempo, set: setTempo };          // for tests
+window.vjTempo = { tap: tapTempo, set: setTempo, follow: setFollow, heard: heardBeat, state: follow };          // for tests
+window.vjStateBeatAt = () => state.master.beatAt;
 
 // ---------- sound ----------
 // This page listens (sound.js) and tells the player and its own preview what it hears; which
@@ -224,7 +268,7 @@ const SOUND_HINT = 'right-click a slider to make it follow the sound';
 const sound = createSound((levels) => {
   bus.send('audio', { levels }); preview.setAudio(levels);
   for (const k in meters) meters[k].style.width = Math.round((levels[k] || 0) * 100) + '%';
-});
+}, (at) => heardBeat(at));
 function sendMods() { bus.send('mods', { mods: state.mods }); preview.setMods(state.mods); }
 function paintMods() {
   for (const el of $$('.params label[data-mod]')) delete el.dataset.mod;
@@ -246,7 +290,7 @@ async function soundSwitch(on) {
     const ok = await sound.start(state.sound.device);
     state.sound.on = ok; soundNote.textContent = ok ? SOUND_HINT : sound.state.error; soundNote.classList.toggle('bad', !ok);
     if (ok) { log.info('sound.on', 'listening'); listInputs(); } else log.warn('sound.fail', sound.state.error || '');
-  } else { sound.stop(); state.sound.on = false; soundNote.textContent = SOUND_HINT; }
+  } else { sound.stop(); state.sound.on = false; soundNote.textContent = SOUND_HINT; setFollow(false); }
   soundBtn.classList.toggle('on', state.sound.on); soundBtn.textContent = state.sound.on ? 'listening' : 'listen';
   persist();
 }

@@ -10,7 +10,7 @@
 const BANDS = { low: [30, 150], mid: [150, 2000], high: [2000, 10000] };
 const TICK = 33;                 // ms between readings: thirty a second
 
-export function createSound(onLevels) {
+export function createSound(onLevels, onBeat) {
   const s = {
     on: false, error: null, gain: 1, device: '',
     ctx: null, stream: null, analyser: null, bins: null, timer: 0,
@@ -43,7 +43,7 @@ export function createSound(onLevels) {
     s.recent.push(bass); if (s.recent.length > 30) s.recent.shift();
     const avg = s.recent.reduce((a, b) => a + b, 0) / s.recent.length;
     out.beat *= Math.exp(-dt * 7);
-    if (s.recent.length > 8 && bass > avg * 1.3 + 0.02 && bass - s.floor.low > (s.peak.low - s.floor.low) * 0.45 && now - s.lastBeat > 250) { s.lastBeat = now; out.beat = 1; }
+    if (s.recent.length > 8 && bass > avg * 1.3 + 0.02 && bass - s.floor.low > (s.peak.low - s.floor.low) * 0.45 && now - s.lastBeat > 250) { s.lastBeat = now; out.beat = 1; if (onBeat) onBeat(Date.now()); }
     onLevels(out);
   }
 

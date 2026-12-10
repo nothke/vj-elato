@@ -1071,6 +1071,21 @@ async def sound(ctx, check, logs):
     await ctrl.evaluate("document.querySelector('.deck[data-deck=A] .reset').click()"); await ctrl.wait_for_timeout(200)
     left = await ctrl.evaluate("document.querySelectorAll('.params label[data-mod]').length")
     check("right-click on a slider opens the chooser and takes a source; the clip's speed cannot follow; reset fx lets go of all", "contrast follows" in title and sorted(mods) == ["brightness", "contrast"] and nospeed and left == 0, [title, mods, nospeed, left])
+    # following the music: beats heard every half second pull a tempo of 100 to 120 and put the beat on them
+    beats = "([n, gap]) => new Promise((done) => { let t0 = 0, i = 0; const go = () => { if (!i) t0 = performance.now(); window.vjTempo.heard(Date.now()); if (++i < n) setTimeout(go, Math.max(0, t0 + i * gap - performance.now())); else done(); }; go(); })"
+    place = "(() => { const m = JSON.parse(localStorage.getItem('vj-elato-controller') || '{}').master || {}; return [parseFloat(document.querySelector('#bpm').value), document.querySelector('#follow').className]; })()"
+    await ctrl.evaluate("window.vjTempo.set(100, Date.now() - 137); window.vjTempo.follow(true)")
+    await ctrl.evaluate(beats, [12, 500]); f1 = await ctrl.evaluate(place)
+    on_beat = await ctrl.evaluate("import('./js/gl.js').then((m) => { const h = window.vjTempo.state.heard; const b = m.beatsNow({ bpm: parseFloat(document.querySelector('#bpm').value), beatAt: window.vjStateBeatAt() }, h[h.length - 1]); return Math.abs(b - Math.round(b)); })")
+    # double stays double while the same music goes on
+    await ctrl.click("#bpm-double"); await ctrl.evaluate(beats, [8, 500]); f2 = await ctrl.evaluate(place)
+    # uneven beats change nothing; after a silence it runs on, no longer marked as on the music
+    await ctrl.evaluate("(async () => { for (const g of [310, 720, 260, 900, 400]) { window.vjTempo.heard(Date.now()); await new Promise((r) => setTimeout(r, g)); } })()"); f3 = await ctrl.evaluate(place)
+    await ctrl.wait_for_timeout(3200); f4 = await ctrl.evaluate(place)
+    await ctrl.click("#tap"); f5 = await ctrl.evaluate(place)
+    check("following: steady beats set the tempo and the place of the beat, double stays double, uneven beats and silence leave it running, a tap takes over",
+          abs(f1[0] - 120) < 3 and "locked" in f1[1] and on_beat < 0.12 and abs(f2[0] - 240) < 6 and abs(f3[0] - f2[0]) < 0.2 and "locked" not in f4[1] and "on" in f4[1] and abs(f4[0] - f2[0]) < 0.2 and f5[1].strip() == "",
+          [f1, round(on_beat, 3), f2, f3, f4, f5])
     # listening for real: Chrome's stand-in input beeps, and the levels move
     await ctrl.click("#sound-on"); await ctrl.wait_for_function("document.querySelector('#sound-on').classList.contains('on')", timeout=10000)
     seen = await ctrl.evaluate("new Promise((done) => { const top = { low: 0, mid: 0, high: 0, beat: 0 }; const t = setInterval(() => { const l = window.vjSound.sound.state.levels; for (const k in top) top[k] = Math.max(top[k], l[k]); }, 30); setTimeout(() => { clearInterval(t); done(top); }, 4000); })")
