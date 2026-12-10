@@ -89,6 +89,10 @@
           <label>strobe <input type="range" data-master="strobe" min="0" max="20" step="0.5" value="0"><output></output></label>
           <label title="The strobe by the beat instead of by its slider: tap the tempo in first. A blink starts on the beat">strobe on beat <select data-master="strobeBeat"><option value="0" selected>off</option><option value="4">every 4 beats</option><option value="2">every 2 beats</option><option value="1">every beat</option><option value="0.5">2 a beat</option><option value="0.25">4 a beat</option><option value="0.125">8 a beat</option></select></label>
           <div class="tempo" title="The tempo of the music. Tap the button (or key T) on the beat, four times or more; one tap alone moves the beat without changing the tempo. The number can be typed too."><button id="tap" type="button">tap <kbd>T</kbd></button><input type="number" id="bpm" min="40" max="240" step="0.1" value="120"><span>BPM</span><button id="bpm-half" type="button" title="Half the tempo">half</button><button id="bpm-double" type="button" title="Twice the tempo">double</button></div>
+          <div class="sound" title="Sliders can follow the music. Listen takes the microphone or line input; the four bars show the bass, the middle, the top and the beat as heard. Right-click any slider to choose what it follows and how far."><button id="sound-on" type="button">listen</button><select id="sound-in" title="Which input to listen to"><option value="">default input</option></select>
+            <span class="meter" data-src="low"><i></i><b>low</b></span><span class="meter" data-src="mid"><i></i><b>mid</b></span><span class="meter" data-src="high"><i></i><b>high</b></span><span class="meter" data-src="beat"><i></i><b>beat</b></span>
+            <span id="sound-note" class="hint">right-click a slider to make it follow the sound</span></div>
+          <label title="How strongly the sound moves the sliders that follow it">sensitivity <input type="range" id="sound-gain" min="0.3" max="3" step="0.1" value="1"><output></output></label>
           <label title="Feedback luma key: where the picture is darker than this level the trail covers it, so a bright subject stays solid in front of a tunnel of its own copies">fb key <input type="range" data-master="fbKey" min="0" max="1" step="0.01" value="0"><output></output></label>
           <label title="Feedback vanishing point, left / right: where the trail zooms and turns around">fb x <input type="range" data-master="fbX" min="-0.5" max="0.5" step="0.01" value="0"><output></output></label>
           <label title="Feedback vanishing point, down / up">fb y <input type="range" data-master="fbY" min="-0.5" max="0.5" step="0.01" value="0"><output></output></label>
@@ -220,6 +224,11 @@
     </div>
   </template>
 
+  <div id="mod-pop" class="hidden">
+    <div class="mod-title"></div>
+    <div class="mod-src"><button data-src="">nothing</button><button data-src="low">low</button><button data-src="mid">mid</button><button data-src="high">high</button><button data-src="beat">beat</button><button data-src="tempo" title="A pulse on every tapped beat: needs no sound input">tempo</button></div>
+    <label>how far <input type="range" id="mod-amt" min="-100" max="100" step="5" value="30"><output></output></label>
+  </div>
   <script type="module" src="js/controller.js"></script>
 </body>
 </html>

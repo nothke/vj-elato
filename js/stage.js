@@ -14,7 +14,7 @@
 // times out leaves the current picture untouched and reports the error, so a
 // bad link never turns the projector black.
 
-import { createRenderer, crossfadeWeights, rotateFill, strobeLit } from './gl.js';
+import { createRenderer, crossfadeWeights, rotateFill, strobeLit, beatsNow } from './gl.js';
 import { TV_DEFAULTS } from './tv.js';
 import { GEN_DEFAULTS, GEN_BY_ID, drawText, drawLogo } from './generators.js';
 
@@ -408,6 +408,37 @@ export class Stage {
     this.applyCss('A'); this.applyCss('B');
     if (scaleChanged) this.relayout();
   }
+  // ---------- sliders that follow the sound ----------
+  // The controller listens to the music and sends what it hears thirty times a second (setAudio:
+  // low, mid, high, beat, each 0..1), and says which sliders follow which of them (setMods: key
+  // "A.zoom" or "M.feedback" -> { src, amt, min, max, wrap }). The slider's own value stays what it
+  // is; each frame is drawn with the value moved by amt of the slider's range times the level.
+  // "tempo" needs no sound: a pulse on every tapped beat. Sound that stops arriving counts as silence.
+  setAudio(levels) { this.audio = levels; this.audioAt = performance.now(); }
+  setMods(mods) {
+    this.mods = { A: [], B: [], M: [] };
+    for (const [key, m] of Object.entries(mods || {})) {
+      const [which, name] = key.split('.');
+      if (this.mods[which] && m && m.src && m.amt) this.mods[which].push({ key: name, ...m });
+    }
+  }
+  _moved(which, params) {
+    const list = this.mods && this.mods[which];
+    if (!list || !list.length) return params;
+    const heard = this.audio && performance.now() - this.audioAt < 500 ? this.audio : null;
+    let out = params;
+    for (const m of list) {
+      const level = m.src === 'tempo' ? Math.pow(1 - ((beatsNow(this.master) % 1) + 1) % 1, 3) : heard ? (heard[m.src] || 0) : 0;
+      if (!level || typeof params[m.key] !== 'number') continue;
+      const span = m.max - m.min;
+      let v = params[m.key] + m.amt * level * span;
+      v = m.wrap && span > 0 ? m.min + ((((v - m.min) % span) + span) % span) : Math.min(m.max, Math.max(m.min, v));
+      if (out === params) out = { ...params };
+      out[m.key] = v;
+    }
+    return out;
+  }
+
   setEnabled(on) {
     this.enabled = on;
     for (const name of ['A', 'B']) { if (on) { if (this.decks[name].meta) this.play(name); } else this.pause(name); }
@@ -493,7 +524,8 @@ export class Stage {
     for (const name of ['A', 'B']) {
       const d = this.decks[name], v = this.videos[name];
       let active = false, gen = null;
-      const seen = !!this._layout.panes[name] || mixW[name === 'A' ? 0 : 1] * (d.params.opacity ?? 1) > 0;
+      const params = this._moved(name, d.params);          // as the sound moves them, for this frame
+      const seen = !!this._layout.panes[name] || mixW[name === 'A' ? 0 : 1] * (params.opacity ?? 1) > 0;
       if (!seen) { /* skipped */ }
       else if (d.gen) {                                      // a generator: its own clock, at the deck's speed
         gen = this._genFrame(name); active = true;
@@ -507,9 +539,9 @@ export class Stage {
         active = true;                                       // seeking or waiting for data: hold the last frame instead of going black
       }
       anyGl = anyGl || d.mode === 'gl';
-      decks[name] = { params: d.params, active, gen };
+      decks[name] = { params, active, gen };
     }
-    if (anyGl) this.renderer.render(decks, this.master, now / 1000, this._layout.panes);
+    if (anyGl) this.renderer.render(decks, this._moved('M', this.master), now / 1000, this._layout.panes);
     else this.renderer.clear();
     this._frames++;
     if (now - this._fpsAt > 1000) { this.fps = Math.round(this._frames * 1000 / (now - this._fpsAt)); this._frames = 0; this._fpsAt = now; }

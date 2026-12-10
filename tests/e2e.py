@@ -1038,7 +1038,47 @@ async def catalog(ctx, check, logs):
     check("the controller obeys the file: fader, crossfader, and a knob that counts around 64 is recognised as such",
           abs(op - 64 / 127) < 0.02 and abs(xf - 0.5) < 0.02 and cur == ["tabs", "offset"], [op, xf, cur])
 
-SCENARIOS = {"catalog": catalog, "setup": setup, "scrub": scrub, "picture": picture, "camera": camera, "smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "lightshow": lightshow}
+async def sound(ctx, check, logs):
+    """Sliders that follow the sound: levels sent to the player move the picture, the slider stays; listening itself with Chrome's stand-in input."""
+    await ctx.grant_permissions(["microphone"])
+    player, ctrl = await open_pages(ctx, logs)
+    await load_url(ctrl, "A", BASE + "test.mp4"); await ctrl.wait_for_timeout(1500)
+    await ctrl.evaluate(CLICK_CMD, ["A", "pause"]); await ctrl.wait_for_timeout(2000)
+    still = gray(await player.screenshot())
+    # zoom follows the bass by 40 % of its range: nothing changes while nothing is heard
+    await ctrl.evaluate("window.vjSound.set('A', 'zoom', 'low', 0.4)"); await ctrl.wait_for_timeout(400)
+    quiet = gray(await player.screenshot())
+    await ctrl.evaluate("window.__feed = setInterval(() => window.vjSound.feed({ low: 1, mid: 0, high: 0, beat: 0 }), 40)"); await ctrl.wait_for_timeout(500)
+    loud = gray(await player.screenshot())
+    slider = float(await ctrl.evaluate("document.querySelector('.deck[data-deck=A] [data-param=zoom]').value"))
+    tag = await ctrl.evaluate("document.querySelector('.deck[data-deck=A] [data-param=zoom]').closest('label').dataset.mod || ''")
+    await ctrl.evaluate("clearInterval(window.__feed)"); await ctrl.wait_for_timeout(900)
+    after = gray(await player.screenshot())
+    check("a slider set to follow the bass moves the picture while bass is heard, stays where it was put, and the picture comes back in silence",
+          diff(still, quiet) < 0.5 and diff(quiet, loud) > 3 and slider == 1 and tag == "low" and diff(quiet, after) < 0.5, [diff(still, quiet), diff(quiet, loud), slider, tag, diff(quiet, after)])
+    # the tapped tempo as a source needs no sound: brightness pulses on the beat
+    await ctrl.evaluate("window.vjSound.set('A', 'zoom', '', 0)")
+    await ctrl.evaluate("window.vjTempo.set(120, Date.now()); window.vjSound.set('A', 'brightness', 'tempo', 0.5)"); await ctrl.wait_for_timeout(300)
+    means = []
+    for i in range(8): means.append(mean(gray(await player.screenshot()))); await player.wait_for_timeout(45 * i)
+    check("a slider following the tempo pulses on the tapped beat without any sound", max(means) - min(means) > 4, means)
+    # the chooser: right-click a slider, pick a source; reset fx lets go of it
+    await ctrl.click(".deck[data-deck=A] [data-param=contrast]", button="right")
+    title = await ctrl.evaluate("document.querySelector('#mod-pop .mod-title').textContent")
+    await ctrl.click("#mod-pop button[data-src=mid]"); await ctrl.keyboard.press("Escape")
+    mods = await ctrl.evaluate("JSON.parse(JSON.stringify(window.vjSound.sound && Object.keys((() => { const o = {}; for (const l of document.querySelectorAll('.params label[data-mod]')) o[l.querySelector('input').dataset.param] = l.dataset.mod; return o; })())))")
+    await ctrl.click(".deck[data-deck=A] [data-param=speed]", button="right"); nospeed = await ctrl.evaluate("document.querySelector('#mod-pop').classList.contains('hidden')")
+    await ctrl.evaluate("document.querySelector('.deck[data-deck=A] .reset').click()"); await ctrl.wait_for_timeout(200)
+    left = await ctrl.evaluate("document.querySelectorAll('.params label[data-mod]').length")
+    check("right-click on a slider opens the chooser and takes a source; the clip's speed cannot follow; reset fx lets go of all", "contrast follows" in title and sorted(mods) == ["brightness", "contrast"] and nospeed and left == 0, [title, mods, nospeed, left])
+    # listening for real: Chrome's stand-in input beeps, and the levels move
+    await ctrl.click("#sound-on"); await ctrl.wait_for_function("document.querySelector('#sound-on').classList.contains('on')", timeout=10000)
+    seen = await ctrl.evaluate("new Promise((done) => { const top = { low: 0, mid: 0, high: 0, beat: 0 }; const t = setInterval(() => { const l = window.vjSound.sound.state.levels; for (const k in top) top[k] = Math.max(top[k], l[k]); }, 30); setTimeout(() => { clearInterval(t); done(top); }, 4000); })")
+    await ctrl.screenshot(path=os.path.join(OUT, "sound.png"))
+    await ctrl.click("#sound-on")
+    check("listening turns the input into levels that move", max(seen["low"], seen["mid"], seen["high"]) > 0.3, seen)
+
+SCENARIOS = {"sound": sound, "catalog": catalog, "setup": setup, "scrub": scrub, "picture": picture, "camera": camera, "smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "lightshow": lightshow}
 
 async def run(names, keep):
     from playwright.async_api import async_playwright
@@ -1093,7 +1133,11 @@ def main():
             if not group or dog.fired: continue
             srv = subprocess.Popen([sys.executable, os.path.join(ROOT, "tools", "serve.py"), str(PORT), site, "--no-browser", *flags], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             try:
-                time.sleep(1.5)
+                # wait until the server answers: on a cold disk Python takes longer to start than any fixed pause
+                import urllib.request
+                for _ in range(60):
+                    try: urllib.request.urlopen(BASE + "index.html", timeout=1).read(); break
+                    except Exception: time.sleep(0.25)
                 print(f"server flags: {' '.join(flags)}")
                 failed += asyncio.run(run(group, a.keep))
             finally:

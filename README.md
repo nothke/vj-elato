@@ -55,6 +55,22 @@ changing the tempo, for when it has drifted off the music. The button blinks on 
 **Strobe on beat** ties the strobe to it: one blink every 4, 2 or 1 beats, or 2, 4 or 8 a beat, each starting on a
 beat. It works on streamed decks too. Nothing listens to the music: the tempo is what was tapped.
 
+### Sound
+
+Sliders can follow the music. **Listen** in the master effects takes the microphone or the line input (the browser
+asks once); four small bars show what is heard: **low**, **mid** and **high** are how loud the bass, the middle and
+the top are, **beat** jumps on a bass hit. The levels adapt to the room, loud or quiet; **sensitivity** scales them.
+
+Right-click a slider and choose what it follows and how far (a share of the slider's range, either way). The slider
+stays where you put it: the sound moves the picture from there, and in silence the picture is back at the slider's
+value. **tempo** is a sixth source that needs no sound input: a pulse on every tapped beat. A following slider shows
+its source beside its name; reset fx lets go of them. Any plain slider of a deck or of the master effects can
+follow, a generator's own three included; the clip's speed and the sliders of a few fixed steps cannot. It moves decks
+drawn by WebGL; a streamed "css only" deck is not moved.
+
+The controller page does the listening and tells the player, so it has to stay open and in view (a minimised
+browser window slows it down).
+
 ## Offline and portable
 
 The portable copy is one self-contained folder that runs from anywhere: any folder on any disk, a USB stick, the stick's root. It may be renamed and moved. Your clips go in its `clips` folder, streams the proxy fetched in `clips/cache`, session logs in `logs`; nothing is written outside the folder and nothing is installed.

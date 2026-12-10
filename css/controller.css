@@ -178,6 +178,24 @@ section { min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 .tempo #tap { font-weight: 700; min-width: 64px; }
 .tempo #tap.beat { background: var(--accent); color: #111; border-color: var(--accent); }
 .tempo #tap.beat.bar { box-shadow: 0 0 0 2px var(--accent); }
+/* sound: the listen button, the four levels as heard, the sensitivity */
+.sound { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--muted); }
+.sound button { padding: 3px 9px; }
+.sound #sound-on.on { background: var(--ok); color: #111; border-color: var(--ok); }
+.sound select { max-width: 130px; font-size: 12px; }
+.sound .meter { position: relative; width: 46px; height: 20px; background: #18181c; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+.sound .meter i { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--accent); opacity: .75; }
+.sound .meter b { position: relative; display: block; text-align: center; line-height: 18px; font-weight: 600; font-size: 11px; color: #ddd; text-shadow: 0 0 3px #000; }
+.sound .hint { flex: 1 1 160px; min-width: 0; color: var(--muted); }
+/* a slider that follows the sound says so beside its name */
+.params label[data-mod] > .pname::after { content: ' \00B7 ' attr(data-mod); color: var(--accent); font-weight: 700; }
+#mod-pop { position: fixed; z-index: 60; background: #1b1b20; border: 1px solid var(--accent); border-radius: 10px; padding: 10px 12px; box-shadow: 0 8px 30px #000a; font-size: 13px; width: 250px; }
+#mod-pop .mod-title { font-weight: 700; margin-bottom: 8px; }
+#mod-pop .mod-src { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 9px; }
+#mod-pop .mod-src button { padding: 4px 0; }
+#mod-pop .mod-src button.on { background: var(--accent); color: #111; border-color: var(--accent); }
+#mod-pop label { display: grid; grid-template-columns: auto 1fr 44px; align-items: center; gap: 8px; color: var(--muted); }
+#mod-pop output { text-align: right; color: #ddd; }
 
 @media (max-width: 900px) {
   main { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }

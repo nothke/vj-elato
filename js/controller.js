@@ -3,6 +3,7 @@ import { loadCatalogs, destockdAll, destockdCollection, spelunkrAll, miaAll, mia
 import { supportsFolders, pickFolder, restoreFolder, requestAccess, scanFolder, scanServer, getFile, localThumb, saveCollections, COLLECTIONS_FILE } from './library.js';
 import { Stage, DEFAULT_PARAMS, DEFAULT_MASTER } from './stage.js';
 import { beatsNow } from './gl.js';
+import { createSound } from './sound.js';
 import { createLog } from './log.js';
 import { createMidi } from './midi.js';
 import { createLightShow } from './lightshow.js';
@@ -212,6 +213,84 @@ setInterval(() => {
   tapBtn.classList.toggle('beat', on); tapBtn.classList.toggle('bar', on && ((Math.floor(b) % 4) + 4) % 4 === 0);
 }, 30);
 window.vjTempo = { tap: tapTempo, set: setTempo };          // for tests
+
+// ---------- sound ----------
+// This page listens (sound.js) and tells the player and its own preview what it hears; which
+// slider follows what is kept here (state.mods: "A.zoom" -> { src, amt, min, max, wrap }) and sent
+// along. The slider itself stays where it was put: the sound moves the picture, not the control.
+state.mods = {}; state.sound = { on: false, device: '', gain: 1 };
+const soundBtn = $('#sound-on'), soundIn = $('#sound-in'), soundNote = $('#sound-note'), meters = Object.fromEntries($$('.sound .meter').map((m) => [m.dataset.src, $('i', m)]));
+const SOUND_HINT = 'right-click a slider to make it follow the sound';
+const sound = createSound((levels) => {
+  bus.send('audio', { levels }); preview.setAudio(levels);
+  for (const k in meters) meters[k].style.width = Math.round((levels[k] || 0) * 100) + '%';
+});
+function sendMods() { bus.send('mods', { mods: state.mods }); preview.setMods(state.mods); }
+function paintMods() {
+  for (const el of $$('.params label[data-mod]')) delete el.dataset.mod;
+  for (const [key, m] of Object.entries(state.mods)) { const el = modInput(key); if (el) el.closest('label').dataset.mod = m.src; }
+}
+const modInput = (key) => { const [w, k] = key.split('.'); return w === 'M' ? $(`.master-params [data-master=${k}]`) : $(`.params [data-param=${k}]`, deckEls[w]); };
+const modKey = (input) => (input.dataset.master ? 'M.' + input.dataset.master : input.closest('.deck').dataset.deck + '.' + input.dataset.param);
+// a slider the sound can move: a plain one, not one of a few fixed steps, and not the clip's speed
+const canFollow = (input) => input.type === 'range' && !steps(input) && (input.dataset.param || input.dataset.master) && input.dataset.param !== 'speed' && !!input.closest('.params');
+function setMod(input, src, amt) {
+  const key = modKey(input);
+  if (!src || !amt) delete state.mods[key];
+  else state.mods[key] = { src, amt, min: parseFloat(input.min), max: parseFloat(input.max), ...('wrap' in input.dataset ? { wrap: true } : {}) };
+  sendMods(); paintMods(); persist();
+}
+function clearMods(which) { for (const k of Object.keys(state.mods)) if (k.startsWith(which + '.')) delete state.mods[k]; sendMods(); paintMods(); persist(); }
+async function soundSwitch(on) {
+  if (on) {
+    const ok = await sound.start(state.sound.device);
+    state.sound.on = ok; soundNote.textContent = ok ? SOUND_HINT : sound.state.error; soundNote.classList.toggle('bad', !ok);
+    if (ok) { log.info('sound.on', 'listening'); listInputs(); } else log.warn('sound.fail', sound.state.error || '');
+  } else { sound.stop(); state.sound.on = false; soundNote.textContent = SOUND_HINT; }
+  soundBtn.classList.toggle('on', state.sound.on); soundBtn.textContent = state.sound.on ? 'listening' : 'listen';
+  persist();
+}
+async function listInputs() {
+  const list = await sound.inputs();
+  soundIn.innerHTML = '<option value="">default input</option>' + list.map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.name)}</option>`).join('');
+  soundIn.value = list.some((d) => d.id === state.sound.device) ? state.sound.device : '';
+}
+soundBtn.addEventListener('click', () => soundSwitch(!state.sound.on));
+soundIn.addEventListener('change', () => { state.sound.device = soundIn.value; if (state.sound.on) soundSwitch(true); else persist(); });
+$('#sound-gain').addEventListener('input', (e) => { state.sound.gain = parseFloat(e.target.value); sound.setGain(state.sound.gain); showOutput(e.target); persist(); });
+// what a slider follows: right-click it
+const modPop = $('#mod-pop'), modAmt = $('#mod-amt');
+let modFor = null;
+function openMod(input, x, y) {
+  modFor = input;
+  const m = state.mods[modKey(input)] || { src: '', amt: 0.3 };
+  $('.mod-title', modPop).textContent = `${($('.pname', input.closest('label')) || input.closest('label')).textContent.trim()} follows`;
+  for (const b of $$('.mod-src button', modPop)) b.classList.toggle('on', b.dataset.src === m.src);
+  modAmt.value = Math.round(m.amt * 100); modAmt.nextElementSibling.textContent = modAmt.value + '%';
+  modPop.classList.remove('hidden');
+  modPop.style.left = Math.max(6, Math.min(window.innerWidth - modPop.offsetWidth - 6, x)) + 'px';
+  modPop.style.top = Math.max(6, Math.min(window.innerHeight - modPop.offsetHeight - 6, y)) + 'px';
+}
+const closeMod = () => { modPop.classList.add('hidden'); modFor = null; };
+document.addEventListener('contextmenu', (e) => {
+  const label = e.target.closest('.params label'), input = label && $('input[type=range]', label);
+  if (!input || !canFollow(input)) return;
+  e.preventDefault(); openMod(input, e.clientX, e.clientY);
+});
+modPop.addEventListener('click', (e) => {
+  const b = e.target.closest('.mod-src button'); if (!b || !modFor) return;
+  setMod(modFor, b.dataset.src, parseFloat(modAmt.value) / 100 || 0.3);
+  if (!b.dataset.src) closeMod(); else for (const x of $$('.mod-src button', modPop)) x.classList.toggle('on', x === b);
+});
+modAmt.addEventListener('input', () => {
+  modAmt.nextElementSibling.textContent = modAmt.value + '%';
+  const m = modFor && state.mods[modKey(modFor)]; if (m) setMod(modFor, m.src, parseFloat(modAmt.value) / 100);
+});
+document.addEventListener('mousedown', (e) => { if (modFor && !modPop.contains(e.target)) closeMod(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && modFor) closeMod(); });
+$('#master-reset').addEventListener('click', () => clearMods('M'));
+for (const n of ['A', 'B']) $('.reset', deckEls[n]).addEventListener('click', () => clearMods(n));          // reset fx also lets go of the sound
+window.vjSound = { sound, set: (which, key, src, amt) => setMod(modInput(which + '.' + key), src, amt), feed: (levels) => { bus.send('audio', { levels }); preview.setAudio(levels); } };      // for tests
 $('#master-reset').addEventListener('click', () => {
   for (const input of $$('.master-params [data-master]')) {
     const key = input.dataset.master;
@@ -233,6 +312,7 @@ function syncInputs() {
   }
   for (const input of $$('[data-master]')) setInput(input, state.master[input.dataset.master]);
   showTempo();
+  paintMods(); preview.setMods(state.mods); $('#sound-gain').value = state.sound.gain; showOutput($('#sound-gain')); sound.setGain(state.sound.gain);
   const { scale, ...rest } = state.master; preview.setMaster(rest);
   $('#live-preview').checked = state.live; preview.setEnabled(state.live);
 }
@@ -248,7 +328,7 @@ function persist() {
       const d = state.decks[name];
       decks[name] = { clip: serializeClip(d.clip), params: d.params, playing: d.playing };
     }
-    try { localStorage.setItem(STORE_KEY, JSON.stringify({ decks, master: state.master, live: state.live, skipSegments: state.skipSegments, show: state.show })); } catch { /* storage blocked */ }
+    try { localStorage.setItem(STORE_KEY, JSON.stringify({ decks, master: state.master, live: state.live, skipSegments: state.skipSegments, show: state.show, mods: state.mods, sound: state.sound })); } catch { /* storage blocked */ }
   }, 300);
 }
 function loadPersisted() {
@@ -450,7 +530,7 @@ function sendSync() {
     const d = state.decks[name];
     decks[name] = { params: d.params, source: d.source, meta: d.clip ? clipMeta(d.clip) : null, playing: d.playing, time: d.lastTime || preview.videos[name].currentTime || 0 };
   }
-  bus.send('sync', { decks, master: state.master });
+  bus.send('sync', { decks, master: state.master, mods: state.mods });
   state.playerHasState = true;
   state.playerNeedsSync = ['A', 'B'].some((n) => state.decks[n].clip && !state.decks[n].source);
 }
@@ -1617,6 +1697,8 @@ function escapeHtml(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&am
     state.live = saved.live !== false;
     state.skipSegments = saved.skipSegments !== false;
     if (saved.show) state.show = { ...state.show, ...saved.show };
+    if (saved.mods) state.mods = saved.mods;
+    if (saved.sound) state.sound = { ...state.sound, ...saved.sound, on: false };          // listening starts with a click: a page may not open the microphone unasked
   }
   $('#show-enabled').checked = state.show.enabled; $('#show-idle').value = state.show.idle; $('#show-preview').checked = state.show.preview;
   $('#skip-segments').checked = state.skipSegments;
