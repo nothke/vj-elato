@@ -209,11 +209,22 @@ async def smoke(ctx, check, logs):
     await ctrl.evaluate(SET_MASTER, ["crossfade", "0"])
     await ctrl.click(".tabs button[data-tab=gen]")
     try:
-        await ctrl.wait_for_function("document.querySelectorAll('#results .card').length === 16 && [...document.querySelectorAll('#results .card img')].every(i => i.src.startsWith('data:'))", timeout=20000)
+        await ctrl.wait_for_function("document.querySelectorAll('#results .card').length === 29 && [...document.querySelectorAll('#results .card img')].every(i => i.src.startsWith('data:'))", timeout=60000)
         listed = True
     except Exception:
         listed = False
-    check("generators tab lists sixteen generators with drawn thumbnails", listed, await ctrl.evaluate("[...document.querySelectorAll('#results .card img')].map(i => i.src.slice(0, 5))"))
+    check("generators tab lists the sixteen generators and the thirteen from ISF shaders, all with drawn thumbnails", listed, await ctrl.evaluate("[...document.querySelectorAll('#results .card')].filter(c => !c.querySelector('img').src.startsWith('data:')).map(c => c.dataset.key)"))
+    await ctrl.screenshot(path=os.path.join(OUT, "generators.png"))
+    # the ones made from ISF shaders: each compiles and draws something (many are still pictures), and its first slider changes it
+    isf = {}
+    for key in await ctrl.evaluate("[...document.querySelectorAll('#results .card')].map(c => c.dataset.key).filter(k => k.startsWith('gen:isf-'))"):
+        await ctrl.evaluate(f"document.querySelector(\"#results .card[data-key='{key}'] button[data-deck=A]\").click()"); await ctrl.wait_for_timeout(600)
+        a = gray(await player.screenshot())
+        await ctrl.evaluate(SET_PARAM, ["A", "genA", "0.9"]); await ctrl.wait_for_timeout(350)
+        b = gray(await player.screenshot())
+        await ctrl.evaluate(SET_PARAM, ["A", "genA", "0.5"])
+        isf[key[8:]] = [max(a), round(diff(a, b), 2)]
+    check("every ISF generator draws a picture on the player and answers its first slider", all(m > 40 and d > 0.05 for m, d in isf.values()) and len(isf) == 13, isf)
     gens = {}
     for g in ("tunnel", "starfield", "grid", "bars", "nebula", "fractalgrid", "moire", "rug", "ridges", "rosette", "houndstooth", "keffiyeh", "moquette", "logo", "text", "plasma"):
         await ctrl.evaluate(f"document.querySelector(\"#results .card[data-key='gen:{g}'] button[data-deck=A]\").click()"); await ctrl.wait_for_timeout(700)
@@ -1133,7 +1144,8 @@ def main():
     names = list(SCENARIOS) if a.scenario == "all" else [a.scenario]
     failed = []
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from watchdog import Watchdog, builds_running
+    from watchdog import Watchdog, builds_running, other_browsers
+    if other_browsers(): sys.exit("another automated browser is running on this machine; run the browser tests when it is done")
     # VJ_BUILD_OK=1: the user has said the thing that looks like a build (an idle dev server) may stay up
     if os.environ.get("VJ_BUILD_OK") != "1" and builds_running(): sys.exit("a build or install is running on this machine; run the browser tests later")
     # the run carries its own hard limits: a deadline and a memory ceiling for the browser,

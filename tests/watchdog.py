@@ -58,6 +58,14 @@ def kill_browsers(reason):
         subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)
     print(f"  WATCHDOG: killed {len(procs)} browser process(es)", file=sys.stderr, flush=True)
 
+def other_browsers():
+    """How many Playwright browser processes of somebody else (another session, another tool) are
+    running. One automated browser at a time is all this machine carries: two at once stalled a
+    page load for two minutes on 2026-12-10."""
+    mine = _descendants(os.getpid())
+    out = _ps(f"Get-CimInstance Win32_Process -Filter \"Name='chrome.exe' or Name='chrome-headless-shell.exe'\" | Where-Object {{ $_.CommandLine -like '*{MARK}*' }} | ForEach-Object {{ $_.ProcessId }}")
+    return sum(1 for line in out.split() if line.isdigit() and int(line) not in mine)
+
 def builds_running():
     """True when something that looks like a build or install is running anywhere."""
     out = _ps("Get-CimInstance Win32_Process -Filter \"Name='node.exe' or Name='tsc.exe' or Name='esbuild.exe' or Name='npm.cmd'\" | ForEach-Object { $_.CommandLine }")

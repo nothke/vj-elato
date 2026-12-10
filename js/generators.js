@@ -10,6 +10,8 @@
 // picture, img / imgSize / hasImg. `params` names the three sliders; `uses` says which picture
 // the stage hands over: 'text' the deck's own text, 'logo' the drawing from drawLogo.
 
+import { ISF_GENERATORS } from './generators-isf.js';
+
 export const GEN_DEFAULTS = { genA: 0.5, genB: 0.5, genC: 0.5, genText: 'VJ ELATO' };
 
 const HEAD = `#version 300 es
@@ -355,8 +357,11 @@ vec3 gen(vec2 uv, vec2 p) {
   },
 ];
 
+// Generators made from ISF shaders (tools/import_isf.py) come with their whole shader (`source`)
+// and take the same three sliders; they follow the tool's own in the list.
+GENERATORS.push(...ISF_GENERATORS);
 export const GEN_BY_ID = Object.fromEntries(GENERATORS.map((g) => [g.id, g]));
-export const genShader = (g) => HEAD + g.body + TAIL;
+export const genShader = (g) => g.source || HEAD + g.body + TAIL;
 
 // The text of a text generator as a picture: white on clear, one line. Returns the canvas, or
 // null for empty text.

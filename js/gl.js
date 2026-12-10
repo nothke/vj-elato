@@ -991,6 +991,9 @@ export function createRenderer(canvas) {
     gl.uniform2f(u.size, fbo.w, fbo.h);
     gl.uniform1f(u.time, g.time);
     gl.uniform1f(u.a, g.a ?? 0.5); gl.uniform1f(u.b, g.b ?? 0.5); gl.uniform1f(u.c, g.c ?? 0.5);
+    // the same under the names an ISF generator's wrapper uses (a shader from elsewhere may well have a "size" or an "a" of its own)
+    gl.uniform2f(u.vjSize, fbo.w, fbo.h); gl.uniform1f(u.vjTime, g.time);
+    gl.uniform1f(u.vjA, g.a ?? 0.5); gl.uniform1f(u.vjB, g.b ?? 0.5); gl.uniform1f(u.vjC, g.c ?? 0.5);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     return true;
   }

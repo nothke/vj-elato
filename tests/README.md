@@ -19,7 +19,7 @@ Scenarios:
   tape, the CRT tube with its tube types and colour fringes, and the feedback blur, vanishing point and key each change it, and a
   reset leaves it untouched, each of the 26 deck looks (palette, edges, halftone … colour cast)
   changes it and leaves it untouched at zero, LED wall and halftone layer, strobe blinks, four taps set the tempo and the strobe tied to it blinks by the beat, the crossfader is linear, reset fx resets,
-  the generators tab lists sixteen generators with thumbnails, each draws a moving picture, a paused one holds still and
+  the generators tab lists the sixteen generators and the thirteen made from ISF shaders with thumbnails, every ISF one draws and answers its first slider, each draws a moving picture, a paused one holds still and
   answers its slider and a deck look, the text generator draws what is typed, the preview's CSS videos are cut off at
   the output pane, and a second player window is named on the pill.
 - **many_streams.py** (its own script, `python tests/many_streams.py`) – six long videos play through the proxy until the

@@ -10,6 +10,7 @@ A two-tab browser VJ tool. One tab is the **player** (goes on the projector), th
 - **Moving Image Archive** – movingimagearchive.com, public domain films cut by the shot (640x480), 24 curated collections (film grain, countdowns, glowing lines, objects on black, cursors, cats, technology ...) plus every shot in their listing, streamed from their Cloudflare bucket. With the local server their **describe a shot** search is available: it matches words against the picture, not the title.
 - **Any URL** of a video file.
 - **Generators** – pictures drawn by a shader instead of played from a clip: plasma, tunnel, starfield, grid, colour bars, nebula, fractal grid, interference, rug (strips of triangle tiles on a speckled ground, after a hotel carpet), ridgelines, rosette, houndstooth, keffiyeh (the Palestinian scarf: fishnet, olive leaves and bold lines), seat fabric (the moquette of bus and tram seats), bouncing logo and text. They load onto a deck from their own tab like a clip, need no network or stick, and take every deck and master effect.
+  Thirteen more come from the ISF shader collection (MIT, `isf/`): Truchet tiles, cells, simplex noise, spiral, sine warp, random lines, star, lines, static, random checks, bricks, warped grid and plain colour bars. Several are still pictures, which come alive with the deck looks and with sliders that follow the sound. `tools/import_isf.py` adds further ISF generators.
 
 ## Use
 
