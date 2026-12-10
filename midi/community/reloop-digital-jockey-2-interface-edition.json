@@ -1,0 +1,201 @@
+{
+ "device": "Reloop Digital Jockey 2 Interface Edition",
+ "match": [
+  "DIGITALJOCKEY",
+  "Digital Jockey 2 Interface Edition"
+ ],
+ "untested": true,
+ "source": "message numbers from the Mixxx mapping Reloop-Digital-Jockey-2-IE.midi.xml (mixxx.org)",
+ "led": {
+  "on": 127,
+  "off": 0
+ },
+ "roles": "reference",
+ "notes": [
+  "Not tried on the unit. Written by tools/import_mixxx.py from the facts in Mixxx's mapping: which message each control sends. Roles are the reference ones (midi/numark-mixtrack-pro.json).",
+  "If a control does nothing or the wrong thing, run the guided setup (midi-setup.html): what it writes takes the place of this file.",
+  "Found by the name of a script function, so less sure: A.bend+, A.bend-, A.cuebtn, A.load, A.play, A.sync, B.bend+, B.bend-, B.cuebtn, B.load, B.play, B.sync."
+ ],
+ "controls": {
+  "browse.press": {
+   "type": "button",
+   "msg": "note",
+   "num": 34,
+   "ch": 1
+  },
+  "cuegain": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 16,
+   "ch": 1
+  },
+  "cuemix": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 17,
+   "ch": 1
+  },
+  "xfader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 18,
+   "ch": 1
+  },
+  "A.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 5,
+   "ch": 1
+  },
+  "A.bend+": {
+   "type": "button",
+   "msg": "note",
+   "num": 4,
+   "ch": 1
+  },
+  "A.bend-": {
+   "type": "button",
+   "msg": "note",
+   "num": 3,
+   "ch": 1
+  },
+  "A.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 5,
+   "ch": 1
+  },
+  "A.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 24,
+   "ch": 1
+  },
+  "A.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 6,
+   "ch": 1
+  },
+  "A.keylock": {
+   "type": "button",
+   "msg": "note",
+   "num": 2,
+   "ch": 1
+  },
+  "A.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 19,
+   "ch": 1
+  },
+  "A.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 4,
+   "ch": 1
+  },
+  "A.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 25,
+   "ch": 1
+  },
+  "A.stutter": {
+   "type": "button",
+   "msg": "note",
+   "num": 53,
+   "ch": 1
+  },
+  "A.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 1,
+   "ch": 1
+  },
+  "A.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 3,
+   "ch": 1
+  },
+  "B.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 65,
+   "ch": 1
+  },
+  "B.bend+": {
+   "type": "button",
+   "msg": "note",
+   "num": 64,
+   "ch": 1
+  },
+  "B.bend-": {
+   "type": "button",
+   "msg": "note",
+   "num": 63,
+   "ch": 1
+  },
+  "B.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 65,
+   "ch": 1
+  },
+  "B.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 84,
+   "ch": 1
+  },
+  "B.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 66,
+   "ch": 1
+  },
+  "B.keylock": {
+   "type": "button",
+   "msg": "note",
+   "num": 62,
+   "ch": 1
+  },
+  "B.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 79,
+   "ch": 1
+  },
+  "B.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 64,
+   "ch": 1
+  },
+  "B.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 85,
+   "ch": 1
+  },
+  "B.stutter": {
+   "type": "button",
+   "msg": "note",
+   "num": 113,
+   "ch": 1
+  },
+  "B.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 61,
+   "ch": 1
+  },
+  "B.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 63,
+   "ch": 1
+  }
+ }
+}

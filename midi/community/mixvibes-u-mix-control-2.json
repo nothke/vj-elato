@@ -1,0 +1,219 @@
+{
+ "device": "MixVibes U-Mix Control 2",
+ "match": [],
+ "untested": true,
+ "source": "message numbers from the Mixxx mapping MixVibes U-Mix Control 2.midi.xml (mixxx.org)",
+ "led": {
+  "on": 127,
+  "off": 0
+ },
+ "roles": "reference",
+ "notes": [
+  "Not tried on the unit. Written by tools/import_mixxx.py from the facts in Mixxx's mapping: which message each control sends. Roles are the reference ones (midi/numark-mixtrack-pro.json).",
+  "If a control does nothing or the wrong thing, run the guided setup (midi-setup.html): what it writes takes the place of this file."
+ ],
+ "controls": {
+  "browse.turn": {
+   "type": "encoder",
+   "msg": "cc",
+   "num": 4,
+   "ch": 3
+  },
+  "xfader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 1,
+   "ch": 3
+  },
+  "A.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 20,
+   "ch": 1
+  },
+  "A.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 16,
+   "ch": 1
+  },
+  "A.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 1,
+   "ch": 1
+  },
+  "A.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 21,
+   "ch": 1
+  },
+  "A.hot1": {
+   "type": "button",
+   "msg": "note",
+   "num": 10,
+   "ch": 1
+  },
+  "A.hot2": {
+   "type": "button",
+   "msg": "note",
+   "num": 11,
+   "ch": 1
+  },
+  "A.hot3": {
+   "type": "button",
+   "msg": "note",
+   "num": 12,
+   "ch": 1
+  },
+  "A.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 22,
+   "ch": 1,
+   "rel": "offset"
+  },
+  "A.keylock": {
+   "type": "button",
+   "msg": "note",
+   "num": 8,
+   "ch": 1
+  },
+  "A.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 5,
+   "ch": 3
+  },
+  "A.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 19,
+   "ch": 1
+  },
+  "A.pitch": {
+   "type": "fader",
+   "msg": "pb",
+   "num": 0,
+   "ch": 1,
+   "invert": true
+  },
+  "A.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 2,
+   "ch": 1
+  },
+  "A.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 3,
+   "ch": 1
+  },
+  "A.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 18,
+   "ch": 1
+  },
+  "B.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 20,
+   "ch": 2
+  },
+  "B.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 16,
+   "ch": 2
+  },
+  "B.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 1,
+   "ch": 2
+  },
+  "B.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 21,
+   "ch": 2
+  },
+  "B.hot1": {
+   "type": "button",
+   "msg": "note",
+   "num": 10,
+   "ch": 2
+  },
+  "B.hot2": {
+   "type": "button",
+   "msg": "note",
+   "num": 11,
+   "ch": 2
+  },
+  "B.hot3": {
+   "type": "button",
+   "msg": "note",
+   "num": 12,
+   "ch": 2
+  },
+  "B.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 22,
+   "ch": 2,
+   "rel": "offset"
+  },
+  "B.keylock": {
+   "type": "button",
+   "msg": "note",
+   "num": 8,
+   "ch": 2
+  },
+  "B.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 6,
+   "ch": 3
+  },
+  "B.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 19,
+   "ch": 2
+  },
+  "B.pitch": {
+   "type": "fader",
+   "msg": "pb",
+   "num": 0,
+   "ch": 2,
+   "invert": true
+  },
+  "B.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 2,
+   "ch": 2
+  },
+  "B.reloop": {
+   "type": "button",
+   "msg": "note",
+   "num": 13,
+   "ch": 2
+  },
+  "B.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 3,
+   "ch": 2
+  },
+  "B.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 18,
+   "ch": 2
+  }
+ }
+}

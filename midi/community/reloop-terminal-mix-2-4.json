@@ -1,0 +1,249 @@
+{
+ "device": "Reloop Terminal Mix 2/4",
+ "match": [
+  "TerminalMix",
+  "Terminal Mix 2/4"
+ ],
+ "untested": true,
+ "source": "message numbers from the Mixxx mapping Reloop Terminal Mix 2-4.midi.xml (mixxx.org)",
+ "led": {
+  "on": 127,
+  "off": 0
+ },
+ "roles": "reference",
+ "notes": [
+  "Not tried on the unit. Written by tools/import_mixxx.py from the facts in Mixxx's mapping: which message each control sends. Roles are the reference ones (midi/numark-mixtrack-pro.json).",
+  "If a control does nothing or the wrong thing, run the guided setup (midi-setup.html): what it writes takes the place of this file.",
+  "Found by the name of a script function, so less sure: A.fader, A.jog, B.fader, B.jog, back, xfader."
+ ],
+ "controls": {
+  "back": {
+   "type": "button",
+   "msg": "note",
+   "num": 55,
+   "ch": 1
+  },
+  "browse.press": {
+   "type": "button",
+   "msg": "note",
+   "num": 57,
+   "ch": 1
+  },
+  "cuemix": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 51,
+   "ch": 1
+  },
+  "xfader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 58,
+   "ch": 1
+  },
+  "A.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 46,
+   "ch": 1
+  },
+  "A.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 48,
+   "ch": 1
+  },
+  "A.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 36,
+   "ch": 1
+  },
+  "A.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 49,
+   "ch": 1
+  },
+  "A.hot1": {
+   "type": "button",
+   "msg": "note",
+   "num": 16,
+   "ch": 1
+  },
+  "A.hot2": {
+   "type": "button",
+   "msg": "note",
+   "num": 17,
+   "ch": 1
+  },
+  "A.hot3": {
+   "type": "button",
+   "msg": "note",
+   "num": 18,
+   "ch": 1
+  },
+  "A.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 39,
+   "ch": 1
+  },
+  "A.keylock": {
+   "type": "button",
+   "msg": "note",
+   "num": 2,
+   "ch": 1
+  },
+  "A.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 50,
+   "ch": 1
+  },
+  "A.loopin": {
+   "type": "button",
+   "msg": "note",
+   "num": 12,
+   "ch": 1
+  },
+  "A.loopout": {
+   "type": "button",
+   "msg": "note",
+   "num": 13,
+   "ch": 1
+  },
+  "A.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 45,
+   "ch": 1
+  },
+  "A.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 37,
+   "ch": 1
+  },
+  "A.stutter": {
+   "type": "button",
+   "msg": "note",
+   "num": 35,
+   "ch": 1
+  },
+  "A.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 34,
+   "ch": 1
+  },
+  "A.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 44,
+   "ch": 1
+  },
+  "B.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 46,
+   "ch": 2
+  },
+  "B.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 48,
+   "ch": 2
+  },
+  "B.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 36,
+   "ch": 2
+  },
+  "B.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 49,
+   "ch": 2
+  },
+  "B.hot1": {
+   "type": "button",
+   "msg": "note",
+   "num": 16,
+   "ch": 2
+  },
+  "B.hot2": {
+   "type": "button",
+   "msg": "note",
+   "num": 17,
+   "ch": 2
+  },
+  "B.hot3": {
+   "type": "button",
+   "msg": "note",
+   "num": 18,
+   "ch": 2
+  },
+  "B.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 39,
+   "ch": 2
+  },
+  "B.keylock": {
+   "type": "button",
+   "msg": "note",
+   "num": 2,
+   "ch": 2
+  },
+  "B.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 50,
+   "ch": 2
+  },
+  "B.loopin": {
+   "type": "button",
+   "msg": "note",
+   "num": 12,
+   "ch": 2
+  },
+  "B.loopout": {
+   "type": "button",
+   "msg": "note",
+   "num": 13,
+   "ch": 2
+  },
+  "B.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 45,
+   "ch": 2
+  },
+  "B.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 37,
+   "ch": 2
+  },
+  "B.stutter": {
+   "type": "button",
+   "msg": "note",
+   "num": 35,
+   "ch": 2
+  },
+  "B.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 34,
+   "ch": 2
+  },
+  "B.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 44,
+   "ch": 2
+  }
+ }
+}

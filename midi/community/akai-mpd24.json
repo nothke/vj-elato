@@ -1,0 +1,160 @@
+{
+ "device": "Akai MPD24",
+ "match": [
+  "Akai MPD24",
+  "MPD24"
+ ],
+ "untested": true,
+ "source": "message numbers from the Mixxx mapping Akai MPD24.midi.xml (mixxx.org)",
+ "led": {
+  "on": 127,
+  "off": 0
+ },
+ "roles": "reference",
+ "notes": [
+  "Not tried on the unit. Written by tools/import_mixxx.py from the facts in Mixxx's mapping: which message each control sends. Roles are the reference ones (midi/numark-mixtrack-pro.json).",
+  "If a control does nothing or the wrong thing, run the guided setup (midi-setup.html): what it writes takes the place of this file."
+ ],
+ "controls": {
+  "cuegain": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 38,
+   "ch": 1
+  },
+  "cuemix": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 4,
+   "ch": 1
+  },
+  "xfader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 23,
+   "ch": 1
+  },
+  "A.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 7,
+   "ch": 1
+  },
+  "A.bend+": {
+   "type": "button",
+   "msg": "note",
+   "num": 55,
+   "ch": 1
+  },
+  "A.bend-": {
+   "type": "button",
+   "msg": "note",
+   "num": 54,
+   "ch": 1
+  },
+  "A.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 65,
+   "ch": 1
+  },
+  "A.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 73,
+   "ch": 1
+  },
+  "A.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 1,
+   "ch": 1
+  },
+  "A.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 9,
+   "ch": 1
+  },
+  "A.pitch": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 2,
+   "ch": 1,
+   "invert": true
+  },
+  "A.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 72,
+   "ch": 1
+  },
+  "A.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 17,
+   "ch": 1
+  },
+  "B.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 8,
+   "ch": 1
+  },
+  "B.bend+": {
+   "type": "button",
+   "msg": "note",
+   "num": 57,
+   "ch": 1
+  },
+  "B.bend-": {
+   "type": "button",
+   "msg": "note",
+   "num": 56,
+   "ch": 1
+  },
+  "B.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 66,
+   "ch": 1
+  },
+  "B.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 81,
+   "ch": 1
+  },
+  "B.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 6,
+   "ch": 1
+  },
+  "B.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 16,
+   "ch": 1
+  },
+  "B.pitch": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 5,
+   "ch": 1,
+   "invert": true
+  },
+  "B.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 80,
+   "ch": 1
+  },
+  "B.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 18,
+   "ch": 1
+  }
+ }
+}

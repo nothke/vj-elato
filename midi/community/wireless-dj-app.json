@@ -1,0 +1,130 @@
+{
+ "device": "Wireless DJ App",
+ "match": [
+  "Network Wireless DJ",
+  "Wireless DJ App"
+ ],
+ "untested": true,
+ "source": "message numbers from the Mixxx mapping Wireless DJ App.midi.xml (mixxx.org)",
+ "led": {
+  "on": 127,
+  "off": 0
+ },
+ "roles": "reference",
+ "notes": [
+  "Not tried on the unit. Written by tools/import_mixxx.py from the facts in Mixxx's mapping: which message each control sends. Roles are the reference ones (midi/numark-mixtrack-pro.json).",
+  "If a control does nothing or the wrong thing, run the guided setup (midi-setup.html): what it writes takes the place of this file."
+ ],
+ "controls": {
+  "cuemix": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 27,
+   "ch": 1
+  },
+  "xfader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 26,
+   "ch": 1
+  },
+  "A.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 25,
+   "ch": 1
+  },
+  "A.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 3,
+   "ch": 1
+  },
+  "A.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 2,
+   "ch": 1
+  },
+  "A.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 21,
+   "ch": 1
+  },
+  "A.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 24,
+   "ch": 1
+  },
+  "A.pitch": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 20,
+   "ch": 1,
+   "invert": true
+  },
+  "A.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 1,
+   "ch": 1
+  },
+  "A.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 23,
+   "ch": 1
+  },
+  "B.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 25,
+   "ch": 2
+  },
+  "B.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 3,
+   "ch": 2
+  },
+  "B.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 2,
+   "ch": 2
+  },
+  "B.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 21,
+   "ch": 2
+  },
+  "B.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 24,
+   "ch": 2
+  },
+  "B.pitch": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 20,
+   "ch": 2,
+   "invert": true
+  },
+  "B.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 1,
+   "ch": 2
+  },
+  "B.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 23,
+   "ch": 2
+  }
+ }
+}

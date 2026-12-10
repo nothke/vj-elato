@@ -999,7 +999,32 @@ async def setup(ctx, check, logs):
     check("the open controller page takes the new file up at once: fader, browse knob and the pitch fader built the other way all work", abs(op - 64 / 127) < 0.02 and lvl == "tabs" and sp > 1.8, [op, lvl, sp])
     await page.close()
 
-SCENARIOS = {"setup": setup, "scrub": scrub, "picture": picture, "camera": camera, "smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "lightshow": lightshow}
+async def catalog(ctx, check, logs):
+    """Device files that come with the tool are fetched only when their controller is plugged in."""
+    await ctx.add_init_script(FAKE_MIDI.replace("Fake DJ 2000", "PIONEER DDJ-400"))
+    asked = []
+    ctx.on("request", lambda r: asked.append(r.url.split("/midi/")[1].split("?")[0]) if "/midi/" in r.url else None)
+    player, ctrl = await open_pages(ctx, logs)
+    pill = "document.querySelector('#midi-status').textContent"
+    await ctrl.wait_for_function(pill + ".includes('DDJ-400')", timeout=15000)
+    text = await ctrl.evaluate(pill)
+    files = sorted(set(a for a in asked if a.endswith(".json")))
+    check("only the list and the plugged-in controller's own file are fetched, with the reference for its roles",
+          files == ["community/pioneer-ddj-400.json", "index.json", "numark-mixtrack-pro.json"] and "untested" in text, [files, text])
+    dev = json.load(open(os.path.join(ROOT, "midi", "community", "pioneer-ddj-400.json"), encoding="utf-8"))["controls"]
+    say = lambda c, v: ctrl.evaluate("(b) => { window.__midiIn(b); window.vjMidi.flush(); }", [0xB0 | (c["ch"] - 1), c["num"], v])
+    await say(dev["A.fader"], 127); await say(dev["A.fader"], 64); await ctrl.wait_for_timeout(200)
+    op = float(await ctrl.evaluate("document.querySelector('.deck[data-deck=A] [data-param=opacity]').value"))
+    for v in (0, 127, 64): await say(dev["xfader"], v)
+    await ctrl.wait_for_timeout(200)
+    xf = float(await ctrl.evaluate("document.querySelector('#crossfade').value"))
+    # this unit's knobs count around 64, which its file does not say: 65 is one step, not minus sixty-three
+    for _ in range(3): await say(dev["browse.turn"], 65)
+    cur = await ctrl.evaluate("[document.querySelector('#library').dataset.browse || '', window.vjMidi.state.device.controls['browse.turn'].rel || '']")
+    check("the controller obeys the file: fader, crossfader, and a knob that counts around 64 is recognised as such",
+          abs(op - 64 / 127) < 0.02 and abs(xf - 0.5) < 0.02 and cur == ["tabs", "offset"], [op, xf, cur])
+
+SCENARIOS = {"catalog": catalog, "setup": setup, "scrub": scrub, "picture": picture, "camera": camera, "smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "lightshow": lightshow}
 
 async def run(names, keep):
     from playwright.async_api import async_playwright

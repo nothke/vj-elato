@@ -1,0 +1,137 @@
+{
+ "device": "Mixman DM2 (Linux)",
+ "match": [
+  "Mixman DM2 (Linux)",
+  "Mixman DM2",
+  "Mixman DM2 Linux"
+ ],
+ "untested": true,
+ "source": "message numbers from the Mixxx mapping Mixman DM2 (Linux).midi.xml (mixxx.org)",
+ "led": {
+  "on": 127,
+  "off": 0
+ },
+ "roles": "reference",
+ "notes": [
+  "Not tried on the unit. Written by tools/import_mixxx.py from the facts in Mixxx's mapping: which message each control sends. Roles are the reference ones (midi/numark-mixtrack-pro.json).",
+  "If a control does nothing or the wrong thing, run the guided setup (midi-setup.html): what it writes takes the place of this file."
+ ],
+ "controls": {
+  "xfader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 2,
+   "ch": 1
+  },
+  "A.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 18,
+   "ch": 1
+  },
+  "A.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 61,
+   "ch": 1
+  },
+  "A.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 59,
+   "ch": 1
+  },
+  "A.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 21,
+   "ch": 1
+  },
+  "A.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 67,
+   "ch": 1
+  },
+  "A.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 17,
+   "ch": 1
+  },
+  "A.pitch": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 22,
+   "ch": 1,
+   "invert": true
+  },
+  "A.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 55,
+   "ch": 1
+  },
+  "A.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 16,
+   "ch": 1
+  },
+  "B.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 34,
+   "ch": 1
+  },
+  "B.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 50,
+   "ch": 1
+  },
+  "B.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 58,
+   "ch": 1
+  },
+  "B.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 37,
+   "ch": 1
+  },
+  "B.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 68,
+   "ch": 1
+  },
+  "B.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 33,
+   "ch": 1
+  },
+  "B.pitch": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 38,
+   "ch": 1,
+   "invert": true
+  },
+  "B.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 54,
+   "ch": 1
+  },
+  "B.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 32,
+   "ch": 1
+  }
+ }
+}

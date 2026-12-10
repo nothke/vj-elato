@@ -1,0 +1,189 @@
+{
+ "device": "Denon MC6000MK2",
+ "match": [
+  "MC6000MK",
+  "MC6000MK2"
+ ],
+ "untested": true,
+ "source": "message numbers from the Mixxx mapping Denon-MC6000MK2.midi.xml (mixxx.org)",
+ "led": {
+  "on": 127,
+  "off": 0
+ },
+ "roles": "reference",
+ "notes": [
+  "Not tried on the unit. Written by tools/import_mixxx.py from the facts in Mixxx's mapping: which message each control sends. Roles are the reference ones (midi/numark-mixtrack-pro.json).",
+  "If a control does nothing or the wrong thing, run the guided setup (midi-setup.html): what it writes takes the place of this file.",
+  "Found by the name of a script function, so less sure: A.bend+, A.bend-, A.cuebtn, A.keylock, A.load, A.play, A.scratch, A.sync, B.bend+, B.bend-, B.cuebtn, B.keylock, B.load, B.play, B.scratch, B.sync, browse.turn."
+ ],
+ "controls": {
+  "browse.turn": {
+   "type": "encoder",
+   "msg": "cc",
+   "num": 84,
+   "ch": 1
+  },
+  "cuegain": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 68,
+   "ch": 1
+  },
+  "cuemix": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 67,
+   "ch": 1
+  },
+  "xfader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 22,
+   "ch": 1
+  },
+  "A.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 4,
+   "ch": 1
+  },
+  "A.bend+": {
+   "type": "button",
+   "msg": "note",
+   "num": 12,
+   "ch": 1
+  },
+  "A.bend-": {
+   "type": "button",
+   "msg": "note",
+   "num": 13,
+   "ch": 1
+  },
+  "A.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 66,
+   "ch": 1
+  },
+  "A.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 5,
+   "ch": 1
+  },
+  "A.keylock": {
+   "type": "button",
+   "msg": "note",
+   "num": 6,
+   "ch": 1
+  },
+  "A.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 98,
+   "ch": 1
+  },
+  "A.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 3,
+   "ch": 1
+  },
+  "A.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 67,
+   "ch": 1
+  },
+  "A.scratch": {
+   "type": "button",
+   "msg": "note",
+   "num": 81,
+   "ch": 1
+  },
+  "A.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 107,
+   "ch": 1
+  },
+  "A.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 2,
+   "ch": 1
+  },
+  "B.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 10,
+   "ch": 1
+  },
+  "B.bend+": {
+   "type": "button",
+   "msg": "note",
+   "num": 12,
+   "ch": 3
+  },
+  "B.bend-": {
+   "type": "button",
+   "msg": "note",
+   "num": 13,
+   "ch": 3
+  },
+  "B.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 66,
+   "ch": 3
+  },
+  "B.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 11,
+   "ch": 1
+  },
+  "B.keylock": {
+   "type": "button",
+   "msg": "note",
+   "num": 6,
+   "ch": 3
+  },
+  "B.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 99,
+   "ch": 3
+  },
+  "B.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 9,
+   "ch": 1
+  },
+  "B.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 67,
+   "ch": 3
+  },
+  "B.scratch": {
+   "type": "button",
+   "msg": "note",
+   "num": 81,
+   "ch": 3
+  },
+  "B.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 107,
+   "ch": 3
+  },
+  "B.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 8,
+   "ch": 1
+  }
+ }
+}

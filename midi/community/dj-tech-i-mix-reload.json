@@ -1,0 +1,213 @@
+{
+ "device": "DJ-Tech i-Mix Reload",
+ "match": [
+  "DJ-Tech i-Mix Reload"
+ ],
+ "untested": true,
+ "source": "message numbers from the Mixxx mapping DJ-Tech i-Mix Reload.midi.xml (mixxx.org)",
+ "led": {
+  "on": 127,
+  "off": 0
+ },
+ "roles": "reference",
+ "notes": [
+  "Not tried on the unit. Written by tools/import_mixxx.py from the facts in Mixxx's mapping: which message each control sends. Roles are the reference ones (midi/numark-mixtrack-pro.json).",
+  "If a control does nothing or the wrong thing, run the guided setup (midi-setup.html): what it writes takes the place of this file."
+ ],
+ "controls": {
+  "browse.press": {
+   "type": "button",
+   "msg": "note",
+   "num": 39,
+   "ch": 1
+  },
+  "cuegain": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 73,
+   "ch": 1
+  },
+  "cuemix": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 74,
+   "ch": 1
+  },
+  "xfader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 65,
+   "ch": 1
+  },
+  "A.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 77,
+   "ch": 1
+  },
+  "A.bend+": {
+   "type": "button",
+   "msg": "note",
+   "num": 114,
+   "ch": 1
+  },
+  "A.bend-": {
+   "type": "button",
+   "msg": "note",
+   "num": 115,
+   "ch": 1
+  },
+  "A.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 21,
+   "ch": 1
+  },
+  "A.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 11,
+   "ch": 1
+  },
+  "A.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 67,
+   "ch": 1
+  },
+  "A.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 40,
+   "ch": 1
+  },
+  "A.loopin": {
+   "type": "button",
+   "msg": "note",
+   "num": 7,
+   "ch": 1
+  },
+  "A.loopout": {
+   "type": "button",
+   "msg": "note",
+   "num": 13,
+   "ch": 1
+  },
+  "A.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 79,
+   "ch": 1
+  },
+  "A.pitch": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 69,
+   "ch": 1,
+   "invert": true
+  },
+  "A.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 17,
+   "ch": 1
+  },
+  "A.reloop": {
+   "type": "button",
+   "msg": "note",
+   "num": 19,
+   "ch": 1
+  },
+  "A.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 78,
+   "ch": 1
+  },
+  "B.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 82,
+   "ch": 1
+  },
+  "B.bend+": {
+   "type": "button",
+   "msg": "note",
+   "num": 118,
+   "ch": 1
+  },
+  "B.bend-": {
+   "type": "button",
+   "msg": "note",
+   "num": 119,
+   "ch": 1
+  },
+  "B.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 27,
+   "ch": 1
+  },
+  "B.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 41,
+   "ch": 1
+  },
+  "B.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 66,
+   "ch": 1
+  },
+  "B.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 46,
+   "ch": 1
+  },
+  "B.loopin": {
+   "type": "button",
+   "msg": "note",
+   "num": 31,
+   "ch": 1
+  },
+  "B.loopout": {
+   "type": "button",
+   "msg": "note",
+   "num": 37,
+   "ch": 1
+  },
+  "B.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 72,
+   "ch": 1
+  },
+  "B.pitch": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 75,
+   "ch": 1,
+   "invert": true
+  },
+  "B.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 47,
+   "ch": 1
+  },
+  "B.reloop": {
+   "type": "button",
+   "msg": "note",
+   "num": 43,
+   "ch": 1
+  },
+  "B.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 80,
+   "ch": 1
+  }
+ }
+}

@@ -128,6 +128,13 @@ A fader or knob that stands away from the value on screen (after a reload, a shi
 
 ### Another controller
 
+About seventy other DJ controllers have a device file in `midi/community/`, made from the mapping data of the
+open-source DJ program Mixxx (`tools/import_mixxx.py`; only message numbers are taken, see the README there). They
+behave like the Mixtrack above, as far as the unit has the same controls. **None has been tried on its controller**:
+the MIDI pill says "untested map", and a click on it opens the guided setup below, whose result replaces the file.
+The controller page loads only the list of these files (`midi/index.json`) and fetches one when its controller is
+plugged in.
+
 A DJ controller the tool has no file for shows as "unknown controller: set it up" on the MIDI pill. A click opens the
 guided setup (`midi-setup.html`, also linked from the start page): it asks for one control after the other in DJ terms
 ("press PLAY on the left deck"), you press or turn it, and it learns what the unit sends, how its endless knobs count

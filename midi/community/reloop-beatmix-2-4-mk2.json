@@ -1,0 +1,243 @@
+{
+ "device": "Reloop Beatmix 2/4 MK2",
+ "match": [
+  "Reloop Beatmix 2/4 MK",
+  "Beatmix 2/4 MK2"
+ ],
+ "untested": true,
+ "source": "message numbers from the Mixxx mapping Reloop-Beatmix-2-4-MK2.midi.xml (mixxx.org)",
+ "led": {
+  "on": 127,
+  "off": 0
+ },
+ "roles": "reference",
+ "notes": [
+  "Not tried on the unit. Written by tools/import_mixxx.py from the facts in Mixxx's mapping: which message each control sends. Roles are the reference ones (midi/numark-mixtrack-pro.json).",
+  "If a control does nothing or the wrong thing, run the guided setup (midi-setup.html): what it writes takes the place of this file.",
+  "Found by the name of a script function, so less sure: A.jog, A.load, B.jog, B.load, back."
+ ],
+ "controls": {
+  "back": {
+   "type": "button",
+   "msg": "note",
+   "num": 8,
+   "ch": 6
+  },
+  "cuemix": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 2,
+   "ch": 6
+  },
+  "xfader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 47,
+   "ch": 6
+  },
+  "A.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 19,
+   "ch": 2
+  },
+  "A.bend+": {
+   "type": "button",
+   "msg": "note",
+   "num": 39,
+   "ch": 2
+  },
+  "A.bend-": {
+   "type": "button",
+   "msg": "note",
+   "num": 38,
+   "ch": 2
+  },
+  "A.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 82,
+   "ch": 2
+  },
+  "A.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 35,
+   "ch": 2
+  },
+  "A.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 20,
+   "ch": 2
+  },
+  "A.hot1": {
+   "type": "button",
+   "msg": "note",
+   "num": 0,
+   "ch": 2
+  },
+  "A.hot2": {
+   "type": "button",
+   "msg": "note",
+   "num": 1,
+   "ch": 2
+  },
+  "A.hot3": {
+   "type": "button",
+   "msg": "note",
+   "num": 2,
+   "ch": 2
+  },
+  "A.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 96,
+   "ch": 2
+  },
+  "A.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 80,
+   "ch": 2
+  },
+  "A.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 18,
+   "ch": 2
+  },
+  "A.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 36,
+   "ch": 2
+  },
+  "A.reloop": {
+   "type": "button",
+   "msg": "note",
+   "num": 15,
+   "ch": 2
+  },
+  "A.stutter": {
+   "type": "button",
+   "msg": "note",
+   "num": 34,
+   "ch": 2
+  },
+  "A.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 33,
+   "ch": 2
+  },
+  "A.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 17,
+   "ch": 2
+  },
+  "B.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 19,
+   "ch": 3
+  },
+  "B.bend+": {
+   "type": "button",
+   "msg": "note",
+   "num": 39,
+   "ch": 3
+  },
+  "B.bend-": {
+   "type": "button",
+   "msg": "note",
+   "num": 38,
+   "ch": 3
+  },
+  "B.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 82,
+   "ch": 3
+  },
+  "B.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 35,
+   "ch": 3
+  },
+  "B.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 20,
+   "ch": 3
+  },
+  "B.hot1": {
+   "type": "button",
+   "msg": "note",
+   "num": 0,
+   "ch": 3
+  },
+  "B.hot2": {
+   "type": "button",
+   "msg": "note",
+   "num": 1,
+   "ch": 3
+  },
+  "B.hot3": {
+   "type": "button",
+   "msg": "note",
+   "num": 2,
+   "ch": 3
+  },
+  "B.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 96,
+   "ch": 3
+  },
+  "B.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 80,
+   "ch": 3
+  },
+  "B.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 18,
+   "ch": 3
+  },
+  "B.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 36,
+   "ch": 3
+  },
+  "B.reloop": {
+   "type": "button",
+   "msg": "note",
+   "num": 15,
+   "ch": 3
+  },
+  "B.stutter": {
+   "type": "button",
+   "msg": "note",
+   "num": 34,
+   "ch": 3
+  },
+  "B.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 33,
+   "ch": 3
+  },
+  "B.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 17,
+   "ch": 3
+  }
+ }
+}

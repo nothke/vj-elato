@@ -1,0 +1,154 @@
+{
+ "device": "Pioneer DDJ-SB2",
+ "match": [
+  "DDJ-SB2"
+ ],
+ "untested": true,
+ "source": "message numbers from the Mixxx mapping Pioneer-DDJ-SB2.midi.xml (mixxx.org)",
+ "led": {
+  "on": 127,
+  "off": 0
+ },
+ "roles": "reference",
+ "notes": [
+  "Not tried on the unit. Written by tools/import_mixxx.py from the facts in Mixxx's mapping: which message each control sends. Roles are the reference ones (midi/numark-mixtrack-pro.json).",
+  "If a control does nothing or the wrong thing, run the guided setup (midi-setup.html): what it writes takes the place of this file.",
+  "Found by the name of a script function, so less sure: A.cue, A.cuebtn, A.jog, A.keylock, A.load, A.pitch, A.play, A.reloop, A.scratch, A.sync, B.cue, B.cuebtn, B.jog, B.keylock, B.load, B.pitch, B.play, B.reloop, B.scratch, B.sync."
+ ],
+ "controls": {
+  "cuemix": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 5,
+   "ch": 7
+  },
+  "xfader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 31,
+   "ch": 7
+  },
+  "A.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 84,
+   "ch": 1
+  },
+  "A.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 12,
+   "ch": 1
+  },
+  "A.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 34,
+   "ch": 1
+  },
+  "A.keylock": {
+   "type": "button",
+   "msg": "note",
+   "num": 26,
+   "ch": 1
+  },
+  "A.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 70,
+   "ch": 7
+  },
+  "A.pitch": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 0,
+   "ch": 1,
+   "invert": true
+  },
+  "A.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 11,
+   "ch": 1
+  },
+  "A.reloop": {
+   "type": "button",
+   "msg": "note",
+   "num": 19,
+   "ch": 8
+  },
+  "A.scratch": {
+   "type": "button",
+   "msg": "note",
+   "num": 23,
+   "ch": 1
+  },
+  "A.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 88,
+   "ch": 1
+  },
+  "B.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 84,
+   "ch": 2
+  },
+  "B.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 12,
+   "ch": 2
+  },
+  "B.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 34,
+   "ch": 2
+  },
+  "B.keylock": {
+   "type": "button",
+   "msg": "note",
+   "num": 26,
+   "ch": 2
+  },
+  "B.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 71,
+   "ch": 7
+  },
+  "B.pitch": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 0,
+   "ch": 2,
+   "invert": true
+  },
+  "B.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 11,
+   "ch": 2
+  },
+  "B.reloop": {
+   "type": "button",
+   "msg": "note",
+   "num": 19,
+   "ch": 9
+  },
+  "B.scratch": {
+   "type": "button",
+   "msg": "note",
+   "num": 23,
+   "ch": 2
+  },
+  "B.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 88,
+   "ch": 2
+  }
+ }
+}

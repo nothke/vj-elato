@@ -1,0 +1,197 @@
+{
+ "device": "Vestax VCI-400",
+ "match": [
+  "Vestax",
+  "VCI-400"
+ ],
+ "untested": true,
+ "source": "message numbers from the Mixxx mapping Vestax VCI-400.midi.xml (mixxx.org)",
+ "led": {
+  "on": 127,
+  "off": 0
+ },
+ "roles": "reference",
+ "notes": [
+  "Not tried on the unit. Written by tools/import_mixxx.py from the facts in Mixxx's mapping: which message each control sends. Roles are the reference ones (midi/numark-mixtrack-pro.json).",
+  "If a control does nothing or the wrong thing, run the guided setup (midi-setup.html): what it writes takes the place of this file.",
+  "Found by the name of a script function, so less sure: A.jog, A.load, A.play, A.scratch, B.jog, B.load, B.play, B.scratch."
+ ],
+ "controls": {
+  "browse.turn": {
+   "type": "encoder",
+   "msg": "cc",
+   "num": 40,
+   "ch": 15
+  },
+  "cuemix": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 42,
+   "ch": 15
+  },
+  "xfader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 20,
+   "ch": 1
+  },
+  "A.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 15,
+   "ch": 3
+  },
+  "A.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 5,
+   "ch": 3
+  },
+  "A.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 25,
+   "ch": 3
+  },
+  "A.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 17,
+   "ch": 3
+  },
+  "A.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 19,
+   "ch": 3
+  },
+  "A.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 2,
+   "ch": 3
+  },
+  "A.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 14,
+   "ch": 3
+  },
+  "A.pitch": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 18,
+   "ch": 3,
+   "invert": true
+  },
+  "A.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 26,
+   "ch": 3
+  },
+  "A.reloop": {
+   "type": "button",
+   "msg": "note",
+   "num": 20,
+   "ch": 3
+  },
+  "A.scratch": {
+   "type": "button",
+   "msg": "note",
+   "num": 6,
+   "ch": 3
+  },
+  "A.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 1,
+   "ch": 3
+  },
+  "A.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 13,
+   "ch": 3
+  },
+  "B.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 15,
+   "ch": 4
+  },
+  "B.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 5,
+   "ch": 4
+  },
+  "B.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 25,
+   "ch": 4
+  },
+  "B.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 17,
+   "ch": 4
+  },
+  "B.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 19,
+   "ch": 4
+  },
+  "B.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 2,
+   "ch": 4
+  },
+  "B.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 14,
+   "ch": 4
+  },
+  "B.pitch": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 18,
+   "ch": 4,
+   "invert": true
+  },
+  "B.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 26,
+   "ch": 4
+  },
+  "B.reloop": {
+   "type": "button",
+   "msg": "note",
+   "num": 20,
+   "ch": 4
+  },
+  "B.scratch": {
+   "type": "button",
+   "msg": "note",
+   "num": 6,
+   "ch": 4
+  },
+  "B.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 1,
+   "ch": 4
+  },
+  "B.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 13,
+   "ch": 4
+  }
+ }
+}

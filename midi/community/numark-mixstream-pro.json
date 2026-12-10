@@ -1,0 +1,185 @@
+{
+ "device": "Numark Mixstream Pro",
+ "match": [
+  "MixstreamPro",
+  "Mixstream Pro"
+ ],
+ "untested": true,
+ "source": "message numbers from the Mixxx mapping Numark-Mixstream-Pro.midi.xml (mixxx.org)",
+ "led": {
+  "on": 127,
+  "off": 0
+ },
+ "roles": "reference",
+ "notes": [
+  "Not tried on the unit. Written by tools/import_mixxx.py from the facts in Mixxx's mapping: which message each control sends. Roles are the reference ones (midi/numark-mixtrack-pro.json).",
+  "If a control does nothing or the wrong thing, run the guided setup (midi-setup.html): what it writes takes the place of this file.",
+  "Found by the name of a script function, so less sure: A.cuebtn, A.load, A.pitch, A.play, A.scratch, B.cuebtn, B.load, B.pitch, B.play, B.scratch."
+ ],
+ "controls": {
+  "browse.press": {
+   "type": "button",
+   "msg": "note",
+   "num": 6,
+   "ch": 16
+  },
+  "browse.turn": {
+   "type": "encoder",
+   "msg": "cc",
+   "num": 5,
+   "ch": 16
+  },
+  "cuegain": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 10,
+   "ch": 16
+  },
+  "cuemix": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 9,
+   "ch": 16
+  },
+  "xfader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 14,
+   "ch": 16
+  },
+  "A.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 8,
+   "ch": 1
+  },
+  "A.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 13,
+   "ch": 1
+  },
+  "A.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 9,
+   "ch": 3
+  },
+  "A.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 14,
+   "ch": 1
+  },
+  "A.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 1,
+   "ch": 16
+  },
+  "A.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 6,
+   "ch": 1
+  },
+  "A.pitch": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 31,
+   "ch": 3,
+   "invert": true
+  },
+  "A.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 10,
+   "ch": 3
+  },
+  "A.scratch": {
+   "type": "button",
+   "msg": "note",
+   "num": 35,
+   "ch": 3
+  },
+  "A.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 8,
+   "ch": 3
+  },
+  "A.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 4,
+   "ch": 1
+  },
+  "B.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 8,
+   "ch": 2
+  },
+  "B.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 13,
+   "ch": 2
+  },
+  "B.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 9,
+   "ch": 4
+  },
+  "B.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 14,
+   "ch": 2
+  },
+  "B.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 2,
+   "ch": 16
+  },
+  "B.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 6,
+   "ch": 2
+  },
+  "B.pitch": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 31,
+   "ch": 4,
+   "invert": true
+  },
+  "B.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 10,
+   "ch": 4
+  },
+  "B.scratch": {
+   "type": "button",
+   "msg": "note",
+   "num": 35,
+   "ch": 4
+  },
+  "B.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 8,
+   "ch": 4
+  },
+  "B.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 4,
+   "ch": 2
+  }
+ }
+}

@@ -1,0 +1,250 @@
+{
+ "device": "Vestax VCI-100MKII",
+ "match": [
+  "VCI-100MKII"
+ ],
+ "untested": true,
+ "source": "message numbers from the Mixxx mapping Vestax VCI-100MKII.midi.xml (mixxx.org)",
+ "led": {
+  "on": 127,
+  "off": 0
+ },
+ "roles": "reference",
+ "notes": [
+  "Not tried on the unit. Written by tools/import_mixxx.py from the facts in Mixxx's mapping: which message each control sends. Roles are the reference ones (midi/numark-mixtrack-pro.json).",
+  "If a control does nothing or the wrong thing, run the guided setup (midi-setup.html): what it writes takes the place of this file.",
+  "Found by the name of a script function, so less sure: A.jog, A.load, A.pitch, A.reloop, A.scratch, B.jog, B.load, B.pitch, B.reloop, B.scratch."
+ ],
+ "controls": {
+  "browse.press": {
+   "type": "button",
+   "msg": "note",
+   "num": 54,
+   "ch": 5
+  },
+  "cuegain": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 18,
+   "ch": 5
+  },
+  "cuemix": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 19,
+   "ch": 5
+  },
+  "xfader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 16,
+   "ch": 5
+  },
+  "A.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 19,
+   "ch": 1
+  },
+  "A.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 54,
+   "ch": 1
+  },
+  "A.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 35,
+   "ch": 1
+  },
+  "A.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 28,
+   "ch": 1
+  },
+  "A.hot1": {
+   "type": "button",
+   "msg": "note",
+   "num": 42,
+   "ch": 1
+  },
+  "A.hot2": {
+   "type": "button",
+   "msg": "note",
+   "num": 43,
+   "ch": 1
+  },
+  "A.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 16,
+   "ch": 1
+  },
+  "A.keylock": {
+   "type": "button",
+   "msg": "note",
+   "num": 45,
+   "ch": 1
+  },
+  "A.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 55,
+   "ch": 1
+  },
+  "A.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 18,
+   "ch": 1
+  },
+  "A.pitch": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 20,
+   "ch": 1,
+   "invert": true
+  },
+  "A.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 34,
+   "ch": 1
+  },
+  "A.reloop": {
+   "type": "button",
+   "msg": "note",
+   "num": 70,
+   "ch": 1
+  },
+  "A.scratch": {
+   "type": "button",
+   "msg": "note",
+   "num": 59,
+   "ch": 1
+  },
+  "A.stutter": {
+   "type": "button",
+   "msg": "note",
+   "num": 67,
+   "ch": 1
+  },
+  "A.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 36,
+   "ch": 1
+  },
+  "A.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 17,
+   "ch": 1
+  },
+  "B.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 19,
+   "ch": 2
+  },
+  "B.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 54,
+   "ch": 2
+  },
+  "B.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 35,
+   "ch": 2
+  },
+  "B.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 22,
+   "ch": 2
+  },
+  "B.hot1": {
+   "type": "button",
+   "msg": "note",
+   "num": 42,
+   "ch": 2
+  },
+  "B.hot2": {
+   "type": "button",
+   "msg": "note",
+   "num": 43,
+   "ch": 2
+  },
+  "B.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 16,
+   "ch": 2
+  },
+  "B.keylock": {
+   "type": "button",
+   "msg": "note",
+   "num": 45,
+   "ch": 2
+  },
+  "B.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 55,
+   "ch": 2
+  },
+  "B.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 28,
+   "ch": 2
+  },
+  "B.pitch": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 18,
+   "ch": 2,
+   "invert": true
+  },
+  "B.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 34,
+   "ch": 2
+  },
+  "B.reloop": {
+   "type": "button",
+   "msg": "note",
+   "num": 83,
+   "ch": 2
+  },
+  "B.scratch": {
+   "type": "button",
+   "msg": "note",
+   "num": 59,
+   "ch": 2
+  },
+  "B.stutter": {
+   "type": "button",
+   "msg": "note",
+   "num": 67,
+   "ch": 2
+  },
+  "B.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 36,
+   "ch": 2
+  },
+  "B.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 20,
+   "ch": 2
+  }
+ }
+}

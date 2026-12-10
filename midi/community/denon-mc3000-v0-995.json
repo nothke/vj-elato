@@ -1,0 +1,245 @@
+{
+ "device": "Denon MC3000 v0.995",
+ "match": [
+  "MC3000",
+  "MC3000 v0.995"
+ ],
+ "untested": true,
+ "source": "message numbers from the Mixxx mapping Denon MC3000.midi.xml (mixxx.org)",
+ "led": {
+  "on": 127,
+  "off": 0
+ },
+ "roles": "reference",
+ "notes": [
+  "Not tried on the unit. Written by tools/import_mixxx.py from the facts in Mixxx's mapping: which message each control sends. Roles are the reference ones (midi/numark-mixtrack-pro.json).",
+  "If a control does nothing or the wrong thing, run the guided setup (midi-setup.html): what it writes takes the place of this file.",
+  "Found by the name of a script function, so less sure: A.bend+, A.bend-, A.jog, A.loopin, A.loopout, A.pitch, A.scratch, B.bend+, B.bend-, B.jog, B.loopin, B.loopout, B.pitch, B.scratch, browse.turn, cuegain, cuemix."
+ ],
+ "controls": {
+  "browse.press": {
+   "type": "button",
+   "msg": "note",
+   "num": 64,
+   "ch": 1
+  },
+  "browse.turn": {
+   "type": "encoder",
+   "msg": "cc",
+   "num": 84,
+   "ch": 1
+  },
+  "cuegain": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 144,
+   "ch": 3
+  },
+  "cuemix": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 137,
+   "ch": 3
+  },
+  "xfader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 22,
+   "ch": 1
+  },
+  "A.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 4,
+   "ch": 1
+  },
+  "A.bend+": {
+   "type": "button",
+   "msg": "note",
+   "num": 18,
+   "ch": 1
+  },
+  "A.bend-": {
+   "type": "button",
+   "msg": "note",
+   "num": 19,
+   "ch": 1
+  },
+  "A.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 1,
+   "ch": 1
+  },
+  "A.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 5,
+   "ch": 1
+  },
+  "A.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 81,
+   "ch": 1
+  },
+  "A.keylock": {
+   "type": "button",
+   "msg": "note",
+   "num": 6,
+   "ch": 1
+  },
+  "A.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 98,
+   "ch": 1
+  },
+  "A.loopin": {
+   "type": "button",
+   "msg": "note",
+   "num": 55,
+   "ch": 1
+  },
+  "A.loopout": {
+   "type": "button",
+   "msg": "note",
+   "num": 57,
+   "ch": 1
+  },
+  "A.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 3,
+   "ch": 1
+  },
+  "A.pitch": {
+   "type": "fader",
+   "msg": "pb",
+   "num": 0,
+   "ch": 1,
+   "invert": true
+  },
+  "A.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 67,
+   "ch": 1
+  },
+  "A.scratch": {
+   "type": "button",
+   "msg": "note",
+   "num": 4,
+   "ch": 1
+  },
+  "A.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 263,
+   "ch": 1
+  },
+  "A.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 2,
+   "ch": 1
+  },
+  "B.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 21,
+   "ch": 3
+  },
+  "B.bend+": {
+   "type": "button",
+   "msg": "note",
+   "num": 18,
+   "ch": 3
+  },
+  "B.bend-": {
+   "type": "button",
+   "msg": "note",
+   "num": 19,
+   "ch": 3
+  },
+  "B.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 5,
+   "ch": 3
+  },
+  "B.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 16,
+   "ch": 3
+  },
+  "B.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 81,
+   "ch": 3
+  },
+  "B.keylock": {
+   "type": "button",
+   "msg": "note",
+   "num": 6,
+   "ch": 3
+  },
+  "B.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 99,
+   "ch": 1
+  },
+  "B.loopin": {
+   "type": "button",
+   "msg": "note",
+   "num": 55,
+   "ch": 3
+  },
+  "B.loopout": {
+   "type": "button",
+   "msg": "note",
+   "num": 57,
+   "ch": 3
+  },
+  "B.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 14,
+   "ch": 3
+  },
+  "B.pitch": {
+   "type": "fader",
+   "msg": "pb",
+   "num": 0,
+   "ch": 3,
+   "invert": true
+  },
+  "B.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 67,
+   "ch": 3
+  },
+  "B.scratch": {
+   "type": "button",
+   "msg": "note",
+   "num": 4,
+   "ch": 3
+  },
+  "B.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 263,
+   "ch": 3
+  },
+  "B.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 13,
+   "ch": 3
+  }
+ }
+}

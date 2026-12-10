@@ -1,0 +1,142 @@
+{
+ "device": "Numark iDJ Live II",
+ "match": [
+  "Numark",
+  "iDJ Live II"
+ ],
+ "untested": true,
+ "source": "message numbers from the Mixxx mapping Numark iDJ Live II.midi.xml (mixxx.org)",
+ "led": {
+  "on": 127,
+  "off": 0
+ },
+ "roles": "reference",
+ "notes": [
+  "Not tried on the unit. Written by tools/import_mixxx.py from the facts in Mixxx's mapping: which message each control sends. Roles are the reference ones (midi/numark-mixtrack-pro.json).",
+  "If a control does nothing or the wrong thing, run the guided setup (midi-setup.html): what it writes takes the place of this file.",
+  "Found by the name of a script function, so less sure: A.jog, B.jog."
+ ],
+ "controls": {
+  "browse.turn": {
+   "type": "encoder",
+   "msg": "cc",
+   "num": 26,
+   "ch": 1
+  },
+  "xfader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 10,
+   "ch": 1,
+   "invert": true
+  },
+  "A.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 20,
+   "ch": 1
+  },
+  "A.bend+": {
+   "type": "button",
+   "msg": "note",
+   "num": 67,
+   "ch": 1
+  },
+  "A.bend-": {
+   "type": "button",
+   "msg": "note",
+   "num": 68,
+   "ch": 1
+  },
+  "A.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 8,
+   "ch": 1
+  },
+  "A.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 25,
+   "ch": 1
+  },
+  "A.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 75,
+   "ch": 1
+  },
+  "A.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 74,
+   "ch": 1
+  },
+  "A.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 64,
+   "ch": 1
+  },
+  "A.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 16,
+   "ch": 1
+  },
+  "B.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 21,
+   "ch": 1
+  },
+  "B.bend+": {
+   "type": "button",
+   "msg": "note",
+   "num": 69,
+   "ch": 1
+  },
+  "B.bend-": {
+   "type": "button",
+   "msg": "note",
+   "num": 70,
+   "ch": 1
+  },
+  "B.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 9,
+   "ch": 1
+  },
+  "B.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 24,
+   "ch": 1
+  },
+  "B.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 52,
+   "ch": 1
+  },
+  "B.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 76,
+   "ch": 1
+  },
+  "B.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 71,
+   "ch": 1
+  },
+  "B.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 17,
+   "ch": 1
+  }
+ }
+}

@@ -1,0 +1,221 @@
+{
+ "device": "Hercules DJControl Jogvision",
+ "match": [
+  "Hercules DJControl Jogvision",
+  "DJControl Jogvision"
+ ],
+ "untested": true,
+ "source": "message numbers from the Mixxx mapping Hercules_DJControl_Jogvision.midi.xml (mixxx.org)",
+ "led": {
+  "on": 127,
+  "off": 0
+ },
+ "roles": "reference",
+ "notes": [
+  "Not tried on the unit. Written by tools/import_mixxx.py from the facts in Mixxx's mapping: which message each control sends. Roles are the reference ones (midi/numark-mixtrack-pro.json).",
+  "If a control does nothing or the wrong thing, run the guided setup (midi-setup.html): what it writes takes the place of this file.",
+  "Found by the name of a script function, so less sure: A.jog, A.load, B.jog, B.load."
+ ],
+ "controls": {
+  "xfader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 0,
+   "ch": 1
+  },
+  "A.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 5,
+   "ch": 1
+  },
+  "A.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 51,
+   "ch": 1
+  },
+  "A.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 49,
+   "ch": 1
+  },
+  "A.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 1,
+   "ch": 1
+  },
+  "A.hot1": {
+   "type": "button",
+   "msg": "note",
+   "num": 16,
+   "ch": 1
+  },
+  "A.hot2": {
+   "type": "button",
+   "msg": "note",
+   "num": 17,
+   "ch": 1
+  },
+  "A.hot3": {
+   "type": "button",
+   "msg": "note",
+   "num": 18,
+   "ch": 1
+  },
+  "A.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 65,
+   "ch": 1
+  },
+  "A.keylock": {
+   "type": "button",
+   "msg": "note",
+   "num": 52,
+   "ch": 1
+  },
+  "A.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 81,
+   "ch": 1
+  },
+  "A.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 4,
+   "ch": 1
+  },
+  "A.pitch": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 2,
+   "ch": 1,
+   "invert": true
+  },
+  "A.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 50,
+   "ch": 1
+  },
+  "A.stutter": {
+   "type": "button",
+   "msg": "note",
+   "num": 55,
+   "ch": 1
+  },
+  "A.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 48,
+   "ch": 1
+  },
+  "A.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 3,
+   "ch": 1
+  },
+  "B.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 5,
+   "ch": 2
+  },
+  "B.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 51,
+   "ch": 2
+  },
+  "B.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 49,
+   "ch": 2
+  },
+  "B.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 1,
+   "ch": 2
+  },
+  "B.hot1": {
+   "type": "button",
+   "msg": "note",
+   "num": 16,
+   "ch": 2
+  },
+  "B.hot2": {
+   "type": "button",
+   "msg": "note",
+   "num": 17,
+   "ch": 2
+  },
+  "B.hot3": {
+   "type": "button",
+   "msg": "note",
+   "num": 18,
+   "ch": 2
+  },
+  "B.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 65,
+   "ch": 2
+  },
+  "B.keylock": {
+   "type": "button",
+   "msg": "note",
+   "num": 52,
+   "ch": 2
+  },
+  "B.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 81,
+   "ch": 2
+  },
+  "B.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 4,
+   "ch": 2
+  },
+  "B.pitch": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 2,
+   "ch": 2,
+   "invert": true
+  },
+  "B.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 50,
+   "ch": 2
+  },
+  "B.stutter": {
+   "type": "button",
+   "msg": "note",
+   "num": 55,
+   "ch": 2
+  },
+  "B.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 48,
+   "ch": 2
+  },
+  "B.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 3,
+   "ch": 2
+  }
+ }
+}

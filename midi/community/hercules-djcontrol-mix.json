@@ -1,0 +1,178 @@
+{
+ "device": "Hercules DJControl MIX",
+ "match": [
+  "DJControl MIX"
+ ],
+ "untested": true,
+ "source": "message numbers from the Mixxx mapping Hercules DJControl MIX.midi.xml (mixxx.org)",
+ "led": {
+  "on": 127,
+  "off": 0
+ },
+ "roles": "reference",
+ "notes": [
+  "Not tried on the unit. Written by tools/import_mixxx.py from the facts in Mixxx's mapping: which message each control sends. Roles are the reference ones (midi/numark-mixtrack-pro.json).",
+  "If a control does nothing or the wrong thing, run the guided setup (midi-setup.html): what it writes takes the place of this file.",
+  "Found by the name of a script function, so less sure: A.jog, B.jog."
+ ],
+ "controls": {
+  "cuegain": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 4,
+   "ch": 1
+  },
+  "xfader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 0,
+   "ch": 1
+  },
+  "A.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 2,
+   "ch": 2
+  },
+  "A.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 12,
+   "ch": 2
+  },
+  "A.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 6,
+   "ch": 2
+  },
+  "A.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 0,
+   "ch": 2
+  },
+  "A.hot1": {
+   "type": "button",
+   "msg": "note",
+   "num": 0,
+   "ch": 7
+  },
+  "A.hot2": {
+   "type": "button",
+   "msg": "note",
+   "num": 1,
+   "ch": 7
+  },
+  "A.hot3": {
+   "type": "button",
+   "msg": "note",
+   "num": 2,
+   "ch": 7
+  },
+  "A.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 10,
+   "ch": 2
+  },
+  "A.pitch": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 8,
+   "ch": 2,
+   "invert": true
+  },
+  "A.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 7,
+   "ch": 2
+  },
+  "A.stutter": {
+   "type": "button",
+   "msg": "note",
+   "num": 7,
+   "ch": 5
+  },
+  "A.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 5,
+   "ch": 2
+  },
+  "B.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 2,
+   "ch": 3
+  },
+  "B.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 12,
+   "ch": 3
+  },
+  "B.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 6,
+   "ch": 3
+  },
+  "B.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 0,
+   "ch": 3
+  },
+  "B.hot1": {
+   "type": "button",
+   "msg": "note",
+   "num": 0,
+   "ch": 8
+  },
+  "B.hot2": {
+   "type": "button",
+   "msg": "note",
+   "num": 1,
+   "ch": 8
+  },
+  "B.hot3": {
+   "type": "button",
+   "msg": "note",
+   "num": 2,
+   "ch": 8
+  },
+  "B.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 10,
+   "ch": 3
+  },
+  "B.pitch": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 8,
+   "ch": 3,
+   "invert": true
+  },
+  "B.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 7,
+   "ch": 3
+  },
+  "B.stutter": {
+   "type": "button",
+   "msg": "note",
+   "num": 7,
+   "ch": 6
+  },
+  "B.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 5,
+   "ch": 3
+  }
+ }
+}

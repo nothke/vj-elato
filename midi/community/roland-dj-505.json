@@ -1,0 +1,172 @@
+{
+ "device": "Roland DJ-505",
+ "match": [
+  "DJ-505"
+ ],
+ "untested": true,
+ "source": "message numbers from the Mixxx mapping Roland_DJ-505.midi.xml (mixxx.org)",
+ "led": {
+  "on": 127,
+  "off": 0
+ },
+ "roles": "reference",
+ "notes": [
+  "Not tried on the unit. Written by tools/import_mixxx.py from the facts in Mixxx's mapping: which message each control sends. Roles are the reference ones (midi/numark-mixtrack-pro.json).",
+  "If a control does nothing or the wrong thing, run the guided setup (midi-setup.html): what it writes takes the place of this file.",
+  "Found by the name of a script function, so less sure: A.cue, A.cuebtn, A.fader, A.jog, A.keylock, A.loopin, A.loopout, A.pitch, A.play, A.reloop, A.sync, B.cue, B.cuebtn, B.fader, B.jog, B.keylock, B.loopin, B.loopout, B.pitch, B.play, B.reloop, B.sync, back, browse.turn, xfader."
+ ],
+ "controls": {
+  "back": {
+   "type": "button",
+   "msg": "note",
+   "num": 7,
+   "ch": 16
+  },
+  "browse.turn": {
+   "type": "encoder",
+   "msg": "cc",
+   "num": 0,
+   "ch": 16
+  },
+  "xfader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 8,
+   "ch": 16
+  },
+  "A.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 27,
+   "ch": 1
+  },
+  "A.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 1,
+   "ch": 1
+  },
+  "A.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 28,
+   "ch": 1
+  },
+  "A.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 6,
+   "ch": 1
+  },
+  "A.keylock": {
+   "type": "button",
+   "msg": "note",
+   "num": 13,
+   "ch": 1
+  },
+  "A.loopin": {
+   "type": "button",
+   "msg": "note",
+   "num": 56,
+   "ch": 5
+  },
+  "A.loopout": {
+   "type": "button",
+   "msg": "note",
+   "num": 57,
+   "ch": 5
+  },
+  "A.pitch": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 9,
+   "ch": 1,
+   "invert": true
+  },
+  "A.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 0,
+   "ch": 1
+  },
+  "A.reloop": {
+   "type": "button",
+   "msg": "note",
+   "num": 51,
+   "ch": 5
+  },
+  "A.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 2,
+   "ch": 1
+  },
+  "B.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 27,
+   "ch": 2
+  },
+  "B.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 1,
+   "ch": 2
+  },
+  "B.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 28,
+   "ch": 2
+  },
+  "B.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 6,
+   "ch": 2
+  },
+  "B.keylock": {
+   "type": "button",
+   "msg": "note",
+   "num": 13,
+   "ch": 2
+  },
+  "B.loopin": {
+   "type": "button",
+   "msg": "note",
+   "num": 56,
+   "ch": 6
+  },
+  "B.loopout": {
+   "type": "button",
+   "msg": "note",
+   "num": 57,
+   "ch": 6
+  },
+  "B.pitch": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 9,
+   "ch": 2,
+   "invert": true
+  },
+  "B.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 0,
+   "ch": 2
+  },
+  "B.reloop": {
+   "type": "button",
+   "msg": "note",
+   "num": 51,
+   "ch": 6
+  },
+  "B.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 2,
+   "ch": 2
+  }
+ }
+}

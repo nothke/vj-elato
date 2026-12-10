@@ -1431,16 +1431,18 @@ const midi = createMidi({
 window.vjMidi = midi;            // for tests and the LED self-test
 const midiPill = $('#midi-status');
 midi.onChange((s) => {
-  const text = { connected: s.name, none: 'no midi device', unknown: 'unknown controller: set it up', denied: 'midi denied', unsupported: 'no web midi', off: 'midi' }[s.status] || s.status;
+  if (s.status === 'unknown' || s.status === 'connected') fromCatalog();          // a device file for what is plugged in, if there is one and it is not loaded yet
+  const text = { connected: s.name + (s.device && s.device.untested ? ' (untested map)' : ''), none: 'no midi device', unknown: 'unknown controller: set it up', denied: 'midi denied', unsupported: 'no web midi', off: 'midi' }[s.status] || s.status;
   midiPill.textContent = text; midiPill.className = 'pill ' + (s.status === 'connected' ? 'on' : 'off');
-  midiPill.title = s.status === 'connected' ? `${s.name}: ${Object.keys(s.device.controls).length} controls mapped. Click for an LED sweep.`
+  midiPill.title = s.status === 'connected' && s.device.untested ? `${s.device.device}: ${Object.keys(s.device.controls).length} controls, mapped from the Mixxx project's data and never tried on the unit. If a control does nothing or the wrong thing, click for the guided setup: what it learns takes this map's place.`
+    : s.status === 'connected' ? `${s.name}: ${Object.keys(s.device.controls).length} controls mapped. Click for an LED sweep.`
     : s.status === 'unknown' ? `${(s.deviceNames || []).join(', ')}: the tool has no mapping for this controller. Click for the guided setup: it asks for each control in turn and takes a few minutes.`
     : 'Click to connect a MIDI controller';
   if (s.status === 'connected') log.info('midi.connected', s.name); else if (s.status === 'denied') log.warn('midi.denied', s.error || '');
 });
 midiPill.addEventListener('click', async () => {
-  if (midi.state.status === 'connected') { const n = await midi.sweep(); log.info('midi.sweep', `${n} LEDs`); }
-  else if (midi.state.status === 'unknown') window.open('midi-setup.html', 'vj-elato-setup');
+  if (midi.state.status === 'connected' && !midi.state.device.untested) { const n = await midi.sweep(); log.info('midi.sweep', `${n} LEDs`); }
+  else if (midi.state.status === 'unknown' || midi.state.status === 'connected') window.open('midi-setup.html', 'vj-elato-setup');
   else midi.connect();
 });
 // Device files written by the guided setup (midi-setup.html): kept in this browser and, with the
@@ -1460,10 +1462,41 @@ async function loadUserDevices() {
   return mine.length;
 }
 window.addEventListener('storage', async (e) => { if (e.key === MIDI_STORE) { const n = await loadUserDevices(); log.info('midi.setup', `device files from the guided setup: ${n}`); midi.rescan(); } });
+// The device files that come with the tool are not loaded at start: only midi/index.json is, the
+// list of which port names belong to which file. A file is fetched when its controller is plugged
+// in. A file with `"roles": "reference"` (the ones made from Mixxx's data, midi/community) holds
+// controls only and takes what they do from the Mixtrack file, so every controller behaves alike.
+const MIDI_REFERENCE = 'numark-mixtrack-pro.json';
+let midiCatalog = [], midiReference = null;
+const midiFile = async (f) => (await fetch(new URL('midi/' + f, location.href), { cache: 'no-store' })).json();
+function withRoles(dev, ref) {
+  if (dev.roles !== 'reference') return dev;
+  const roles = {};
+  for (const [id, c] of Object.entries(dev.controls)) {
+    const r = JSON.parse(JSON.stringify(ref.roles[id] || { do: 'none' }));
+    for (const x of [r, r.shift]) if (x) { if (c.invert && (c.type === 'fader' || c.type === 'knob')) x.invert = true; else delete x.invert; }      // which way round is the unit's own matter, not the reference's
+    roles[id] = r;
+  }
+  return { ...dev, roles };
+}
+async function fromCatalog() {
+  const names = midi.state.access ? [...midi.state.access.inputs.values()].map((p) => (p.name || '').toLowerCase()) : [];
+  let pick = null, best = -1;
+  for (const e of midiCatalog) for (const m of e.match) if (m.length > best && names.some((n) => n.includes(m.toLowerCase()))) { best = m.length; pick = e; }
+  if (!pick || pick.asked) return;
+  pick.asked = true;
+  try {
+    let dev = await midiFile(pick.file);
+    if (dev.roles === 'reference') { midiReference = midiReference || await midiFile(MIDI_REFERENCE); dev = withRoles(dev, midiReference); }
+    midiDevices.push(dev);
+    log.info('midi.file', `${dev.device}: device file loaded${dev.untested ? ' (untested, from Mixxx data)' : ''}`);
+    midi.rescan();
+  } catch (e) { log.warn('midi.file', `could not load ${pick.file}: ${e.message}`); }
+}
 async function initMidi() {
   try {
-    const r = await fetch(new URL('midi/numark-mixtrack-pro.json', location.href), { cache: 'no-store' });
-    if (r.ok) midi.state.devicesLoaded = true, midiDevices.push(await r.json());
+    midiCatalog = (await midiFile('index.json')).devices || [];
+    midi.state.devicesLoaded = true;
   } catch { /* no device files */ }
   await loadUserDevices();
   if (navigator.requestMIDIAccess) midi.connect();

@@ -1,0 +1,190 @@
+{
+ "device": "Pioneer DDJ-SX",
+ "match": [
+  "DDJ-SX"
+ ],
+ "untested": true,
+ "source": "message numbers from the Mixxx mapping Pioneer DDJ-SX.midi.xml (mixxx.org)",
+ "led": {
+  "on": 127,
+  "off": 0
+ },
+ "roles": "reference",
+ "notes": [
+  "Not tried on the unit. Written by tools/import_mixxx.py from the facts in Mixxx's mapping: which message each control sends. Roles are the reference ones (midi/numark-mixtrack-pro.json).",
+  "If a control does nothing or the wrong thing, run the guided setup (midi-setup.html): what it writes takes the place of this file.",
+  "Found by the name of a script function, so less sure: A.bass, A.cue, A.cuebtn, A.jog, A.keylock, A.load, A.mid, A.pitch, A.play, A.scratch, A.stutter, A.sync, A.treble, B.bass, B.cue, B.cuebtn, B.jog, B.keylock, B.load, B.mid, B.pitch, B.play, B.scratch, B.stutter, B.sync, B.treble, back, xfader."
+ ],
+ "controls": {
+  "back": {
+   "type": "button",
+   "msg": "note",
+   "num": 101,
+   "ch": 7
+  },
+  "xfader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 1,
+   "ch": 7
+  },
+  "A.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 15,
+   "ch": 1
+  },
+  "A.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 84,
+   "ch": 1
+  },
+  "A.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 12,
+   "ch": 1
+  },
+  "A.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 35,
+   "ch": 1
+  },
+  "A.keylock": {
+   "type": "button",
+   "msg": "note",
+   "num": 26,
+   "ch": 1
+  },
+  "A.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 70,
+   "ch": 7
+  },
+  "A.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 11,
+   "ch": 1
+  },
+  "A.pitch": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 0,
+   "ch": 1,
+   "invert": true
+  },
+  "A.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 11,
+   "ch": 1
+  },
+  "A.scratch": {
+   "type": "button",
+   "msg": "note",
+   "num": 23,
+   "ch": 1
+  },
+  "A.stutter": {
+   "type": "button",
+   "msg": "note",
+   "num": 71,
+   "ch": 1
+  },
+  "A.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 88,
+   "ch": 1
+  },
+  "A.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 7,
+   "ch": 1
+  },
+  "B.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 15,
+   "ch": 2
+  },
+  "B.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 84,
+   "ch": 2
+  },
+  "B.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 12,
+   "ch": 2
+  },
+  "B.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 35,
+   "ch": 2
+  },
+  "B.keylock": {
+   "type": "button",
+   "msg": "note",
+   "num": 26,
+   "ch": 2
+  },
+  "B.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 71,
+   "ch": 7
+  },
+  "B.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 11,
+   "ch": 2
+  },
+  "B.pitch": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 0,
+   "ch": 2,
+   "invert": true
+  },
+  "B.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 11,
+   "ch": 2
+  },
+  "B.scratch": {
+   "type": "button",
+   "msg": "note",
+   "num": 23,
+   "ch": 2
+  },
+  "B.stutter": {
+   "type": "button",
+   "msg": "note",
+   "num": 71,
+   "ch": 2
+  },
+  "B.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 88,
+   "ch": 2
+  },
+  "B.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 7,
+   "ch": 2
+  }
+ }
+}

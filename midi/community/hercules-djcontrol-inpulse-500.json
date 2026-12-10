@@ -1,0 +1,124 @@
+{
+ "device": "Hercules DJControl Inpulse 500",
+ "match": [
+  "DJControl Inpulse 500"
+ ],
+ "untested": true,
+ "source": "message numbers from the Mixxx mapping Hercules_DJControl_Inpulse_500.midi.xml (mixxx.org)",
+ "led": {
+  "on": 127,
+  "off": 0
+ },
+ "roles": "reference",
+ "notes": [
+  "Not tried on the unit. Written by tools/import_mixxx.py from the facts in Mixxx's mapping: which message each control sends. Roles are the reference ones (midi/numark-mixtrack-pro.json).",
+  "If a control does nothing or the wrong thing, run the guided setup (midi-setup.html): what it writes takes the place of this file.",
+  "Found by the name of a script function, so less sure: A.cuebtn, A.fader, A.jog, A.load, A.pitch, A.play, A.scratch, A.sync, B.cuebtn, B.fader, B.jog, B.load, B.pitch, B.play, B.scratch, B.sync, xfader."
+ ],
+ "controls": {
+  "xfader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 11,
+   "ch": 1
+  },
+  "A.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 6,
+   "ch": 2
+  },
+  "A.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 0,
+   "ch": 2
+  },
+  "A.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 12,
+   "ch": 2
+  },
+  "A.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 13,
+   "ch": 2
+  },
+  "A.pitch": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 8,
+   "ch": 2,
+   "invert": true
+  },
+  "A.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 7,
+   "ch": 2
+  },
+  "A.scratch": {
+   "type": "button",
+   "msg": "note",
+   "num": 3,
+   "ch": 5
+  },
+  "A.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 5,
+   "ch": 2
+  },
+  "B.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 6,
+   "ch": 3
+  },
+  "B.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 0,
+   "ch": 3
+  },
+  "B.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 12,
+   "ch": 3
+  },
+  "B.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 13,
+   "ch": 3
+  },
+  "B.pitch": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 8,
+   "ch": 3,
+   "invert": true
+  },
+  "B.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 7,
+   "ch": 3
+  },
+  "B.scratch": {
+   "type": "button",
+   "msg": "note",
+   "num": 3,
+   "ch": 6
+  },
+  "B.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 5,
+   "ch": 3
+  }
+ }
+}

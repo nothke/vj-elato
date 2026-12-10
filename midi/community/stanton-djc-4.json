@@ -1,0 +1,284 @@
+{
+ "device": "Stanton DJC.4",
+ "match": [
+  "DJC.4"
+ ],
+ "untested": true,
+ "source": "message numbers from the Mixxx mapping Stanton-DJC-4.midi.xml (mixxx.org)",
+ "led": {
+  "on": 127,
+  "off": 0
+ },
+ "roles": "reference",
+ "notes": [
+  "Not tried on the unit. Written by tools/import_mixxx.py from the facts in Mixxx's mapping: which message each control sends. Roles are the reference ones (midi/numark-mixtrack-pro.json).",
+  "If a control does nothing or the wrong thing, run the guided setup (midi-setup.html): what it writes takes the place of this file.",
+  "Found by the name of a script function, so less sure: A.jog, A.scratch, B.jog, B.scratch, browse.turn."
+ ],
+ "controls": {
+  "browse.turn": {
+   "type": "encoder",
+   "msg": "cc",
+   "num": 14,
+   "ch": 1
+  },
+  "cuegain": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 20,
+   "ch": 1
+  },
+  "cuemix": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 19,
+   "ch": 1
+  },
+  "xfader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 16,
+   "ch": 1
+  },
+  "A.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 6,
+   "ch": 1
+  },
+  "A.bend+": {
+   "type": "button",
+   "msg": "note",
+   "num": 20,
+   "ch": 1
+  },
+  "A.bend-": {
+   "type": "button",
+   "msg": "note",
+   "num": 19,
+   "ch": 1
+  },
+  "A.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 28,
+   "ch": 1
+  },
+  "A.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 23,
+   "ch": 1
+  },
+  "A.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 7,
+   "ch": 1
+  },
+  "A.hot1": {
+   "type": "button",
+   "msg": "note",
+   "num": 8,
+   "ch": 1
+  },
+  "A.hot2": {
+   "type": "button",
+   "msg": "note",
+   "num": 9,
+   "ch": 1
+  },
+  "A.hot3": {
+   "type": "button",
+   "msg": "note",
+   "num": 10,
+   "ch": 1
+  },
+  "A.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 2,
+   "ch": 1
+  },
+  "A.keylock": {
+   "type": "button",
+   "msg": "note",
+   "num": 16,
+   "ch": 1
+  },
+  "A.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 34,
+   "ch": 1
+  },
+  "A.loopin": {
+   "type": "button",
+   "msg": "note",
+   "num": 4,
+   "ch": 1
+  },
+  "A.loopout": {
+   "type": "button",
+   "msg": "note",
+   "num": 5,
+   "ch": 1
+  },
+  "A.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 5,
+   "ch": 1
+  },
+  "A.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 24,
+   "ch": 1
+  },
+  "A.reloop": {
+   "type": "button",
+   "msg": "note",
+   "num": 6,
+   "ch": 1
+  },
+  "A.scratch": {
+   "type": "button",
+   "msg": "note",
+   "num": 21,
+   "ch": 1
+  },
+  "A.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 18,
+   "ch": 1
+  },
+  "A.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 4,
+   "ch": 1
+  },
+  "B.bass": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 6,
+   "ch": 2
+  },
+  "B.bend+": {
+   "type": "button",
+   "msg": "note",
+   "num": 20,
+   "ch": 2
+  },
+  "B.bend-": {
+   "type": "button",
+   "msg": "note",
+   "num": 19,
+   "ch": 2
+  },
+  "B.cue": {
+   "type": "button",
+   "msg": "note",
+   "num": 28,
+   "ch": 2
+  },
+  "B.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 23,
+   "ch": 2
+  },
+  "B.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 7,
+   "ch": 2
+  },
+  "B.hot1": {
+   "type": "button",
+   "msg": "note",
+   "num": 8,
+   "ch": 2
+  },
+  "B.hot2": {
+   "type": "button",
+   "msg": "note",
+   "num": 9,
+   "ch": 2
+  },
+  "B.hot3": {
+   "type": "button",
+   "msg": "note",
+   "num": 10,
+   "ch": 2
+  },
+  "B.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 2,
+   "ch": 2
+  },
+  "B.keylock": {
+   "type": "button",
+   "msg": "note",
+   "num": 16,
+   "ch": 2
+  },
+  "B.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 35,
+   "ch": 2
+  },
+  "B.loopin": {
+   "type": "button",
+   "msg": "note",
+   "num": 4,
+   "ch": 2
+  },
+  "B.loopout": {
+   "type": "button",
+   "msg": "note",
+   "num": 5,
+   "ch": 2
+  },
+  "B.mid": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 5,
+   "ch": 2
+  },
+  "B.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 24,
+   "ch": 2
+  },
+  "B.reloop": {
+   "type": "button",
+   "msg": "note",
+   "num": 6,
+   "ch": 2
+  },
+  "B.scratch": {
+   "type": "button",
+   "msg": "note",
+   "num": 21,
+   "ch": 2
+  },
+  "B.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 18,
+   "ch": 2
+  },
+  "B.treble": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 4,
+   "ch": 2
+  }
+ }
+}

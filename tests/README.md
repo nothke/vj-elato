@@ -47,6 +47,8 @@ Scenarios:
 - **picture** – a link to a picture in the URL tab loads as a still on WebGL, shows in the preview, takes a deck look,
   has no scrub bar, a reloaded player gets it back, and an animated GIF plays its frames and holds on pause.
 - **scrub** – dragging the scrub bar keeps a picture on screen, playing or paused, and ends where the bar was let go.
+- **catalog** – a simulated Pioneer DDJ-400: only the list, that controller's file and the reference for its roles are
+  fetched; fader and crossfader obey it; a knob that counts around 64 is recognised from what it sends.
 - **setup** – the guided setup with a simulated controller built unlike the Mixtrack (other channel, a knob that
   counts around 64, one that counts backwards, faders the other way round): every control is learnt, a control already
   taken is refused, the file is saved, and the open controller page takes it up and obeys it.

@@ -1,0 +1,111 @@
+{
+ "device": "Soundless joyMIDI",
+ "match": [
+  "Soundless",
+  "Soundless joyMIDI"
+ ],
+ "untested": true,
+ "source": "message numbers from the Mixxx mapping Soundless_joyMIDI.midi.xml (mixxx.org)",
+ "led": {
+  "on": 127,
+  "off": 0
+ },
+ "roles": "reference",
+ "notes": [
+  "Not tried on the unit. Written by tools/import_mixxx.py from the facts in Mixxx's mapping: which message each control sends. Roles are the reference ones (midi/numark-mixtrack-pro.json).",
+  "If a control does nothing or the wrong thing, run the guided setup (midi-setup.html): what it writes takes the place of this file.",
+  "Found by the name of a script function, so less sure: A.cuebtn, A.jog, A.load, A.play, A.reloop, A.scratch, A.sync, B.cuebtn, B.jog, B.load, B.play, B.reloop, B.scratch, B.sync."
+ ],
+ "controls": {
+  "xfader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 1,
+   "ch": 1
+  },
+  "A.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 38,
+   "ch": 1
+  },
+  "A.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 14,
+   "ch": 1
+  },
+  "A.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 85,
+   "ch": 1
+  },
+  "A.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 39,
+   "ch": 1
+  },
+  "A.reloop": {
+   "type": "button",
+   "msg": "note",
+   "num": 69,
+   "ch": 1
+  },
+  "A.scratch": {
+   "type": "button",
+   "msg": "note",
+   "num": 44,
+   "ch": 1
+  },
+  "A.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 37,
+   "ch": 1
+  },
+  "B.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 42,
+   "ch": 1
+  },
+  "B.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 15,
+   "ch": 1
+  },
+  "B.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 89,
+   "ch": 1
+  },
+  "B.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 43,
+   "ch": 1
+  },
+  "B.reloop": {
+   "type": "button",
+   "msg": "note",
+   "num": 73,
+   "ch": 1
+  },
+  "B.scratch": {
+   "type": "button",
+   "msg": "note",
+   "num": 48,
+   "ch": 1
+  },
+  "B.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 41,
+   "ch": 1
+  }
+ }
+}

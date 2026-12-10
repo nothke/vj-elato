@@ -1,0 +1,183 @@
+{
+ "device": "Numark Mixtrack (Pro) 3",
+ "match": [
+  "Mixtrack 3",
+  "Mixtrack Pro 3"
+ ],
+ "untested": true,
+ "source": "message numbers from the Mixxx mapping Numark-Mixtrack-3.midi.xml (mixxx.org)",
+ "led": {
+  "on": 127,
+  "off": 0
+ },
+ "roles": "reference",
+ "notes": [
+  "Not tried on the unit. Written by tools/import_mixxx.py from the facts in Mixxx's mapping: which message each control sends. Roles are the reference ones (midi/numark-mixtrack-pro.json).",
+  "If a control does nothing or the wrong thing, run the guided setup (midi-setup.html): what it writes takes the place of this file.",
+  "Found by the name of a script function, so less sure: A.bend+, A.bend-, A.cuebtn, A.fader, A.jog, A.load, A.loopin, A.loopout, A.play, A.reloop, A.sync, B.bend+, B.bend-, B.cuebtn, B.fader, B.jog, B.load, B.loopin, B.loopout, B.play, B.reloop, B.sync, browse.press, browse.turn."
+ ],
+ "controls": {
+  "browse.press": {
+   "type": "button",
+   "msg": "note",
+   "num": 18,
+   "ch": 1
+  },
+  "browse.turn": {
+   "type": "encoder",
+   "msg": "cc",
+   "num": 23,
+   "ch": 1
+  },
+  "cuegain": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 8,
+   "ch": 1
+  },
+  "cuemix": {
+   "type": "knob",
+   "msg": "cc",
+   "num": 9,
+   "ch": 1
+  },
+  "xfader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 7,
+   "ch": 1
+  },
+  "A.bend+": {
+   "type": "button",
+   "msg": "note",
+   "num": 5,
+   "ch": 2
+  },
+  "A.bend-": {
+   "type": "button",
+   "msg": "note",
+   "num": 4,
+   "ch": 2
+  },
+  "A.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 3,
+   "ch": 2
+  },
+  "A.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 5,
+   "ch": 2
+  },
+  "A.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 17,
+   "ch": 2
+  },
+  "A.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 16,
+   "ch": 1
+  },
+  "A.loopin": {
+   "type": "button",
+   "msg": "note",
+   "num": 19,
+   "ch": 2
+  },
+  "A.loopout": {
+   "type": "button",
+   "msg": "note",
+   "num": 20,
+   "ch": 2
+  },
+  "A.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 1,
+   "ch": 2
+  },
+  "A.reloop": {
+   "type": "button",
+   "msg": "note",
+   "num": 21,
+   "ch": 2
+  },
+  "A.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 2,
+   "ch": 2
+  },
+  "B.bend+": {
+   "type": "button",
+   "msg": "note",
+   "num": 5,
+   "ch": 3
+  },
+  "B.bend-": {
+   "type": "button",
+   "msg": "note",
+   "num": 4,
+   "ch": 3
+  },
+  "B.cuebtn": {
+   "type": "button",
+   "msg": "note",
+   "num": 3,
+   "ch": 3
+  },
+  "B.fader": {
+   "type": "fader",
+   "msg": "cc",
+   "num": 5,
+   "ch": 3
+  },
+  "B.jog": {
+   "type": "jog",
+   "msg": "cc",
+   "num": 17,
+   "ch": 3
+  },
+  "B.load": {
+   "type": "button",
+   "msg": "note",
+   "num": 17,
+   "ch": 1
+  },
+  "B.loopin": {
+   "type": "button",
+   "msg": "note",
+   "num": 19,
+   "ch": 3
+  },
+  "B.loopout": {
+   "type": "button",
+   "msg": "note",
+   "num": 20,
+   "ch": 3
+  },
+  "B.play": {
+   "type": "button",
+   "msg": "note",
+   "num": 1,
+   "ch": 3
+  },
+  "B.reloop": {
+   "type": "button",
+   "msg": "note",
+   "num": 21,
+   "ch": 3
+  },
+  "B.sync": {
+   "type": "button",
+   "msg": "note",
+   "num": 2,
+   "ch": 3
+  }
+ }
+}

@@ -32,7 +32,14 @@ export function createMidi(api) {
   function attach() {
     if (state.status === 'virtual') return;          // a device set by hand (tests) is not replaced by what the ports say
     const ins = [...state.access.inputs.values()], outs = [...state.access.outputs.values()];
-    const dev = (api.devices || []).find((d) => ins.some((p) => d.match.some((m) => (p.name || '').toLowerCase().includes(m.toLowerCase()))));
+    // Of the device files a port's name answers to, the one set up by hand wins, then the one that
+    // names the most of it ("Mixtrack Pro 3" before "Mixtrack Pro").
+    let dev = null, best = -1;
+    for (const d of api.devices || []) for (const m of d.match) {
+      if (!ins.some((p) => (p.name || '').toLowerCase().includes(m.toLowerCase()))) continue;
+      const score = (d.by === 'guided setup' ? 1000 : 0) + m.length;
+      if (score > best) { best = score; dev = d; }
+    }
     // The browser reports every change of every port, also our own opening of them (Firefox on
     // Linux: twenty in a row at start). Same ports as before: nothing to attach again.
     const sig = [...ins, ...outs].map((p) => `${p.type}:${p.id}:${p.state}`).join('|');
@@ -103,7 +110,14 @@ export function createMidi(api) {
 
   // How an endless knob counts: 1..3 clockwise and 127..125 back (the Mixtrack), or around 64
   // (`rel: 'offset'`: 65 = one step clockwise, 63 = one back); `reverse` for one built the other way.
-  const ticks = (v, c) => { const t = c && c.rel === 'offset' ? v - 64 : (v <= 63 ? v : v - 128); return c && c.reverse ? -t : t; };
+  // A device file that does not say (those made from other programs' data cannot know) is read
+  // from what arrives: a knob that sends 65 or 63 counts around 64, since read the other way that
+  // would be sixty steps in one message. Once seen, it holds for the control.
+  const ticks = (v, c) => {
+    if (c && !c.rel && v > 32 && v < 96) c.rel = 'offset';
+    const t = c && c.rel === 'offset' ? v - 64 : (v <= 63 ? v : v - 128);
+    return c && c.reverse ? -t : t;
+  };
 
   function onRelative(id, role, val) {
     const t = ticks(val, state.device.controls[id]); if (!t) return;
