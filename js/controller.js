@@ -2,6 +2,7 @@ import { createBus } from './bus.js';
 import { loadCatalogs, destockdAll, destockdCollection, spelunkrAll, miaAll, miaCollection, miaFromApi, fmtBytes, fmtTime } from './catalog.js';
 import { supportsFolders, pickFolder, restoreFolder, requestAccess, scanFolder, scanServer, getFile, localThumb, saveCollections, COLLECTIONS_FILE } from './library.js';
 import { Stage, DEFAULT_PARAMS, DEFAULT_MASTER } from './stage.js';
+import { beatsNow } from './gl.js';
 import { createLog } from './log.js';
 import { createMidi } from './midi.js';
 import { createLightShow } from './lightshow.js';
@@ -180,6 +181,37 @@ function setMaster(key, value) {
   persist();
 }
 bindInputs(document, 'data-master', setMaster);
+
+// ---------- tempo ----------
+// The music's tempo is tapped in by hand: the taps of a run (one that pauses for two seconds
+// starts anew) give the beats a minute, from the first to the last of up to eight, and the last
+// tap is where a beat falls. One tap alone only moves the beat, which is how a tempo that has
+// drifted off the music is put back on it. What goes by the beat (the strobe) reads both.
+const tapBtn = $('#tap'), bpmField = $('#bpm');
+let taps = [];
+function setTempo(bpm, beatAt) {
+  if (bpm != null) setMaster('bpm', Math.round(Math.max(40, Math.min(240, bpm)) * 10) / 10);
+  if (beatAt != null) setMaster('beatAt', beatAt);
+  showTempo();
+}
+function showTempo() { if (document.activeElement !== bpmField) bpmField.value = state.master.bpm; }
+function tapTempo() {
+  const now = Date.now();
+  if (taps.length && now - taps[taps.length - 1] > 2000) taps = [];
+  taps.push(now); if (taps.length > 8) taps.shift();
+  setTempo(taps.length > 1 ? 60000 * (taps.length - 1) / (now - taps[0]) : null, now);
+  if (taps.length === 4) log.info('tempo.tap', `${state.master.bpm} BPM`);
+}
+tapBtn.addEventListener('click', tapTempo);
+bpmField.addEventListener('change', () => { const v = parseFloat(bpmField.value); if (v > 0) setTempo(v, null); bpmField.blur(); });
+$('#bpm-half').addEventListener('click', () => setTempo(state.master.bpm / 2, null));
+$('#bpm-double').addEventListener('click', () => setTempo(state.master.bpm * 2, null));
+// the tap button blinks on the beat, stronger on every fourth, so the tempo can be checked against the music by eye
+setInterval(() => {
+  const b = beatsNow(state.master), on = state.master.beatAt > 0 && ((b % 1) + 1) % 1 < 0.2;
+  tapBtn.classList.toggle('beat', on); tapBtn.classList.toggle('bar', on && ((Math.floor(b) % 4) + 4) % 4 === 0);
+}, 30);
+window.vjTempo = { tap: tapTempo, set: setTempo };          // for tests
 $('#master-reset').addEventListener('click', () => {
   for (const input of $$('.master-params [data-master]')) {
     const key = input.dataset.master;
@@ -200,6 +232,7 @@ function syncInputs() {
     showGenControls(name);
   }
   for (const input of $$('[data-master]')) setInput(input, state.master[input.dataset.master]);
+  showTempo();
   const { scale, ...rest } = state.master; preview.setMaster(rest);
   $('#live-preview').checked = state.live; preview.setEnabled(state.live);
 }
@@ -513,6 +546,7 @@ document.addEventListener('keydown', (e) => {
   if ((e.key === 'i' || e.key === 'I') && !e.ctrlKey && !e.metaKey && !e.altKey) setBar(!document.body.classList.contains('bar-off'));
   if (e.key === '1') toggleDeck('A');
   if (e.key === '2') toggleDeck('B');
+  if ((e.key === 't' || e.key === 'T') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.matches('input[type=number]')) tapTempo();
   if (e.key === 'b' || e.key === 'B') { const cb = $('#blackout'); cb.checked = !cb.checked; setMaster('blackout', cb.checked); }
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     if (e.target.matches('input[type=range]')) return;
@@ -1403,6 +1437,7 @@ const midi = createMidi({
   setParam: (d, k, v) => { const input = $(`[data-param=${k}]`, deckEls[d]); if (input) setInput(input, v); setParam(d, k, v); },
   paramRange, masterRange,
   fx: fxTurn, fxPress, fxTarget,
+  tap: () => tapTempo(),
   fxCancel: (d) => !!fx.open && fx.open.side === d && fxClose(),          // DELETE while that side's dropdown is open only shuts it
   // a control the device file does not know: named on the MIDI pill and in the log, so its number can be added
   unmapped: (msg, ch, num) => { log.info('midi.unmapped', `${msg} ${num} on channel ${ch}`); midiPill.textContent = `unmapped ${msg} ${num}`; },

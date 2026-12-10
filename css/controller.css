@@ -171,6 +171,13 @@ section { min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 #lightshow .xfade { flex-wrap: wrap; }
 #show-canvas { width: 100%; max-width: 600px; aspect-ratio: 1.3333; background: #0b0b0e; border-radius: 6px; display: block; }
 .master-params { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+/* the tempo: tap button (it blinks on the beat), the number, half and double */
+.tempo { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.tempo input { width: 62px; font: inherit; color: var(--text, #e6e6ea); background: #18181c; border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; user-select: text; }
+.tempo button { padding: 3px 9px; }
+.tempo #tap { font-weight: 700; min-width: 64px; }
+.tempo #tap.beat { background: var(--accent); color: #111; border-color: var(--accent); }
+.tempo #tap.beat.bar { box-shadow: 0 0 0 2px var(--accent); }
 
 @media (max-width: 900px) {
   main { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }

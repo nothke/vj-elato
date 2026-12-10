@@ -47,6 +47,14 @@ Streamed clips cannot be read by WebGL on the web version: neither Destockd's CD
 
 Keys on the controller: `1`/`2` play-pause A/B, `←`/`→` crossfader, `B` blackout, `I` hide or show the top bar (hidden, only warnings and an active blackout stay in the bottom-left corner). On the player: `F` fullscreen, `H` hide the overlay, `B` blackout.
 
+### Tempo
+
+The master effects hold the music's tempo: tap the **tap** button (or key T) on the beat, four times or more, or type
+the number; **half** and **double** correct a tempo tapped at the wrong multiple. One tap alone moves the beat without
+changing the tempo, for when it has drifted off the music. The button blinks on the beat, stronger on every fourth.
+**Strobe on beat** ties the strobe to it: one blink every 4, 2 or 1 beats, or 2, 4 or 8 a beat, each starting on a
+beat. It works on streamed decks too. Nothing listens to the music: the tempo is what was tapped.
+
 ## Offline and portable
 
 The portable copy is one self-contained folder that runs from anywhere: any folder on any disk, a USB stick, the stick's root. It may be renamed and moved. Your clips go in its `clips` folder, streams the proxy fetched in `clips/cache`, session logs in `logs`; nothing is written outside the folder and nothing is installed.

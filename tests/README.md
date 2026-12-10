@@ -18,7 +18,7 @@ Scenarios:
   change the picture, the TV set slides, rolls and breaks up a paused picture, the VHS
   tape, the CRT tube with its tube types and colour fringes, and the feedback blur, vanishing point and key each change it, and a
   reset leaves it untouched, each of the 26 deck looks (palette, edges, halftone … colour cast)
-  changes it and leaves it untouched at zero, LED wall and halftone layer, strobe blinks, the crossfader is linear, reset fx resets,
+  changes it and leaves it untouched at zero, LED wall and halftone layer, strobe blinks, four taps set the tempo and the strobe tied to it blinks by the beat, the crossfader is linear, reset fx resets,
   the generators tab lists sixteen generators with thumbnails, each draws a moving picture, a paused one holds still and
   answers its slider and a deck look, the text generator draws what is typed, the preview's CSS videos are cut off at
   the output pane, and a second player window is named on the pill.

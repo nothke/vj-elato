@@ -800,6 +800,17 @@ void main() {
 // linear fade is what you expect: 50 % shows half of each. With the other
 // blends both decks contribute all the way through, so both are at full
 // strength in the middle and only the outer halves fade.
+// Is the strobe letting the picture through right now? By the beat when a tempo is set and the
+// strobe is tied to it: lit for the first half of every blink, and a blink starts on a beat.
+// Otherwise at the strobe slider's own rate (time: seconds on the page's clock).
+export function strobeLit(master, time) {
+  const per = master.strobeBeat || 0;
+  if (per > 0 && master.bpm > 0) return (beatsNow(master) / per % 1 + 1) % 1 < 0.5;
+  const s = master.strobe || 0;
+  return s > 0 ? (time * s) % 1 < 0.5 : true;
+}
+// beats since the tapped one, whole and fraction
+export const beatsNow = (master, at = Date.now()) => (at - (master.beatAt || 0)) / 60000 * (master.bpm || 120);
 export function crossfadeWeights(x, blend) {
   x = Math.min(1, Math.max(0, x || 0));
   if (!blend || blend === 'normal') return [1 - x, x];
@@ -1212,8 +1223,7 @@ export function createRenderer(canvas) {
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.enable(gl.SCISSOR_TEST);
     gl.useProgram(outProg.p);
-    const strobe = master.strobe || 0;
-    const gain = strobe > 0 ? ((time * strobe) % 1 < 0.5 ? 1 : 0) : 1;
+    const gain = strobeLit(master, time) ? 1 : 0;
     if (panes.out) blit(shown, panes.out, gain, false, master);
     if (panes.A) blit(deckFbo.A.t, panes.A, 1, true);
     if (panes.B) blit(deckFbo.B.t, panes.B, 1, true);

@@ -184,6 +184,20 @@ async def smoke(ctx, check, logs):
         shots.append(mean(gray(await player.screenshot()))); await player.wait_for_timeout(70 * i)
     check("strobe blinks the output", min(shots) < 2 and max(shots) > 10, shots)
     await ctrl.evaluate(SET_MASTER, ["strobe", "0"])
+    # tempo: four taps half a second apart are 120 BPM; the strobe tied to it blinks by the beat with its slider at zero
+    await ctrl.evaluate("document.querySelector('#tap').scrollIntoView({ block: 'center' })"); await ctrl.screenshot(path=os.path.join(OUT, "tempo.png"))
+    await ctrl.click("#tap")      # the button itself, then three more taps timed inside the page: a click from here takes its own uneven time
+    await ctrl.evaluate("new Promise((done) => { let t0 = 0, n = 0; const go = () => { if (!n) t0 = performance.now(); window.vjTempo.tap(); if (++n < 4) setTimeout(go, Math.max(0, t0 + n * 500 - performance.now())); else done(); }; setTimeout(go, 2100); })")
+    bpm = float(await ctrl.evaluate("document.querySelector('#bpm').value"))
+    await ctrl.evaluate("(() => { const el = document.querySelector('[data-master=strobeBeat]'); el.value = '1'; el.dispatchEvent(new Event('change', { bubbles: true })); el.dispatchEvent(new Event('input', { bubbles: true })); })()"); await ctrl.wait_for_timeout(300)
+    shots = []
+    for i in range(10):
+        shots.append(mean(gray(await player.screenshot()))); await player.wait_for_timeout(60 * i)
+    await ctrl.wait_for_timeout(2300); await ctrl.click("#tap"); await ctrl.wait_for_timeout(200)
+    bpm2 = float(await ctrl.evaluate("document.querySelector('#bpm').value"))
+    await ctrl.click("#bpm-double"); bpm3 = float(await ctrl.evaluate("document.querySelector('#bpm').value")); await ctrl.click("#bpm-half")
+    check("four taps set the tempo, the strobe tied to it blinks by the beat, one tap alone leaves the tempo, double doubles it", abs(bpm - 120) < 6 and min(shots) < 2 and max(shots) > 10 and bpm2 == bpm and abs(bpm3 - 2 * bpm) < 0.2, [bpm, shots, bpm2, bpm3])
+    await ctrl.evaluate("(() => { const el = document.querySelector('[data-master=strobeBeat]'); el.value = '0'; el.dispatchEvent(new Event('change', { bubbles: true })); el.dispatchEvent(new Event('input', { bubbles: true })); })()")
     await ctrl.evaluate(SET_MASTER, ["crossfade", "0.3"]); await ctrl.wait_for_timeout(500)
     op = await ctrl.evaluate("document.querySelector('#pvB').style.opacity")
     check("crossfader is linear for normal blend (B at 30 %)", abs(float(op) - 0.3) < 0.02, op)

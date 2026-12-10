@@ -14,7 +14,7 @@
 // times out leaves the current picture untouched and reports the error, so a
 // bad link never turns the projector black.
 
-import { createRenderer, crossfadeWeights, rotateFill } from './gl.js';
+import { createRenderer, crossfadeWeights, rotateFill, strobeLit } from './gl.js';
 import { TV_DEFAULTS } from './tv.js';
 import { GEN_DEFAULTS, GEN_BY_ID, drawText, drawLogo } from './generators.js';
 
@@ -30,6 +30,10 @@ export const DEFAULT_PARAMS = {
 };
 export const DEFAULT_MASTER = {
   crossfade: 0, blackout: false, feedback: 0, fbZoom: 1, fbRotate: 0, fbHue: 0, strobe: 0, scale: 0.75,
+  // The tempo, tapped in by hand: beats a minute, and the moment of one beat (on the computer's
+  // clock, which the player and the preview share, so both blink together). strobeBeat: the
+  // strobe goes by the beat, one blink every so many beats (0 = by the strobe slider's own rate).
+  bpm: 120, beatAt: 0, strobeBeat: 0,
   fbKey: 0, fbX: 0, fbY: 0, fbTilt: 0, fbBlur: 0,     // feedback: luma key, vanishing point, camera tilt, blur in the loop
   vhs: 0, vhsTrack: 0,                                // worn tape and its mistracking band
   crt: 0, crtCurve: 0, crtType: 0, crtConv: 0,        // picture tube: scanlines and mask, bulge, kind of tube, convergence error
@@ -473,8 +477,7 @@ export class Stage {
     this._raf = requestAnimationFrame((t) => this._frame(t));
     if (!this.enabled) return;
     // strobe for CSS-mode decks: blink the video layer itself
-    const strobe = this.master.strobe || 0;
-    const lit = strobe > 0 ? ((now / 1000 * strobe) % 1 < 0.5) : true;
+    const lit = strobeLit(this.master, now / 1000);
     for (const name of ['A', 'B']) {
       const v = this.videos[name];
       if (this.decks[name].mode === 'css') v.style.visibility = lit ? '' : 'hidden';
