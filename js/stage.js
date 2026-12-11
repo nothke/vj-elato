@@ -17,7 +17,7 @@
 import { createRenderer, crossfadeWeights, rotateFill, strobeLit, beatsNow } from './gl.js';
 import { TV_DEFAULTS } from './tv.js';
 import { GEN_DEFAULTS, GEN_BY_ID, drawText, drawLogo } from './generators.js';
-import { hillShape } from './flight.js';
+import { hillShape, ground } from './flight.js';
 
 export const DEFAULT_PARAMS = {
   opacity: 1, speed: 1, loop: true, fit: 'contain', blend: 'normal',
@@ -335,12 +335,20 @@ export class Stage {
     if (fc) { const k = Math.min(0.25, (performance.now() - fc.at) / 1000); cam = { pos: fc.pos.map((v, i) => v + fc.vel[i] * k), rot: fc.rot, fade: fc.fade }; }
     const res = g.res ? Math.min(1, Math.max(0.1, p.genRes ?? GEN_DEFAULTS.genRes)) : 1;
     const hills = g.flight ? hillShape(p) : null;
-    return { id: d.gen.id, time: this._genTime(name), a: p.genA, b: p.genB, c: p.genC, image, cam, res, hills };
+    // its HUD (hud.js), drawn into the picture over the hills unless its slider is off
+    let hud = null;
+    if (cam && (p.flightHud ?? GEN_DEFAULTS.flightHud)) {
+      hud = { pos: cam.pos, rot: cam.rot, vel: fc.vel, agl: cam.pos[1] - ground(cam.pos[0], cam.pos[2], hills), alpha: fc.alpha, stall: fc.stall, grounded: fc.grounded,
+        real: fc.real, input: fc.input, time: performance.now() / 1000 };
+    }
+    return { id: d.gen.id, time: this._genTime(name), a: p.genA, b: p.genB, c: p.genC, image, cam, res, hills, hud };
   }
-  // A pose of the plane of a deck's flight generator (flight.js): { pos, rot, vel, fade }.
+  // A pose of the plane of a deck's flight generator (flight.js): { pos, rot, vel, fade }, and for
+  // its HUD { alpha, stall, grounded, real, input }.
   setFlight(name, m) {
     const g = this.decks[name] && this.decks[name].gen;
-    if (g && g.id === 'flight') g.cam = { pos: m.pos, rot: m.rot, vel: m.vel || [0, 0, 0], fade: m.fade || 0, at: performance.now() };
+    if (g && g.id === 'flight') g.cam = { pos: m.pos, rot: m.rot, vel: m.vel || [0, 0, 0], fade: m.fade || 0, at: performance.now(),
+      alpha: m.alpha || 0, stall: !!m.stall, grounded: !!m.grounded, real: !!m.real, input: m.input || {} };
   }
   // A still of a generator for its library card, as a data URL ('' without WebGL).
   genThumb(id, w = 160, h = 90) {

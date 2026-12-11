@@ -1130,7 +1130,16 @@ async def flight(ctx, check, logs):
     tall = gray(await player.screenshot()); fade = await ctrl.evaluate("window.vjFlight.A.plane.state.fade")
     await ctrl.evaluate(SET_PARAM, ["A", "genD", "0.5"]); await ctrl.wait_for_timeout(300)
     check("the terrain sliders are there and reshape the hills, without wrecking the plane",
-          names == ["haze", "sun", "colour", "height", "frequency", "roughness", "water", "resolution", "controls"] and diff(full, tall) > 1 and fade == 0, [names, diff(full, tall), fade])
+          names == ["haze", "sun", "colour", "height", "frequency", "roughness", "water", "resolution", "controls", "hud"] and diff(full, tall) > 1 and fade == 0, [names, diff(full, tall), fade])
+    # the HUD: green lines drawn into the picture, on by default, gone with its slider off
+    def hud_green(png):
+        from PIL import Image
+        return sum(1 for r, g, b in Image.open(io.BytesIO(png)).convert("RGB").getdata() if g > r + 70 and g > b + 40)
+    on = hud_green(await player.screenshot())
+    await ctrl.evaluate(SET_PARAM, ["A", "flightHud", "0"]); await ctrl.wait_for_timeout(500)
+    off = hud_green(await player.screenshot())
+    await ctrl.evaluate(SET_PARAM, ["A", "flightHud", "1"]); await ctrl.wait_for_timeout(300)
+    check("the flight HUD draws its green lines on the player, and its slider takes them away", on > 500 and off < on / 10, [on, off])
     before = await ctrl.evaluate(params)
     plane = "(() => { const p = window.vjFlight.A.plane; return { inp: { ...p.input }, spin: p.state.spin, f: p.state.f }; })()"
     await send("A.pitch", 0); await send("A.mid", 0); await send("A.bass", 127)      # the pitch fader is inverted on this unit: 0 is its + end, nose up
@@ -1152,11 +1161,11 @@ async def flight(ctx, check, logs):
     check("the plane climbs with the pitch fader pulled towards you (the player is shown it)", (await ctrl.evaluate(plane))["f"][1] > 0.3 and max(g1) > 30, await ctrl.evaluate(plane))
     # realistic controls: the mid knob held off centre rolls the plane round and round instead of holding a bank
     bank = "(() => { const s = window.vjFlight.A.plane.state; return Math.atan2(-s.r[1], s.u[1]); })()"
-    shown = await ctrl.evaluate("!document.querySelector('.deck[data-deck=A] .flight-only').classList.contains('hidden')")
+    shown = await ctrl.evaluate("!document.querySelector('.deck[data-deck=A] [data-param=flightReal]').closest('label').classList.contains('hidden')")
     await send("A.pitch", 64); await send("A.mid", 0)
     await ctrl.wait_for_timeout(1500)
     arcade = [abs(await ctrl.evaluate(bank)) for _ in range(5)]
-    await ctrl.evaluate("(() => { const i = document.querySelector('.deck[data-deck=A] .flight-only input'); i.value = 1; i.dispatchEvent(new Event('input')); })()"); await ctrl.wait_for_timeout(100)
+    await ctrl.evaluate("(() => { const i = document.querySelector('.deck[data-deck=A] [data-param=flightReal]'); i.value = 1; i.dispatchEvent(new Event('input')); })()"); await ctrl.wait_for_timeout(100)
     real = await ctrl.evaluate("window.vjFlight.A.plane.input.real")
     banks = []
     for _ in range(20): banks.append(abs(await ctrl.evaluate(bank))); await ctrl.wait_for_timeout(100)
@@ -1174,7 +1183,7 @@ async def flight(ctx, check, logs):
     await ctrl.wait_for_timeout(9000)
     flying = await ctrl.evaluate("(() => { const s = window.vjFlight.A.plane.state; return [s.grounded, s.speed, s.vel[1], s.fade]; })()")
     await send("A.pitch", 64)
-    await ctrl.evaluate("(() => { const i = document.querySelector('.deck[data-deck=A] .flight-only input'); i.value = 0; i.dispatchEvent(new Event('input')); })()")
+    await ctrl.evaluate("(() => { const i = document.querySelector('.deck[data-deck=A] [data-param=flightReal]'); i.value = 0; i.dispatchEvent(new Event('input')); })()")
     check("realistic: a restart lines up on a runway; on it the plane rolls under power and lifts off with the stick pulled",
           lined[0] == 0 and lined[1] is False and lined[2] == 1 and rolling[0] is True and rolling[1] > 8 and rolling[2] == 0 and flying[0] is False and flying[2] > 0 and flying[3] == 0,
           [lined, rolling, flying])

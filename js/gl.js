@@ -17,6 +17,7 @@
 import { createTv, TIMING } from './tv.js';
 import { GEN_BY_ID, genShader } from './generators.js';
 import { DEFAULT_HILLS } from './flight.js';
+import { hudSegments } from './hud.js';
 
 const VERT = `#version 300 es
 precision highp float;
@@ -968,6 +969,63 @@ export function createRenderer(canvas) {
     }
     return genProgs[id];
   }
+  // The flight generator's HUD (hud.js): its line segments as thin quads, each vertex its point and
+  // where it lies across the line (-1..1) for a soft edge, drawn over the hills into fbo.
+  const HUD_VERT = `#version 300 es
+in vec2 pos; in float across;
+uniform float aspect;
+out float vAcross;
+void main() { vAcross = across; gl_Position = vec4(pos.x / aspect, pos.y, 0.0, 1.0); }`;
+  const HUD_FRAG = `#version 300 es
+precision mediump float;
+in float vAcross; out vec4 o;
+uniform vec3 col; uniform float soft;
+void main() { float a = 1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross)); o = vec4(col * a, a); }`;
+  let hudProg = null, hudVao = null, hudBuf = null, hudData = new Float32Array(0);
+  function drawHud(fbo, h) {
+    if (hudProg === null) {
+      try {
+        const p = gl.createProgram();
+        gl.attachShader(p, compile(gl.VERTEX_SHADER, HUD_VERT)); gl.attachShader(p, compile(gl.FRAGMENT_SHADER, HUD_FRAG));
+        gl.bindAttribLocation(p, 0, 'pos'); gl.bindAttribLocation(p, 1, 'across');
+        gl.linkProgram(p);
+        if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+        hudProg = { p, u: uniformsOf(p) };
+        hudVao = gl.createVertexArray(); hudBuf = gl.createBuffer();
+        gl.bindVertexArray(hudVao); gl.bindBuffer(gl.ARRAY_BUFFER, hudBuf);
+        gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 12, 0);
+        gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 12, 8);
+      } catch (e) { console.error('HUD shader failed', e); hudProg = false; }
+    }
+    if (!hudProg) return;
+    const aspect = fbo.w / fbo.h, segs = hudSegments(h, aspect), n = segs.length / 4;
+    // a line about a 320th of the height wide (at least a pixel and a bit), half a pixel more each side for the soft edge
+    const px = 2 / fbo.h, widthPx = Math.max(1.2, fbo.h / 320), hw = (widthPx / 2 + 0.5) * px;
+    if (hudData.length < n * 18) hudData = new Float32Array(n * 18 * 1.5 | 0);
+    let k = 0;
+    for (let i = 0; i < segs.length; i += 4) {
+      let x0 = segs[i], y0 = segs[i + 1], x1 = segs[i + 2], y1 = segs[i + 3];
+      const len = Math.hypot(x1 - x0, y1 - y0) || 1e-6, dx = (x1 - x0) / len * hw, dy = (y1 - y0) / len * hw;
+      x0 -= dx; y0 -= dy; x1 += dx; y1 += dy;                // capped ends: the corners of a polyline meet
+      const nx = -dy, ny = dx;
+      for (const [x, y, a] of [[x0 + nx, y0 + ny, 1], [x0 - nx, y0 - ny, -1], [x1 + nx, y1 + ny, 1], [x1 + nx, y1 + ny, 1], [x0 - nx, y0 - ny, -1], [x1 - nx, y1 - ny, -1]]) {
+        hudData[k++] = x; hudData[k++] = y; hudData[k++] = a;
+      }
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo.fb);
+    gl.viewport(0, 0, fbo.w, fbo.h);
+    gl.bindVertexArray(hudVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, hudBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, hudData.subarray(0, k), gl.STREAM_DRAW);
+    gl.useProgram(hudProg.p);
+    gl.uniform1f(hudProg.u.aspect, aspect);
+    gl.uniform3f(hudProg.u.col, 0.35, 1.0, 0.5);
+    gl.uniform1f(hudProg.u.soft, Math.min(1, 1 / (hw / px)));
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.drawArrays(gl.TRIANGLES, 0, k / 3);
+    gl.disable(gl.BLEND);
+    gl.bindVertexArray(vao);
+  }
   // g: { id, time, a, b, c, image?: { el, w, h, stamp } }; slot: whose picture texture to use
   function drawGen(fbo, slot, g) {
     const prog = GEN_BY_ID[g.id] ? genProgram(g.id) : null;
@@ -1081,8 +1139,27 @@ export function createRenderer(canvas) {
     if (old.w !== w || old.h !== h) { gl.deleteTexture(old.t); gl.deleteFramebuffer(old.fb); genFbo[name] = target(w, h); }
     return genFbo[name];
   }
+  // The HUD is part of the generator's picture, so the deck's looks bend it with the hills, but drawn
+  // at the render size: a picture drawn smaller is first scaled up into hudFbo (one blit), and the
+  // lines go on that, sharp and readable however low the generator's resolution.
+  const hudFbo = { A: null, B: null };
+  function withHud(name, fbo, hud) {
+    if (fbo.w === W && fbo.h === H) { drawHud(fbo, hud); return fbo.t; }
+    let t = hudFbo[name];
+    if (!t || t.w !== W || t.h !== H) { if (t) { gl.deleteTexture(t.t); gl.deleteFramebuffer(t.fb); } t = hudFbo[name] = target(W, H); }
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fbo.fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, t.fb);
+    gl.blitFramebuffer(0, 0, fbo.w, fbo.h, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+    drawHud(t, hud);
+    return t.t;
+  }
   function drawDeck(name, params, has, time, gen) {
-    if (has && gen) has = drawGen(genTarget(name, gen.res), name, gen);
+    let genTex = null;
+    if (has && gen) {
+      const g = genTarget(name, gen.res);
+      has = drawGen(g, name, gen);
+      genTex = has && gen.hud ? withHud(name, g, gen.hud) : g.t;
+    }
     const fbo = deckFbo[name];
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo.fb);
     gl.viewport(0, 0, W, H);
@@ -1091,7 +1168,7 @@ export function createRenderer(canvas) {
     const prog = deckProgram(params);
     gl.useProgram(prog.p);
     const u = prog.u;
-    const src = gen ? genFbo[name].t : videoTex[name];
+    const src = gen ? genTex : videoTex[name];
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src); gl.uniform1i(u.tex, 0);
     // glow, light rays, glass and rim light read small mip levels of the picture: build them, this frame's, while one is on
     const mips = (params.glow || 0) > 0 || (params.rays || 0) > 0 || (params.glass || 0) > 0 || (params.rim || 0) > 0;

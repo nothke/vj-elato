@@ -17,7 +17,7 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const bus = createBus('controller');
 // "reset fx" on a deck puts every control back except loop and fit; on the master it
 // leaves the crossfader, blackout and render size alone.
-const KEEP_ON_RESET = new Set(['loop', 'fit', 'genA', 'genB', 'genC', 'genD', 'genE', 'genF', 'genG', 'genRes', 'flightReal', 'genText']);   // a generator's sliders shape the source, they are not effects
+const KEEP_ON_RESET = new Set(['loop', 'fit', 'genA', 'genB', 'genC', 'genD', 'genE', 'genF', 'genG', 'genRes', 'flightReal', 'flightHud', 'genText']);   // a generator's sliders shape the source, they are not effects
 const KEEP_ON_MASTER_RESET = new Set(['crossfade', 'blackout', 'scale']);
 const STORE_KEY = 'vj-elato-controller';
 
@@ -164,7 +164,7 @@ function showGenControls(name) {
   $$('.gen-label', el).forEach((s, i) => { s.textContent = g.params[i] || ''; if (i >= 3) s.closest('label').classList.toggle('hidden', !g.params[i]); });      // past the third only the ones it names
   $('.gen-text', el).classList.toggle('hidden', g.uses !== 'text');
   $('.gen-res', el).classList.toggle('hidden', !g.res);
-  $('.flight-only', el).classList.toggle('hidden', !g.flight);
+  $$('.flight-only', el).forEach((l) => l.classList.toggle('hidden', !g.flight));
 }
 function command(cmd, name) {
   bus.send(cmd, { deck: name });

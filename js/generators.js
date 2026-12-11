@@ -16,7 +16,8 @@ import { ISF_GENERATORS } from './generators-isf.js';
 // scaled up: a heavy one (flight) starts low, for old graphics hardware.
 // genD..genG: four more sliders, for a generator that names more than three `params` (flight's hills).
 // flightReal: flight's controls, 0 arcade, 1 realistic (the controller's plane flies them; the stages ignore it).
-export const GEN_DEFAULTS = { genA: 0.5, genB: 0.5, genC: 0.5, genD: 0.5, genE: 0.5, genF: 0.5, genG: 0.5, genRes: 0.25, flightReal: 0, genText: 'VJ ELATO' };
+// flightHud: flight's head-up display (hud.js), 0 off, 1 on.
+export const GEN_DEFAULTS = { genA: 0.5, genB: 0.5, genC: 0.5, genD: 0.5, genE: 0.5, genF: 0.5, genG: 0.5, genRes: 0.25, flightReal: 0, flightHud: 1, genText: 'VJ ELATO' };
 
 const HEAD = `#version 300 es
 precision highp float;

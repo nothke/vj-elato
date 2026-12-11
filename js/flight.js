@@ -274,8 +274,12 @@ export function createFlight() {
   }
 
   // The camera: the plane's axes. rot is the shader's mat3, columns right, up, forward.
+  // With it what the HUD (hud.js) shows that only the plane knows: angle of attack, stall, wheels on
+  // the ground, which controls, and where the pitch fader, the mid knob and the throttle sit.
   function pose() {
-    return { pos: s.pos, rot: [...s.r, ...s.u, ...s.f], vel: s.vel, fade: s.fade };
+    return { pos: s.pos, rot: [...s.r, ...s.u, ...s.f], vel: s.vel, fade: s.fade,
+      alpha: input.real ? s.alpha : 0, stall: !!(input.real && s.stall), grounded: !!(input.real && s.grounded), real: !!input.real,
+      input: { pitch: input.pitch, turn: input.turn, throttle: input.throttle } };
   }
 
   return { input, roll, step, pose, restart, setHills, state: s };
