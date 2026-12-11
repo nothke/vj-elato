@@ -308,6 +308,25 @@ async def smoke(ctx, check, logs):
           order == ["genA", "genB", "g_xRings", "genC"] and len(looks_) > 20 and all(r == [22, "11px", True] for r in looks_), [order, sorted(set(map(str, looks_)))])
     await pick("houndstooth"); await ctrl.wait_for_timeout(700)
     check("our own generators keep their three sliders and have further settings too: houndstooth's cloth colour", r3 == [["g_xCloth", "color"]] and has3 and diff(h0, h1) > 1, [r3, has3, diff(h0, h1)])
+    # cross effects: the other deck acting on this one. Deck B still holds a stream the browser cannot read: they are greyed out
+    off = "document.querySelector('.deck[data-deck=A] [data-param=crossKey]').disabled"
+    await pick("tunnel"); await ctrl.wait_for_timeout(900)
+    greyed = await ctrl.evaluate(off)
+    await ctrl.evaluate("document.querySelector(\"#results .card[data-key='gen:bars'] button[data-deck=B]\").click()"); await ctrl.wait_for_timeout(1500)
+    await ctrl.evaluate(CLICK_CMD, ["A", "pause"]); await ctrl.evaluate(CLICK_CMD, ["B", "pause"]); await ctrl.evaluate(SET_MASTER, ["crossfade", "0"]); await ctrl.wait_for_timeout(900)
+    usable = not await ctrl.evaluate(off)
+    c0 = gray(await player.screenshot()); cross = {}
+    # deck B is faded out entirely and has no pane on the player: it is drawn all the same while deck A reads it
+    for k, v in (("crossKey", "0.5"), ("crossKey", "-0.5"), ("crossPush", "1"), ("crossTint", "1")):
+        await ctrl.evaluate(SET_PARAM, ["A", k, v]); await ctrl.wait_for_timeout(500)
+        shot = await player.screenshot(); g = gray(shot)
+        if k == "crossTint": open(os.path.join(OUT, "cross_tint.png"), "wb").write(shot)
+        cross[k + v] = [round(diff(c0, g), 2), round(mean(g) / max(mean(c0), 1), 2)]
+        await ctrl.evaluate(SET_PARAM, ["A", k, "0"])
+    await ctrl.wait_for_timeout(400); c1 = gray(await player.screenshot())
+    check("the other deck cuts, pushes and tints this one though it is faded out itself; the cut shows part of the picture, the bright part or the dark; at rest nothing is changed",
+          greyed and usable and all(d > 1 for d, _ in cross.values()) and 0.1 < cross["crossKey0.5"][1] < 0.92 and 0.1 < cross["crossKey-0.5"][1] < 0.92 and diff(c0, c1) < 0.5,
+          [greyed, usable, cross, diff(c0, c1)])
     await ctrl.screenshot(path=os.path.join(OUT, "smoke_controller.png"))
     await player.screenshot(path=os.path.join(OUT, "smoke_player.png"))
     # a video shown by CSS (not readable by WebGL) is cut off at the output pane, however it is turned or zoomed

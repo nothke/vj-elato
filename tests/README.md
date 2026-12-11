@@ -17,7 +17,7 @@ Scenarios:
   plays on WebGL, a Destockd stream falls back to the CSS layer, deck and master effects
   change the picture, the TV set slides, rolls and breaks up a paused picture, the VHS
   tape, its detail rim on its own, the camera smear on a brightened picture, the CRT tube with its tube types and colour fringes, and the feedback blur, vanishing point and key each change it, and a
-  reset leaves it untouched, each of the 32 deck looks (palette, edges, halftone … displace)
+  reset leaves it untouched, each of the 32 deck looks (palette, edges, halftone … displace), the three cross effects (the other deck pushes, cuts and tints this one, with its own effects on; greyed out while the other deck is empty or a stream)
   changes it and leaves it untouched at zero, LED wall and halftone layer, strobe blinks, four taps set the tempo and the strobe tied to it blinks by the beat, the crossfader is linear, reset fx resets,
   the generators tab lists the sixteen generators and the thirteen made from ISF shaders with thumbnails, every ISF one draws and answers its first slider, a generator's settings show as rows (colour, switch, choice, point) that change the picture and sit in the knobs' list, a knob on a colour turns its hue, each draws a moving picture, a paused one holds still and
   answers its slider and a deck look, the text generator draws what is typed, the preview's CSS videos are cut off at

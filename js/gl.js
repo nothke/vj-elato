@@ -30,6 +30,7 @@ const DECK_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv; out vec4 o;
 uniform sampler2D tex;
+uniform sampler2D otherTex;   // the other deck as it was last drawn, its own effects on it: what the cross effects read
 uniform vec2 texSize, outSize;
 uniform float fitCover, zoom, saturate, contrast, brightness, time;
 uniform vec2 crop;          // fraction trimmed from each side (x) and top/bottom (y): 0.125 removes 4:3 pillarbox bars
@@ -55,6 +56,9 @@ uniform vec2 crop;          // fraction trimmed from each side (x) and top/botto
 //   tiles       cut into tiles that swap places, dealt anew every second
 //   lens        a smeared lens: light blooms through the smudges, the rest hazes over
 //   displace    pushed about by its own brightness: above zero sideways, below zero up and down
+//   crossPush, crossKey, crossTint   the other deck acting on this one: its brightness and colour push this picture
+//               about; this picture shows only where the other is bright (below zero: where it is dark); this
+//               picture takes the other's colour and keeps its own brightness
 /*LOOKS*/
 
 // 5x5 glyphs, sparse to dense: space . : - + = o % @ #  (bit = row * 5 + column, row 0 on top)
@@ -254,6 +258,11 @@ void main() {
   if ((ca > ta) != (fitCover > 0.5)) s.x = ca / ta; else s.y = ta / ca;
   vec2 t = (uv - 0.5) * s + 0.5;
 
+  vec4 oth = vec4(0.0);
+  if (crossPush != 0.0 || crossKey != 0.0 || crossTint > 0.0) oth = textureLod(otherTex, vUv, 0.0);   // the other deck at this place on the screen
+  if (crossPush != 0.0) {           // sideways by how bright the other deck is here, up and down by how warm or cold; nothing where it is empty
+    t += vec2((luma(oth.rgb) - 0.5) / ta, (oth.r - oth.b) * 0.6) * oth.a * crossPush * 0.3;
+  }
   if (displace != 0.0) {            // every point is read from a little way off, further the brighter or darker it is than mid-grey
     float lum = luma(sampleTex(t).rgb) - 0.5;
     t += (displace > 0.0 ? vec2(1.0 / ta, 0.0) : vec2(0.0, 1.0)) * lum * displace * 0.25;
@@ -462,7 +471,16 @@ void main() {
   }
   if (grain > 0.0) col += (hash(scr + floor(time * 24.0) * 7.31) - 0.5) * 0.6 * grain;
   col = mix(col, 1.0 - col, invert);
-  o = vec4(clamp(col, 0.0, 1.0), 1.0);
+  if (crossTint > 0.0) {            // the other deck's colour at this deck's brightness
+    float lo = luma(oth.rgb);
+    col = mix(col, clamp(oth.rgb / max(lo, 0.04) * luma(col), 0.0, 1.0), crossTint * oth.a);
+  }
+  float keep = 1.0;
+  if (crossKey != 0.0) {            // cut to the other deck's shape: the further the slider, the brighter (or darker) the other has to be for this one to show
+    float lo = luma(oth.rgb) * oth.a, level = abs(crossKey) * 0.9;
+    keep = smoothstep(level - 0.1, level + 0.1, crossKey > 0.0 ? lo : 1.0 - lo);
+  }
+  o = vec4(clamp(col, 0.0, 1.0), keep);
 }`;
 
 // The deck shader is compiled in variants. Direct3D evaluates much of a look's code even while its
@@ -473,7 +491,7 @@ void main() {
 const DECK_LOOKS = {
   float: ['rotate', 'hue', 'invert', 'pixelate', 'rgbShift', 'posterize', 'threshold', 'blur', 'halftone', 'dither', 'ledWall', 'ripple',
     'spiral', 'glitch', 'ascii', 'riso', 'warp', 'stretchGrid', 'interference', 'grain', 'fisheye', 'radialBlur', 'stretch', 'lumalines',
-    'scanMod', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast', 'relief', 'drift', 'bump', 'hatch', 'tiles', 'lens', 'displace'],
+    'scanMod', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast', 'relief', 'drift', 'bump', 'hatch', 'tiles', 'lens', 'displace', 'crossPush', 'crossKey', 'crossTint'],
   int: ['mirror', 'kaleido', 'palette', 'edges'],
 };
 const LOOK_NAMES = [...DECK_LOOKS.float, ...DECK_LOOKS.int];
@@ -1239,7 +1257,10 @@ export function createRenderer(canvas) {
     gl.uniform1f(u.glitch, params.glitch || 0);
     gl.uniform1i(u.palette, params.palette || 0);
     gl.uniform1i(u.edges, params.edges || 0);
-    for (const k of ['ascii', 'riso', 'warp', 'stretchGrid', 'interference', 'grain', 'radialBlur', 'stretch', 'lumalines', 'scanMod', 'fisheye', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast', 'relief', 'drift', 'bump', 'hatch', 'tiles', 'lens', 'displace']) gl.uniform1f(u[k], params[k] || 0);
+    for (const k of ['ascii', 'riso', 'warp', 'stretchGrid', 'interference', 'grain', 'radialBlur', 'stretch', 'lumalines', 'scanMod', 'fisheye', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast', 'relief', 'drift', 'bump', 'hatch', 'tiles', 'lens', 'displace', 'crossPush', 'crossKey', 'crossTint']) gl.uniform1f(u[k], params[k] || 0);
+    // the other deck's finished picture, for the cross effects: this frame's when that deck was drawn first (A before B), else the last one's
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, deckFbo[name === 'A' ? 'B' : 'A'].t); gl.uniform1i(u.otherTex, 1);
+    gl.activeTexture(gl.TEXTURE0);
     gl.uniform1f(u.time, time % 3600);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }

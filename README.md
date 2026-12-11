@@ -50,6 +50,13 @@ Keys on the controller: `1`/`2` play-pause A/B, `←`/`→` crossfader, `B` blac
 
 Six looks came from going through the ISF filter list and writing our own version of what was missing: **colour drift** (red and blue wander off the green), **wandering lens** (a lens drifting over the picture, magnifying or pinching), **crosshatch** (pen hatching, denser where it is darker), **shuffled tiles**, **dirty lens** (light blooming through smears, with a haze) and **displace** (the picture pushed about by its own brightness).
 
+Three effects at the end of each deck's list let **the other deck act on this one**: **other pushes** (this picture is
+pushed about by the other's brightness and colour), **other cuts** (this picture shows only where the other is bright,
+or, left of the middle, where it is dark) and **other tints** (this picture takes the other's colour and keeps its own
+light and dark). The other deck is taken as it is drawn, with its own effects on, and it need not be visible itself: a
+deck faded out with the crossfader still acts. Both decks have to be drawn by WebGL; with a streamed "css only" deck on
+either side these three are greyed out.
+
 ### Fitting the output to the wall
 
 A projector that stands off to one side throws a trapezoid, and a screen is not always the shape of the picture. The
