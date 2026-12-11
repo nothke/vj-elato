@@ -2083,19 +2083,37 @@ window.vjFlight = flights;       // for tests
 const midiPill = $('#midi-status');
 midi.onChange((s) => {
   if (s.status === 'unknown' || s.status === 'connected') fromCatalog();          // a device file for what is plugged in, if there is one and it is not loaded yet
-  const text = { connected: s.name + (s.device && s.device.untested ? ' (untested map)' : ''), none: 'no midi device', unknown: 'unknown controller: set it up', denied: 'midi denied', unsupported: 'no web midi', off: 'midi' }[s.status] || s.status;
-  midiPill.textContent = text; midiPill.className = 'pill ' + (s.status === 'connected' ? 'on' : 'off');
+  const text = s.sim ? s.name : { connected: s.name + (s.device && s.device.untested ? ' (untested map)' : ''), none: 'no midi device', unknown: 'unknown controller: set it up', denied: 'midi denied', unsupported: 'no web midi', off: 'midi' }[s.status] || s.status;
+  midiPill.textContent = text; midiPill.className = 'pill ' + (s.status === 'connected' || s.sim ? 'on' : 'off');
   midiPill.title = s.status === 'connected' && s.device.untested ? `${s.device.device}: ${Object.keys(s.device.controls).length} controls, mapped from the Mixxx project's data and never tried on the unit. If a control does nothing or the wrong thing, click for the guided setup: what it learns takes this map's place.`
+    : s.sim ? `${s.name}: the on-screen controller (mixtrack.html). Click for an LED sweep.`
     : s.status === 'connected' ? `${s.name}: ${Object.keys(s.device.controls).length} controls mapped. Click for an LED sweep.`
     : s.status === 'unknown' ? `${(s.deviceNames || []).join(', ')}: the tool has no mapping for this controller. Click for the guided setup: it asks for each control in turn and takes a few minutes.`
     : 'Click to connect a MIDI controller';
   if (s.status === 'connected') log.info('midi.connected', s.name); else if (s.status === 'denied') log.warn('midi.denied', s.error || '');
 });
 midiPill.addEventListener('click', async () => {
-  if (midi.state.status === 'connected' && !midi.state.device.untested) { const n = await midi.sweep(); log.info('midi.sweep', `${n} LEDs`); }
+  if (midi.state.sim || (midi.state.status === 'connected' && !midi.state.device.untested)) { const n = await midi.sweep(); log.info('midi.sweep', `${n} LEDs`); }
   else if (midi.state.status === 'unknown' || midi.state.status === 'connected') window.open('midi-setup.html', 'vj-elato-setup');
   else midi.connect();
 });
+// The on-screen Mixtrack Pro (mixtrack.html, the sim button): it announces itself over the bus and
+// sends the bytes the unit would; the controller takes it as its device and sends the LEDs back.
+// It says hello again on every ping until it is taken, so a reloaded controller finds it.
+let simFile = null;
+bus.on('midisim-hello', async (m) => {
+  if (midi.state.sim && simFile === m.device) return;
+  try {
+    const dev = await midiFile(m.device);
+    simFile = m.device;
+    midi.useSim(dev, (data) => bus.send('midi-led', { data: [...data] }));
+    bus.send('midisim-taken', { device: m.device });
+    log.info('midi.sim', dev.device);
+  } catch (e) { log.warn('midi.sim', `${m.device}: ${e.message}`); }
+});
+bus.on('midi', (m) => { if (midi.state.sim && Array.isArray(m.data)) midi.handle(m.data); });
+bus.on('midisim-bye', () => { simFile = null; midi.dropSim(); });
+$('#sim-toggle').addEventListener('click', () => window.open('mixtrack.html', 'vj-elato-mixtrack', 'width=1180,height=600'));
 // Device files written by the guided setup (midi-setup.html): kept in this browser and, with the
 // local server, in the library folder. They come before the built-in ones, so a unit set up by
 // hand is used as its owner set it up. A setup finished in another tab is taken up at once.

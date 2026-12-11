@@ -247,6 +247,15 @@ is kept in the browser and, with the local server, in the library folder (`vj-el
 controller page uses it at once. It can be downloaded, and sent in so the next owner of that model needs no setup.
 Units that do not speak MIDI (some Traktor models) cannot be used. Tried with a simulated controller only.
 
+**Without the hardware.** The **sim** button in the controller's top bar opens `mixtrack.html`, an on-screen Mixtrack
+Pro in a window of its own. It sends the bytes the unit sends (the numbers come from its device file) and shows the
+lights the tool sends back, so everything above works as with the real unit: soft takeover, the shift layer, the
+flight controls, the LEDs and the idle light show. The MIDI pill reads "Numark MixTrack Pro (simulator)". Drag the faders
+and knobs; drag or scroll the encoders and jog wheels (touching a jog sends its touch note). A right-click or Ctrl-click
+latches a button down until it is clicked again, for holding scratch (shift) while turning something else with the
+mouse. Double-click centres a knob, the pitch faders or the crossfader. It talks to the controller over the same
+tab-to-tab channel as the player, so it must be open in the same browser; closing it hands back to the MIDI ports.
+
 ## Roadmap
 
 - Chroma key, LFO modulation of parameters

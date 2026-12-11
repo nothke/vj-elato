@@ -1531,7 +1531,45 @@ async def flight(ctx, check, logs):
     sat = (await ctrl.evaluate(params))["saturate"]
     check("with the flight generator gone, the knobs do their own jobs again", "A" not in await ctrl.evaluate("Object.keys(window.vjFlight)") and sat != before["saturate"], [sat, before["saturate"]])
 
-SCENARIOS = {"scenes": scenes, "autopilot": autopilot, "fit": fit, "sound": sound, "catalog": catalog, "setup": setup, "scrub": scrub, "picture": picture, "camera": camera, "smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "flight": flight, "lightshow": lightshow}
+async def midisim(ctx, check, logs):
+    """The on-screen Mixtrack Pro (mixtrack.html): the controller takes it as its MIDI device, its
+    fader and buttons drive the decks, the LEDs come back to it, and closing it lets it go."""
+    player, ctrl = await open_pages(ctx, logs)
+    sim = await ctx.new_page()
+    sim.on("pageerror", lambda e: logs.append(("sim", "pageerror", str(e)[:300])))
+    await sim.set_viewport_size({"width": 1200, "height": 680})
+    await sim.goto(BASE + "mixtrack.html")
+    await ctrl.wait_for_function("window.vjMidi.state.sim === true", timeout=10000)
+    pill = await ctrl.evaluate("document.querySelector('#midi-status').textContent")
+    await sim.wait_for_function("document.getElementById('status').className === 'on'", timeout=5000)
+    check("the simulator is taken as the controller's MIDI device", "simulator" in pill, pill)
+    box = lambda cid: sim.evaluate("(id) => { const r = window.vjSim.els[id].getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }", cid)
+    await ctrl.click(".tabs button[data-tab=gen]"); await ctrl.wait_for_selector("#results .card[data-key='gen:plasma']")
+    await ctrl.evaluate("document.querySelector(\"#results .card[data-key='gen:plasma'] button[data-deck=A]\").click()"); await ctrl.wait_for_timeout(1000)
+    x, y, w, h = await box("A.fader")
+    await sim.mouse.move(x + w / 2, y + 2); await sim.mouse.down()
+    for i in range(1, 11): await sim.mouse.move(x + w / 2, y + h * i / 10)
+    await sim.mouse.up(); await ctrl.wait_for_timeout(800)
+    op = float(await ctrl.evaluate("document.querySelector('.deck[data-deck=A] [data-param=opacity]').value"))
+    check("dragging the simulator's channel fader A down takes deck A's opacity down", op < 0.1, op)
+    lit = lambda cid: sim.evaluate("(id) => window.vjSim.els[id].classList.contains('lit')", cid)
+    led0 = await lit("A.play")
+    x, y, w, h = await box("A.play")
+    await sim.mouse.click(x + w / 2, y + h / 2); await ctrl.wait_for_timeout(800)
+    led1 = await lit("A.play")
+    check("the simulator's play button pauses deck A and its LED follows", led0 is True and led1 is False, [led0, led1])
+    await sim.mouse.click(x + w / 2, y + h / 2); await ctrl.wait_for_timeout(500)
+    x, y, w, h = await box("A.scratch")
+    await sim.mouse.click(x + w / 2, y + h / 2, button="right"); await ctrl.wait_for_timeout(300)
+    shift = await ctrl.evaluate("window.vjMidi.state.shift.A")
+    await sim.mouse.click(x + w / 2, y + h / 2); await ctrl.wait_for_timeout(300)
+    unshift = await ctrl.evaluate("window.vjMidi.state.shift.A")
+    check("a right-click latches the simulator's scratch button down (the shift layer) until clicked again", shift is True and unshift is False, [shift, unshift])
+    await sim.close(); await ctrl.wait_for_timeout(500)
+    gone = await ctrl.evaluate("[window.vjMidi.state.sim, document.querySelector('#midi-status').textContent]")
+    check("closing the simulator lets it go", gone[0] is False and "simulator" not in gone[1], gone)
+
+SCENARIOS = {"scenes": scenes, "autopilot": autopilot, "fit": fit, "sound": sound, "catalog": catalog, "setup": setup, "scrub": scrub, "picture": picture, "camera": camera, "smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "flight": flight, "midisim": midisim, "lightshow": lightshow}
 
 async def run(names, keep):
     from playwright.async_api import async_playwright

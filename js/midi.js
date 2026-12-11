@@ -269,12 +269,29 @@ export function createMidi(api) {
   function useDevice(dev) {
     state.device = dev; state.byMsg.clear(); state.output = null; state.inputs = [];
     for (const [id, c] of Object.entries(dev.controls)) state.byMsg.set(`${c.msg}:${c.ch || 1}:${c.num}`, id);
-    state.status = 'virtual'; state.name = dev.device + ' (virtual)'; emit();
+    state.sim = false; state.status = 'virtual'; state.name = dev.device + ' (virtual)'; emit();
+  }
+
+  // The on-screen Mixtrack (mixtrack.html): a device without ports whose lights are its own. Its
+  // messages come in through handle(); what led() sends goes to send(bytes), so the LEDs, the
+  // self-test and the idle light show reach it as they would the hardware.
+  function useSim(dev, send, name) {
+    useDevice(dev);
+    state.output = { send };
+    state.sim = true; state.name = name || dev.device + ' (simulator)';
+    state.leds.clear(); emit(); refreshLeds();
+  }
+  // The simulator closed: back to the ports, where a real device may be waiting.
+  function dropSim() {
+    if (!state.sim) return;
+    state.sim = false; state.device = null; state.byMsg.clear(); state.output = null; state.leds.clear();
+    state.status = 'off'; emit();
+    if (state.access) { state.portSig = null; attach(); } else connect();
   }
 
   state.lastInput = Date.now(); state.show = false; state.ledLog = null;
   return {
-    connect, state, refreshLeds, allLeds, handle, useDevice, setLeds, flush, disengage,
+    connect, state, refreshLeds, allLeds, handle, useDevice, useSim, dropSim, setLeds, flush, disengage,
     rescan: () => { if (state.access && state.status !== 'virtual') { state.portSig = null; attach(); } },      // the device files changed: look at the ports again
     onChange: (f) => listeners.add(f),
     // the LED self-test: light every button in turn so the user sees which ones the device drives

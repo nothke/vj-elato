@@ -76,6 +76,9 @@ Scenarios:
   the shift layer, the jog wheel turning the picture past 180 degrees and on, the fill factor of a turned picture,
   and the browse knob walking the tabs, then one line of search box, collections and clips, opening the collections and a clip's buttons with press, BACK,
   LOAD A, a mouse click opening a clip, the collections list by mouse and keyboard (type a name, Enter, Escape); the tabs stay in one row and their arrows scroll them.
+- **midisim** – the on-screen Mixtrack Pro (`mixtrack.html`): the controller takes it as its MIDI device; its channel
+  fader takes deck A's opacity down, its play button pauses the deck and the LED follows, a right-click latches scratch
+  (shift) until clicked again, and closing the page lets it go.
 - **logging** – a load and a failed load from both pages and the server's own header land in the
   session file in the tool folder's `logs`, nothing is written above that folder, and there is no status chatter.
 
