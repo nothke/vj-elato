@@ -1130,16 +1130,21 @@ async def flight(ctx, check, logs):
     tall = gray(await player.screenshot()); fade = await ctrl.evaluate("window.vjFlight.A.plane.state.fade")
     await ctrl.evaluate(SET_PARAM, ["A", "genD", "0.5"]); await ctrl.wait_for_timeout(300)
     check("the terrain sliders are there and reshape the hills, without wrecking the plane",
-          names == ["haze", "sun", "colour", "height", "frequency", "roughness", "water", "resolution", "controls", "hud"] and diff(full, tall) > 1 and fade == 0, [names, diff(full, tall), fade])
+          names == ["haze", "sun", "colour", "height", "frequency", "roughness", "water", "resolution", "controls", "hud", "hud hue"] and diff(full, tall) > 1 and fade == 0, [names, diff(full, tall), fade])
     # the HUD: green lines drawn into the picture, on by default, gone with its slider off
     def hud_green(png):
         from PIL import Image
         return sum(1 for r, g, b in Image.open(io.BytesIO(png)).convert("RGB").getdata() if g > r + 70 and g > b + 40)
     on = hud_green(await player.screenshot())
-    await ctrl.evaluate(SET_PARAM, ["A", "flightHud", "0"]); await ctrl.wait_for_timeout(500)
+    await ctrl.evaluate(SET_PARAM, ["A", "hudLight", "0"]); await ctrl.wait_for_timeout(500)
     off = hud_green(await player.screenshot())
-    await ctrl.evaluate(SET_PARAM, ["A", "flightHud", "1"]); await ctrl.wait_for_timeout(300)
-    check("the flight HUD draws its green lines on the player, and its slider takes them away", on > 500 and off < on / 10, [on, off])
+    await ctrl.evaluate(SET_PARAM, ["A", "hudLight", "1"]); await ctrl.wait_for_timeout(500)
+    white = hud_green(await player.screenshot())
+    await ctrl.evaluate(SET_PARAM, ["A", "hudLight", "0.5"]); await ctrl.evaluate(SET_PARAM, ["A", "hudHue", "0.0"]); await ctrl.wait_for_timeout(500)
+    red = sum(1 for r, g, b in __import__("PIL.Image", fromlist=["Image"]).open(io.BytesIO(await player.screenshot())).convert("RGB").getdata() if r > g + 70 and r > b + 40)
+    await ctrl.evaluate(SET_PARAM, ["A", "hudHue", "0.37"]); await ctrl.wait_for_timeout(300)
+    check("the flight HUD draws green lines on the player at half light, none at 0, white ones at 1, and its hue turns them red",
+          on > 500 and off < on / 10 and white < on / 4 and red > on / 2, [on, off, white, red])
     before = await ctrl.evaluate(params)
     plane = "(() => { const p = window.vjFlight.A.plane; return { inp: { ...p.input }, spin: p.state.spin, f: p.state.f }; })()"
     await send("A.pitch", 0); await send("A.mid", 0); await send("A.bass", 127)      # the pitch fader is inverted on this unit: 0 is its + end, nose up

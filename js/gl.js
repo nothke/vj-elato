@@ -979,8 +979,8 @@ void main() { vAcross = across; gl_Position = vec4(pos.x / aspect, pos.y, 0.0, 1
   const HUD_FRAG = `#version 300 es
 precision mediump float;
 in float vAcross; out vec4 o;
-uniform vec3 col; uniform float soft;
-void main() { float a = 1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross)); o = vec4(col * a, a); }`;
+uniform vec3 col; uniform float soft, alpha;
+void main() { float a = (1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross))) * alpha; o = vec4(col * a, a); }`;
   let hudProg = null, hudVao = null, hudBuf = null, hudData = new Float32Array(0);
   function drawHud(fbo, h) {
     if (hudProg === null) {
@@ -1019,7 +1019,11 @@ void main() { float a = 1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross)); o = vec
     gl.bufferData(gl.ARRAY_BUFFER, hudData.subarray(0, k), gl.STREAM_DRAW);
     gl.useProgram(hudProg.p);
     gl.uniform1f(hudProg.u.aspect, aspect);
-    gl.uniform3f(hudProg.u.col, 0.35, 1.0, 0.5);
+    // its light: up to 0.5 the colour, more and more opaque; past it, the colour washing out to white
+    const light = h.light ?? 0.5, hue = (((h.hue ?? 0.37) % 1) + 1) % 1, white = Math.max(0, light * 2 - 1);
+    const col = [0, 2 / 3, 1 / 3].map((o) => { const k = Math.min(1, Math.max(0, Math.abs(((hue + o) % 1) * 6 - 3) - 1)); return 1 - 0.65 * (1 - k); });      // hsv(hue, 0.65, 1)
+    gl.uniform3f(hudProg.u.col, ...col.map((c) => c + (1 - c) * white));
+    gl.uniform1f(hudProg.u.alpha, Math.min(1, light * 2));
     gl.uniform1f(hudProg.u.soft, Math.min(1, 1 / (hw / px)));
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.drawArrays(gl.TRIANGLES, 0, k / 3);

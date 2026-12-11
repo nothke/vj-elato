@@ -335,11 +335,12 @@ export class Stage {
     if (fc) { const k = Math.min(0.25, (performance.now() - fc.at) / 1000); cam = { pos: fc.pos.map((v, i) => v + fc.vel[i] * k), rot: fc.rot, fade: fc.fade }; }
     const res = g.res ? Math.min(1, Math.max(0.1, p.genRes ?? GEN_DEFAULTS.genRes)) : 1;
     const hills = g.flight ? hillShape(p) : null;
-    // its HUD (hud.js), drawn into the picture over the hills unless its slider is off
+    // its HUD (hud.js), drawn into the picture over the hills unless its light is down to 0
     let hud = null;
-    if (cam && (p.flightHud ?? GEN_DEFAULTS.flightHud)) {
+    const light = Math.min(1, Math.max(0, p.hudLight ?? GEN_DEFAULTS.hudLight));
+    if (cam && light > 0) {
       hud = { pos: cam.pos, rot: cam.rot, vel: fc.vel, agl: cam.pos[1] - ground(cam.pos[0], cam.pos[2], hills), alpha: fc.alpha, stall: fc.stall, grounded: fc.grounded,
-        real: fc.real, input: fc.input, time: performance.now() / 1000 };
+        real: fc.real, input: fc.input, time: performance.now() / 1000, light, hue: p.hudHue ?? GEN_DEFAULTS.hudHue };
     }
     return { id: d.gen.id, time: this._genTime(name), a: p.genA, b: p.genB, c: p.genC, image, cam, res, hills, hud };
   }
