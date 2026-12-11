@@ -49,6 +49,12 @@ uniform vec2 crop;          // fraction trimmed from each side (x) and top/botto
 //   glass, rim  the picture's brightness taken as relief: refracted through it; lit from the side
 //   relief      embossed like pressed metal: each scanline loses its slow brightness, the rest is overdriven over grey
 //   colorCast   a coloured gel, the slider picks the colour
+//   drift       the three colours come apart and wander, each its own way
+//   bump        a lens wandering over the picture: above zero it magnifies, below zero it pinches
+//   hatch       drawn in pen: the darker a place, the more directions of hatching cross it
+//   tiles       cut into tiles that swap places, dealt anew every second
+//   lens        a smeared lens: light blooms through the smudges, the rest hazes over
+//   displace    pushed about by its own brightness: above zero sideways, below zero up and down
 /*LOOKS*/
 
 // 5x5 glyphs, sparse to dense: space . : - + = o % @ #  (bit = row * 5 + column, row 0 on top)
@@ -203,6 +209,11 @@ void main() {
     float k = fisheye > 0.0 ? fisheye * 4.0 : fisheye * 0.8;
     d *= (1.0 + k * dot(d, d)) / (1.0 + k * 0.25);
   }
+  if (bump != 0.0) {                // a lens a third of the picture wide, drifting round it on a slow loop
+    vec2 at = vec2(0.3 * ca * sin(time * 0.31), 0.25 * sin(time * 0.47 + 1.3)), q = d - at;
+    float r = length(q) / 0.34;
+    if (r < 1.0) { float k = 1.0 - r * r; d = at + q * (1.0 - bump * 0.75 * k * k); }
+  }
   if (spiral != 0.0) {              // wrung around the middle, the rim held still
     float k = max(0.0, 1.0 - length(d) / 0.9);
     float a = spiral * 6.0 * k * k, sn = sin(a), cs = cos(a);
@@ -224,6 +235,15 @@ void main() {
   uv = d / vec2(ca, 1.0) + 0.5;
   if (mirror == 1 || mirror == 3) uv.x = 0.5 - abs(uv.x - 0.5);
   if (mirror == 2 || mirror == 3) uv.y = 0.5 - abs(uv.y - 0.5);
+  if (tiles > 0.0) {                // a grid of tiles; some of them, more as the slider rises, show another tile's piece, a few of those flipped
+    float n = floor(mix(3.0, 9.0, tiles)), tick = floor(time);
+    vec2 cells = vec2(n, max(2.0, floor(n / ca + 0.5))), id = floor(uv * cells), f = fract(uv * cells);
+    if (hash(id + tick * 13.7) < 0.25 + 0.6 * tiles) {
+      vec2 to = floor(vec2(hash(id + tick + 3.1), hash(id + tick + 9.4)) * cells);
+      if (hash(id + tick + 5.0) < 0.3) f.x = 1.0 - f.x;
+      uv = (to + f) / cells;
+    }
+  }
   if (pixelate > 0.0) {
     float n = mix(400.0, 8.0, pixelate);
     vec2 cells = vec2(n, n / ca);
@@ -234,6 +254,10 @@ void main() {
   if ((ca > ta) != (fitCover > 0.5)) s.x = ca / ta; else s.y = ta / ca;
   vec2 t = (uv - 0.5) * s + 0.5;
 
+  if (displace != 0.0) {            // every point is read from a little way off, further the brighter or darker it is than mid-grey
+    float lum = luma(sampleTex(t).rgb) - 0.5;
+    t += (displace > 0.0 ? vec2(1.0 / ta, 0.0) : vec2(0.0, 1.0)) * lum * displace * 0.25;
+  }
   vec2 glassG = vec2(0.0);
   if (glass > 0.0) {                // the picture seen through glass shaped like itself: each point is read a little down its own slope
     glassG = slopeAt(t, 0.012 * vec2(1.0 / ta, 1.0), 3.0);
@@ -277,6 +301,12 @@ void main() {
     c.r = sampleTex(t + sh).r;
     c.b = sampleTex(t - sh).b;
   }
+  if (drift > 0.0) {                // red and blue leave green behind and wander, with a lurch now and then
+    float tk = time * 0.9, kick = 1.0 + 2.5 * step(0.82, hash(vec2(floor(time * 6.0), 5.0)));
+    vec2 k = vec2(0.09 / ta, 0.05) * drift * kick;
+    c.r = sampleTex(t + (noise2(vec2(tk, 3.0)) - 0.5) * k).r;
+    c.b = sampleTex(t + (noise2(vec2(tk + 40.0, 9.0)) - 0.5) * k).b;
+  }
   if (blur > 0.0) {
     vec2 r = blur * 2.0 / outSize * s;          // output pixels -> picture uv, through the fit scale
     vec4 acc = vec4(0.0);
@@ -290,8 +320,21 @@ void main() {
   col = (col - 0.5) * contrast + 0.5;
   float l = luma(col);
   col = mix(vec3(l), col, saturate);
-  if (glow > 0.0 || rays > 0.0) {
+  if (glow > 0.0 || rays > 0.0 || lens > 0.0) {
     vec3 light = vec3(0.0);
+    if (lens > 0.0) {                 // smudges fixed to the screen, large and small: only through them does the light bloom, wide and soft
+      vec2 q = vUv * vec2(ca, 1.0), rad = 0.1 * vec2(1.0 / ta, 1.0);
+      float dirt = 0.0;               // seven round smears, each with its own place, size and thickness
+      for (float i = 0.0; i < 7.0; i++) {
+        float rr = 0.12 + 0.2 * hash(vec2(i, 4.1));
+        dirt += smoothstep(rr, rr * 0.35, length(q - vec2(hash(vec2(i, 1.3)) * ca, hash(vec2(i, 7.9))))) * (0.5 + 0.5 * hash(vec2(i, 2.2)));
+      }
+      vec3 acc = vec3(0.0);
+      float turn = hash(scr) * 6.2832, sn = sin(turn), cs = cos(turn);          // the ring of taps turned differently at every pixel: grain instead of blocks
+      for (int i = 0; i < 12; i++) acc += lightAt(t + mat2(cs, -sn, sn, cs) * TAPS[i] * rad * (0.6 + 0.8 * hash(scr + float(i))), 3.0, 0.35);
+      light += acc / 12.0 * dirt * 2.2 * lens;
+      col = mix(col, col * 0.85 + 0.12, 0.5 * lens);          // and a haze over everything
+    }
     if (glow > 0.0) {                 // bright areas bleed: a ring of soft taps near, a second one further out
       vec2 rad = (0.012 + 0.05 * glow) * vec2(1.0 / ta, 1.0);
       vec3 acc = vec3(0.0);
@@ -356,6 +399,17 @@ void main() {
     print += fine * 0.12 * (1.0 - 0.6 * paper);            // toner dust, stronger in the blacks
     col = mix(col, print, smoothstep(0.0, 0.12, photocopy));
   }
+  if (hatch > 0.0) {
+    // Pen on paper: four sets of diagonal lines, two each way, the second of each pair between the
+    // lines of the first. Light places get none, then one set after the other comes in as it darkens.
+    float sp = mix(5.0, 14.0, hatch) * k720, y = luma(col), aa = 1.2 / sp;
+    float u1 = (scr.x + scr.y) / sp, u2 = (scr.x - scr.y) / sp;
+    vec4 a = abs(fract(vec4(u1, u2, u1 + 0.5, u2 + 0.5)) - 0.5);
+    vec4 on = 1.0 - smoothstep(vec4(0.13), vec4(0.13 + aa), a);
+    vec4 need = smoothstep(vec4(0.82, 0.6, 0.4, 0.22) + 0.05, vec4(0.82, 0.6, 0.4, 0.22) - 0.05, vec4(y));
+    float ink = max(max(on.x * need.x, on.y * need.y), max(on.z * need.z, on.w * need.w));
+    col = mix(col, mix(vec3(0.95, 0.93, 0.88), vec3(0.08, 0.07, 0.1), ink), smoothstep(0.0, 0.15, hatch));
+  }
   if (edges > 0) {                  // brightness gradient over a 3-pixel cross
     vec2 e = 1.5 / outSize * s;
     vec2 g = vec2(luma(sampleTex(t + vec2(e.x, 0.0)).rgb) - luma(sampleTex(t - vec2(e.x, 0.0)).rgb),
@@ -419,7 +473,7 @@ void main() {
 const DECK_LOOKS = {
   float: ['rotate', 'hue', 'invert', 'pixelate', 'rgbShift', 'posterize', 'threshold', 'blur', 'halftone', 'dither', 'ledWall', 'ripple',
     'spiral', 'glitch', 'ascii', 'riso', 'warp', 'stretchGrid', 'interference', 'grain', 'fisheye', 'radialBlur', 'stretch', 'lumalines',
-    'scanMod', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast', 'relief'],
+    'scanMod', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast', 'relief', 'drift', 'bump', 'hatch', 'tiles', 'lens', 'displace'],
   int: ['mirror', 'kaleido', 'palette', 'edges'],
 };
 const LOOK_NAMES = [...DECK_LOOKS.float, ...DECK_LOOKS.int];
@@ -719,6 +773,55 @@ void main() {
   o = c * gain;
 }`;
 
+// The camera: an early CCD video camera's column smear, written from measurements of 1990s
+// night footage. A sensor of that time leaks
+// charge down the whole column a strong light sits in, so every light draws a faint line from
+// the top of the picture to the bottom. Three passes: what is bright enough to leak, in an eighth of the
+// size (each tap thresholded before it is averaged, or small lights would vanish); that added
+// up down each column into one row; and the picture with the row laid over it, each colour then
+// clipping on its own, so a blue light goes blue, cyan, white.
+const CAM_BRIGHT_FRAG = `#version 300 es
+precision highp float;
+in vec2 vUv; out vec4 o;
+uniform sampler2D tex;      // the mixed picture, premultiplied
+uniform vec2 texel;         // one pixel of it
+uniform float smear;        // the slider: the further up, the less bright a thing has to be to leak (film clips seldom reach white)
+void main() {
+  float level = 0.85 - 0.35 * smear;
+  vec3 sum = vec3(0.0);
+  for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
+    vec3 c = texture(tex, vUv + (vec2(float(i), float(j)) - 1.5) * 2.0 * texel).rgb;
+    float over = clamp((max(c.r, max(c.g, c.b)) - level) / 0.2, 0.0, 1.0);
+    sum += c * over * over;
+  }
+  o = vec4(sum / 16.0, 1.0);
+}`;
+const CAM_COLUMN_FRAG = `#version 300 es
+precision highp float;
+in vec2 vUv; out vec4 o;
+uniform sampler2D tex;      // CAM_BRIGHT_FRAG's picture
+void main() {
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < 64; i++) sum += texture(tex, vec2(vUv.x, (float(i) + 0.5) / 64.0)).rgb;
+  o = vec4(sqrt(sum / 64.0), 1.0);      // root: a small light is a small number, and the target has 8 bits
+}`;
+const CAM_FRAG = `#version 300 es
+precision highp float;
+in vec2 vUv; out vec4 o;
+uniform sampler2D tex, cols;      // the mixed picture; CAM_COLUMN_FRAG's row
+uniform float smear;
+void main() {
+  vec4 c = texture(tex, vUv);
+  vec3 leak = texture(cols, vec2(vUv.x, 0.5)).rgb;
+  leak *= leak;
+  float y = dot(leak, vec3(0.299, 0.587, 0.114));
+  // strong for a single light, levelling off where much of the column is bright: a bright picture keeps its shape
+  vec3 rgb = c.rgb + mix(leak, vec3(y), 0.5) * (2.0 * smear / (1.0 + 8.0 * y));
+  vec3 e = max(rgb - 0.8, 0.0);
+  rgb = min(rgb, 0.8) + 0.2 * (1.0 - exp(-e * 12.0));
+  o = vec4(rgb, max(c.a, max(rgb.r, max(rgb.g, rgb.b))));
+}`;
+
 // A worn VHS tape, drawn rather than simulated (NTSCRT's VCR stage records and plays
 // a real FM signal, which is far too heavy for live use): soft luma, colour smeared,
 // late and a line low, tape noise, line jitter, dropouts, the head-switching lines
@@ -730,6 +833,7 @@ precision highp int;
 in vec2 vUv; out vec4 o;
 uniform sampler2D tex;      // the mixed picture, premultiplied
 uniform float vhs, track, time;
+uniform float detail;       // the camera's detail circuit: a bright rim beside dark edges; works without the tape too
 uniform uint field;
 
 const float LINES = 240.0;
@@ -769,6 +873,15 @@ void main() {
   vec4 c0 = pic(uv);
   vec2 lw = vec2(vhs * 1.5 * px.x, 0.0);
   float Y = dot((c0.rgb * 2.0 + pic(uv - lw).rgb + pic(uv + lw).rgb) * 0.25, TO_Y);
+  // Detail: measured on 1990s camera footage, the rim is a third of the step and about 1.2 % of
+  // the width wide, with a faint echo further in; its dark side is weaker.
+  if (detail > 0.0) {
+    vec2 dw = vec2(0.006, 0.0);
+    float n1 = (dot(pic(uv - dw).rgb, TO_Y) + dot(pic(uv + dw).rgb, TO_Y)) * 0.5;
+    float n2 = (dot(pic(uv - dw * 2.0).rgb, TO_Y) + dot(pic(uv + dw * 2.0).rgb, TO_Y)) * 0.5;
+    float edge = detail * (0.9 * (Y - n1) + 0.3 * (n2 - n1));
+    Y = max(Y + (edge < 0.0 ? edge * 0.6 : edge), 0.0);
+  }
   vec2 iq = vec2(0.0);
   for (int i = 0; i < 5; i++) {
     vec3 s = pic(uv + vec2((float(i) - 3.0) * vhs * 5.0 * px.x, vhs * px.y)).rgb;
@@ -894,7 +1007,8 @@ export function createRenderer(canvas) {
   const mixProg = program(MIX_FRAG), outProg = program(OUT_FRAG), baseDeck = program(deckFrag(new Set()));
   const item = (frag, warm) => ({ frag, warm: !!warm, prog: null, job: null, failed: false });
   const fullDeck = item(() => deckFrag(null), true), vhsItem = item(() => VHS_FRAG, true), tvItem = item(() => TV_FRAG, true);
-  const later = [fullDeck, vhsItem, tvItem];
+  const camItems = [item(() => CAM_BRIGHT_FRAG, true), item(() => CAM_COLUMN_FRAG, true), item(() => CAM_FRAG, true)];
+  const later = [fullDeck, vhsItem, tvItem, ...camItems];
   let compiling = null, scrap = null;
   function want(it, urgent) {
     if (it.prog || it.failed || it === compiling || later.includes(it)) return;
@@ -1009,7 +1123,7 @@ export function createRenderer(canvas) {
     return out;
   }
 
-  let W = 0, H = 0, deckFbo = null, ping = null, pingIndex = 0, tvFbo = null, vhsFbo = null;
+  let W = 0, H = 0, deckFbo = null, ping = null, pingIndex = 0, tvFbo = null, vhsFbo = null, camFbo = null, camBright = null, camCols = null;
   // Internal render size (the framebuffers). The canvas itself may be larger
   // or smaller; panes are scaled on blit.
   function resize(w, h) {
@@ -1021,6 +1135,9 @@ export function createRenderer(canvas) {
     ping = [target(w, h), target(w, h)];
     tvFbo = target(w, h);
     vhsFbo = target(w, h);
+    camFbo = target(w, h);
+    camBright = target(Math.max(2, Math.ceil(w / 8)), Math.max(2, Math.ceil(h / 8)));
+    camCols = target(Math.max(2, Math.ceil(w / 8)), 1);
   }
   function setCanvasSize(w, h) {
     w = Math.max(2, Math.round(w)); h = Math.max(2, Math.round(h));
@@ -1081,7 +1198,7 @@ export function createRenderer(canvas) {
     const src = gen ? genFbo[name].t : videoTex[name];
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src); gl.uniform1i(u.tex, 0);
     // glow, light rays, glass and rim light read small mip levels of the picture: build them, this frame's, while one is on
-    const mips = (params.glow || 0) > 0 || (params.rays || 0) > 0 || (params.glass || 0) > 0 || (params.rim || 0) > 0;
+    const mips = (params.glow || 0) > 0 || (params.rays || 0) > 0 || (params.glass || 0) > 0 || (params.rim || 0) > 0 || (params.lens || 0) > 0;
     if (mips !== !!src._mips) { gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); src._mips = mips; }
     if (mips) gl.generateMipmap(gl.TEXTURE_2D);
     if (gen) gl.uniform2f(u.texSize, W, H); else gl.uniform2f(u.texSize, videoSize[name][0], videoSize[name][1]);
@@ -1112,7 +1229,7 @@ export function createRenderer(canvas) {
     gl.uniform1f(u.glitch, params.glitch || 0);
     gl.uniform1i(u.palette, params.palette || 0);
     gl.uniform1i(u.edges, params.edges || 0);
-    for (const k of ['ascii', 'riso', 'warp', 'stretchGrid', 'interference', 'grain', 'radialBlur', 'stretch', 'lumalines', 'scanMod', 'fisheye', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast', 'relief']) gl.uniform1f(u[k], params[k] || 0);
+    for (const k of ['ascii', 'riso', 'warp', 'stretchGrid', 'interference', 'grain', 'radialBlur', 'stretch', 'lumalines', 'scanMod', 'fisheye', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast', 'relief', 'drift', 'bump', 'hatch', 'tiles', 'lens', 'displace']) gl.uniform1f(u[k], params[k] || 0);
     gl.uniform1f(u.time, time % 3600);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
@@ -1133,6 +1250,34 @@ export function createRenderer(canvas) {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
+  // The mixed picture as an early CCD camera sees it, into camFbo.
+  function drawCam(src, master) {
+    const [bright, column, main] = camItems.map((it) => it.prog);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, camBright.fb);
+    gl.viewport(0, 0, camBright.w, camBright.h);
+    gl.useProgram(bright.p);
+    gl.uniform1i(bright.u.tex, 0); gl.uniform2f(bright.u.texel, 1 / W, 1 / H);
+    const smear = Math.min(1, Math.max(0, master.camSmear || 0));
+    gl.uniform1f(bright.u.smear, smear);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindTexture(gl.TEXTURE_2D, camBright.t);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, camCols.fb);
+    gl.viewport(0, 0, camCols.w, 1);
+    gl.useProgram(column.p);
+    gl.uniform1i(column.u.tex, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindTexture(gl.TEXTURE_2D, src);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, camCols.t);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, camFbo.fb);
+    gl.viewport(0, 0, W, H);
+    gl.useProgram(main.p);
+    gl.uniform1i(main.u.tex, 0); gl.uniform1i(main.u.cols, 1);
+    gl.uniform1f(main.u.smear, smear);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
   // The mixed picture as a worn tape plays it, into vhsFbo.
   function drawVhs(src, master, time) {
     const u = vhsItem.prog.u;
@@ -1142,6 +1287,7 @@ export function createRenderer(canvas) {
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src); gl.uniform1i(u.tex, 0);
     gl.uniform1f(u.vhs, Math.min(1, Math.max(0, master.vhs || 0)));
     gl.uniform1f(u.track, Math.min(1, Math.max(0, master.vhsTrack || 0)));
+    gl.uniform1f(u.detail, Math.min(2, Math.max(0, master.vhsDetail || 0)));
     gl.uniform1f(u.time, time % 3600);
     gl.uniform1ui(u.field, Math.floor(time * 59.94) >>> 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -1213,7 +1359,10 @@ export function createRenderer(canvas) {
     // every knob is healthy and the picture has settled, so there is no plan).
     let shown = next.t;
     // (a pass whose shader is still compiling is left out for those frames, and moved up the queue)
-    if ((master.vhs || 0) > 0 || (master.vhsTrack || 0) > 0) {
+    if ((master.camSmear || 0) > 0) {
+      if (camItems.every((it) => it.prog)) { drawCam(shown, master); shown = camFbo.t; } else for (const it of [...camItems].reverse()) want(it, true);
+    }
+    if ((master.vhs || 0) > 0 || (master.vhsTrack || 0) > 0 || (master.vhsDetail || 0) > 0) {
       if (vhsItem.prog) { drawVhs(shown, master, time); shown = vhsFbo.t; } else want(vhsItem, true);
     }
     const plan = tv.update(master, time);
@@ -1245,7 +1394,7 @@ export function createRenderer(canvas) {
   return {
     gl, resize, setCanvasSize, upload, render, clear, genThumb,
     variants: () => ({ total: variants.size, ready: [...variants.values()].filter((v) => v.prog).length, failed: [...variants.values()].filter((v) => v.failed).length,
-      full: !!fullDeck.prog, vhs: !!vhsItem.prog, tv: !!tvItem.prog, queued: later.length + (compiling ? 1 : 0) }),
+      full: !!fullDeck.prog, vhs: !!vhsItem.prog, tv: !!tvItem.prog, cam: camItems.every((it) => it.prog), queued: later.length + (compiling ? 1 : 0) }),
     info: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : 'webgl2',
   };
 }

@@ -495,8 +495,8 @@ function updateDeckStatus(name, s) {
 // live so a deck can be preset before a clip is loaded. Everything the CSS path has
 // (blur included) also exists in the shader, so nothing is disabled on a WebGL deck.
 const GL_ONLY = new Set(['pixelate', 'rgbShift', 'posterize', 'threshold', 'mirror', 'kaleido', 'palette', 'edges', 'halftone', 'dither', 'ledWall', 'ripple', 'spiral', 'glitch',
-  'ascii', 'riso', 'warp', 'radialBlur', 'stretch', 'stretchGrid', 'interference', 'grain', 'lumalines', 'scanMod', 'fisheye', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast', 'relief']);
-const GL_MASTER = new Set(['feedback', 'fbZoom', 'fbRotate', 'fbHue', 'fbKey', 'fbX', 'fbY', 'fbTilt', 'fbBlur', 'vhs', 'vhsTrack', 'crt', 'crtCurve', 'crtType', 'crtConv', 'tvSignal', 'tvVHold', 'tvHHold', 'tvGhost', 'tvDelay', 'tvHum', 'tvBright']);
+  'ascii', 'riso', 'warp', 'radialBlur', 'stretch', 'stretchGrid', 'interference', 'grain', 'lumalines', 'scanMod', 'fisheye', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast', 'relief', 'drift', 'bump', 'hatch', 'tiles', 'lens', 'displace']);
+const GL_MASTER = new Set(['feedback', 'fbZoom', 'fbRotate', 'fbHue', 'fbKey', 'fbX', 'fbY', 'fbTilt', 'fbBlur', 'camSmear', 'vhs', 'vhsTrack', 'vhsDetail', 'crt', 'crtCurve', 'crtType', 'crtConv', 'tvSignal', 'tvVHold', 'tvHHold', 'tvGhost', 'tvDelay', 'tvHum', 'tvBright']);
 function setAvailable(input, on, why) {
   input.disabled = !on;
   const label = input.closest('label') || input;
@@ -512,7 +512,7 @@ function updateAvailability(name, mode, anyGl, anyClip) {
   }
   for (const b of $$('[data-cmd], .scrub', el)) b.disabled = !loaded;
   if (loaded && (state.decks[name].clip.gen || state.decks[name].clip.cam || state.decks[name].clip.image)) $('.scrub', el).disabled = true;      // a generator, a camera or a still has no length to scrub
-  for (const input of $$('[data-master]')) if (GL_MASTER.has(input.dataset.master)) setAvailable(input, !anyClip || anyGl, 'Feedback, VHS, TV and CRT need a deck on WebGL.');
+  for (const input of $$('[data-master]')) if (GL_MASTER.has(input.dataset.master)) setAvailable(input, !anyClip || anyGl, 'Feedback, camera, VHS, TV and CRT need a deck on WebGL.');
 }
 
 // Keep the preview in step with the player: nudge it when it drifts, but only

@@ -117,7 +117,18 @@ async def smoke(ctx, check, logs):
     await ctrl.evaluate(SET_MASTER, ["vhs", "1"]); await ctrl.evaluate(SET_MASTER, ["vhsTrack", "1"]); await ctrl.wait_for_timeout(600)
     tape = [gray(await player.screenshot()) for _ in range(2)]
     check("VHS tape changes the paused picture and keeps moving", diff(plain, tape[0]) > 1 and diff(tape[0], tape[1]) > 0.3, [diff(plain, tape[0]), diff(tape[0], tape[1])])
-    await ctrl.evaluate(SET_MASTER, ["vhs", "0"]); await ctrl.evaluate(SET_MASTER, ["vhsTrack", "0"]); await ctrl.evaluate(SET_MASTER, ["crt", "1"]); await ctrl.wait_for_timeout(500)
+    # the camera's two marks: the rim on edges (in the tape pass, with the tape itself at rest) and the smear of lights
+    await ctrl.evaluate(SET_MASTER, ["vhs", "0"]); await ctrl.evaluate(SET_MASTER, ["vhsTrack", "0"]); await ctrl.evaluate(SET_MASTER, ["vhsDetail", "2"]); await ctrl.wait_for_timeout(600)
+    rimmed = [gray(await player.screenshot()) for _ in range(2)]
+    check("VHS detail alone draws rims on the paused picture and holds still", diff(plain, rimmed[0]) > 0.3 and diff(rimmed[0], rimmed[1]) < 0.2, [diff(plain, rimmed[0]), diff(rimmed[0], rimmed[1])])
+    await ctrl.evaluate(SET_MASTER, ["vhsDetail", "0"]); await ctrl.evaluate(SET_PARAM, ["A", "brightness", "2"]); await ctrl.wait_for_timeout(500)
+    lit = gray(await player.screenshot())
+    await ctrl.evaluate(SET_MASTER, ["camSmear", "1"]); await ctrl.wait_for_timeout(600)
+    smeared = gray(await player.screenshot())
+    check("camera smear lays lines over a bright picture", diff(lit, smeared) > 0.5, diff(lit, smeared))
+    await ctrl.evaluate(SET_MASTER, ["camSmear", "0"]); await ctrl.evaluate(SET_PARAM, ["A", "brightness", "1"]); await ctrl.wait_for_timeout(400)
+    check("and both at rest leave the picture as it was", diff(plain, gray(await player.screenshot())) < 0.3, diff(plain, gray(await player.screenshot())))
+    await ctrl.evaluate(SET_MASTER, ["crt", "1"]); await ctrl.wait_for_timeout(500)
     tube = gray(await player.screenshot())
     await ctrl.evaluate(SET_MASTER, ["crtCurve", "1"]); await ctrl.wait_for_timeout(500)
     bulged = gray(await player.screenshot())
@@ -155,9 +166,15 @@ async def smoke(ctx, check, logs):
     looks = {}
     for k, v in (("palette", "2"), ("edges", "1"), ("halftone", "0.6"), ("dither", "0.6"), ("ledWall", "0.6"), ("ripple", "1"), ("spiral", "0.6"), ("glitch", "1"),
                  ("ascii", "0.3"), ("riso", "0.5"), ("warp", "0.8"), ("radialBlur", "0.8"), ("stretch", "0.45"), ("stretchGrid", "1"),
-                 ("interference", "0.8"), ("grain", "1"), ("lumalines", "0.5"), ("scanMod", "0.5"), ("fisheye", "0.8"), ("photocopy", "0.6"), ("glow", "0.8"), ("rays", "0.8"), ("glass", "0.8"), ("rim", "0.8"), ("relief", "0.7"), ("colorCast", "0.6")):
+                 ("interference", "0.8"), ("grain", "1"), ("lumalines", "0.5"), ("scanMod", "0.5"), ("fisheye", "0.8"), ("photocopy", "0.6"), ("glow", "0.8"), ("rays", "0.8"), ("glass", "0.8"), ("rim", "0.8"), ("relief", "0.7"), ("colorCast", "0.6"),
+                 ("drift", "1"), ("bump", "1"), ("hatch", "0.5"), ("tiles", "0.6"), ("lens", "1"), ("displace", "1")):
         await ctrl.evaluate(SET_PARAM, ["A", k, v]); await ctrl.wait_for_timeout(500)
+        if k in ("drift", "bump", "hatch", "tiles", "lens", "displace"): await player.screenshot(path=os.path.join(OUT, f"look_{k}.png"))
         looks[k] = round(diff(plain, gray(await player.screenshot())), 2)
+        # two looks move by themselves and pass through moments of doing little (the colours drift back together, the lens
+        # crosses plain sky): judged by the most they do over a second and a half, not by one moment
+        for _ in range(3 if k in ("drift", "bump") else 0):
+            await player.wait_for_timeout(500); looks[k] = max(looks[k], round(diff(plain, gray(await player.screenshot())), 2))
         await ctrl.evaluate(SET_PARAM, ["A", k, "0"])
     # the screen grids layer: LED blocks alone, dots alone, then both
     grids = []
@@ -167,7 +184,7 @@ async def smoke(ctx, check, logs):
     check("LED wall and halftone layer instead of one replacing the other", min(diff(grids[2], grids[0]), diff(grids[2], grids[1])) > 1, [diff(grids[2], grids[0]), diff(grids[2], grids[1])])
     await ctrl.evaluate(SET_PARAM, ["A", "ledWall", "0"]); await ctrl.evaluate(SET_PARAM, ["A", "halftone", "0"])
     await ctrl.wait_for_timeout(500)
-    check("each of the 26 deck looks changes the picture", min(looks.values()) > 1, looks)
+    check("each of the 32 deck looks changes the picture", min(looks.values()) > 1, looks)
     check("and leave it untouched when back at zero", diff(plain, gray(await player.screenshot())) < 0.3, diff(plain, gray(await player.screenshot())))
     for k, v in (("kaleido", "5"), ("hue", "90"), ("pixelate", "0.3")): await ctrl.evaluate(SET_PARAM, ["A", k, v])
     await ctrl.wait_for_timeout(600)

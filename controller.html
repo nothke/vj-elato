@@ -98,8 +98,10 @@
           <label title="Feedback vanishing point, down / up">fb y <input type="range" data-master="fbY" min="-0.5" max="0.5" step="0.01" value="0"><output></output></label>
           <label title="Feedback camera turned sideways: one side of the trail recedes">fb tilt <input type="range" data-master="fbTilt" min="-0.5" max="0.5" step="0.01" value="0"><output></output></label>
           <label title="Softening inside the feedback loop: every pass blurs the trail a little more">fb blur <input type="range" data-master="fbBlur" min="0" max="1" step="0.01" value="0"><output></output></label>
+          <label title="Old video camera: every bright light draws a faint line from the top of the picture to the bottom, and bright colours clip towards white">cam smear <input type="range" data-master="camSmear" min="0" max="1" step="0.01" value="0"><output></output></label>
           <label title="Worn VHS tape: smeared colour, soft picture, tape noise, jitter, dropouts and the head-switching lines at the bottom">vhs <input type="range" data-master="vhs" min="0" max="1" step="0.01" value="0"><output></output></label>
           <label title="VHS mistracking: a band of noise that drifts up the picture">vhs track <input type="range" data-master="vhsTrack" min="0" max="1" step="0.01" value="0"><output></output></label>
+          <label title="Video camera detail: a bright rim beside every dark edge. Works with or without the tape">vhs detail <input type="range" data-master="vhsDetail" min="0" max="2" step="0.01" value="0"><output></output></label>
           <label title="TV set: antenna signal level. Lower it for snow, then lost colour, then broken sync">tv signal <input type="range" data-master="tvSignal" min="0" max="1" step="0.01" value="1"><output></output></label>
           <label title="TV set: vertical hold. Off centre the picture shifts, further out it rolls">tv v-hold <input type="range" data-master="tvVHold" min="-1" max="1" step="0.01" value="0"><output></output></label>
           <label title="TV set: horizontal hold. Off centre the picture slides sideways, further out it tears into diagonal bands and the colour goes">tv h-hold <input type="range" data-master="tvHHold" min="-1" max="1" step="0.01" value="0"><output></output></label>
@@ -142,7 +144,7 @@
         <canvas id="show-canvas" width="600" height="450"></canvas>
         <div class="params">
           <span class="muted" style="grid-column:1/-1">The controller's lights as a sparse display: each animation is drawn over the whole panel, the dots are the real LEDs. Pick one to audition it, or leave auto to cycle.</span>
-          <span id="master-hint" class="hint hidden">feedback, VHS, TV and CRT need a deck on WebGL: load a clip from the stick. Streams only get the strobe.</span>
+          <span id="master-hint" class="hint hidden">feedback, camera, VHS, TV and CRT need a deck on WebGL: load a clip from the stick. Streams only get the strobe.</span>
         </div>
       </div>
       </div>
@@ -219,6 +221,12 @@
         <label title="Brightness taken as relief and lit from the side by a lamp that circles slowly: edges facing it catch light, the far sides fall into shade"><span>rim light <small>gl</small></span> <input type="range" data-param="rim" min="0" max="1" step="0.01" value="0"><output></output></label>
         <label title="A coloured gel over the picture. Off at zero; along the slider the colour walks round the wheel, from red through green and blue back to red"><span>colour cast <small>gl</small></span> <input type="range" data-param="colorCast" min="0" max="1" step="0.01" value="0"><output></output></label>
         <label title="Embossed like pressed metal, the way a bent video signal does it: along each line the slow brightness is taken away and what is left is driven over mid-grey, so every edge throws light one way and a trailing shadow the other"><span>relief <small>gl</small></span> <input type="range" data-param="relief" min="0" max="1" step="0.01" value="0"><output></output></label>
+        <label title="The three colours come apart: red and blue wander off the green, each its own way, with a lurch now and then"><span>colour drift <small>gl</small></span> <input type="range" data-param="drift" min="0" max="1" step="0.01" value="0"><output></output></label>
+        <label title="A lens wandering slowly over the picture. Right of the middle it magnifies what is under it, left of the middle it pinches"><span>wandering lens <small>gl</small></span> <input type="range" data-param="bump" min="-1" max="1" step="0.01" value="0"><output></output></label>
+        <label title="Drawn in pen on paper: the darker a place, the more directions of hatching cross it. Further right the lines are wider apart"><span>crosshatch <small>gl</small></span> <input type="range" data-param="hatch" min="0" max="1" step="0.01" value="0"><output></output></label>
+        <label title="The picture cut into tiles that swap places, dealt anew every second. Further right the tiles are smaller and more of them move"><span>shuffled tiles <small>gl</small></span> <input type="range" data-param="tiles" min="0" max="1" step="0.01" value="0"><output></output></label>
+        <label title="A smeared lens: light blooms wide and soft through smudges that stay put on the screen, and the picture hazes over"><span>dirty lens <small>gl</small></span> <input type="range" data-param="lens" min="0" max="1" step="0.01" value="0"><output></output></label>
+        <label title="The picture pushed about by its own brightness: right of the middle sideways, left of the middle up and down"><span>displace <small>gl</small></span> <input type="range" data-param="displace" min="-1" max="1" step="0.01" value="0"><output></output></label>
         <button class="reset">reset fx</button>
       </div>
     </div>
