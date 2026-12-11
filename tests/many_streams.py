@@ -86,7 +86,8 @@ def big_file():
 
 def main():
     global DATA
-    from watchdog import Watchdog, builds_running, other_browsers
+    from watchdog import Watchdog, builds_running, other_browsers, take_lock
+    if not take_lock(): sys.exit("another automated browser run of these tests is going on this machine; run the browser tests when it is done")
     if other_browsers(): sys.exit("another automated browser is running on this machine; run the browser tests when it is done")
     ap = argparse.ArgumentParser(); ap.add_argument("--big"); ap.add_argument("--piece-mb"); ap.add_argument("--keep", action="store_true"); a = ap.parse_args()
     if os.environ.get("VJ_BUILD_OK") != "1" and builds_running(): sys.exit("a build or install is running on this machine; run the browser tests later")

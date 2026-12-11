@@ -9,8 +9,17 @@
 // three generator sliders, 0..1, 0.5 in the middle), size (pixels) and, for one that draws a
 // picture, img / imgSize / hasImg. `params` names the three sliders; `uses` says which picture
 // the stage hands over: 'text' the deck's own text, 'logo' the drawing from drawLogo.
+//
+// `extra` lists further settings a generator has beyond the three sliders: { key, label, type,
+// default, ... } with type float (min, max), bool, long (values, labels), color ('#rrggbb') or
+// point (two numbers, min and max each). Each is a uniform of the name `key` in the shader (float,
+// bool, int, vec4, vec2) and a row under the three sliders on the deck; the deck keeps its value
+// as the param `g_<key>` (a point as `g_<key>X` and `g_<key>Y`).
+// `group: 'colour'` marks a setting that is about colour: on the deck shape and motion are listed
+// first and colour after, and the third of the three sliders, always the colour, heads that part.
 
 import { ISF_GENERATORS } from './generators-isf.js';
+import { MILK_PRESETS } from './milkdrop-presets.js';
 
 // genRes: the share of the render size a generator that asks for it (`res: true`) is drawn at, then
 // scaled up: a heavy one (flight) starts low, for old graphics hardware.
@@ -61,6 +70,7 @@ void main() {
 export const GENERATORS = [
   {
     id: 'plasma', title: 'Plasma', sub: 'rolling colour waves', params: ['scale', 'warp', 'colour'],
+    extra: [{ key: 'xSat', group: 'colour', label: 'saturation', type: 'float', min: 0, max: 1, default: 0.85 }],
     body: `vec3 gen(vec2 uv, vec2 p) {
   vec2 q = p * mix(1.5, 9.0, a);
   float t = time * 0.6;
@@ -68,22 +78,24 @@ export const GENERATORS = [
   float v = sin(q.x + t) + sin(q.y * 1.3 - t * 1.2) + sin((q.x + q.y) * 0.7 + t * 0.7)
           + sin(length(q - 2.0 * vec2(sin(t * 0.5), cos(t * 0.4))) * 1.5 - t);
   v *= 0.25;
-  return hsv(fract(v * 0.6 + c + time * 0.02), 0.85, 0.55 + 0.45 * sin(v * PI * 2.0));
+  return hsv(fract(v * 0.6 + c + time * 0.02), xSat, 0.55 + 0.45 * sin(v * PI * 2.0));
 }`,
   },
   {
     id: 'tunnel', title: 'Tunnel', sub: 'chequered tube flying past', params: ['segments', 'twist', 'colour'],
+    extra: [{ key: 'xRings', label: 'rings', type: 'float', min: 1, max: 12, default: 4 }],
     body: `vec3 gen(vec2 uv, vec2 p) {
   float r = length(p) + 1e-3, ang = atan(p.y, p.x);
   float z = 0.5 / r + time * 0.8;
   float n = 2.0 * floor(mix(2.0, 9.0, a));                 // even, so the seam at the left keeps the chequer
   float u = (ang / (2.0 * PI) + 0.5) * n + (b - 0.5) * 6.0 * z;
-  float chk = mod(floor(u) + floor(z * 4.0), 2.0);
+  float chk = mod(floor(u) + floor(z * xRings), 2.0);
   return hsv(fract(c + z * 0.03), 0.7, mix(0.12, 1.0, chk)) * smoothstep(0.02, 0.6, r);
 }`,
   },
   {
     id: 'starfield', title: 'Starfield', sub: 'stars rushing out of the middle', params: ['density', 'streaks', 'colour'],
+    extra: [{ key: 'xSize', label: 'star size', type: 'float', min: 0.02, max: 0.2, default: 0.07 }],
     body: `vec3 gen(vec2 uv, vec2 p) {
   vec3 col = vec3(0.0);
   vec2 dir = normalize(p + 1e-4);
@@ -94,7 +106,7 @@ export const GENERATORS = [
     float h = hash(id);
     vec2 v = f - (vec2(hash(id + 3.1), hash(id + 7.7)) - 0.5) * 0.6;
     float d = length(vec2(dot(v, dir) / (1.0 + b * 8.0 * z), dot(v, vec2(-dir.y, dir.x))));
-    float star = smoothstep(0.07, 0.0, d) * step(0.55, h);
+    float star = smoothstep(xSize, 0.0, d) * step(0.55, h);
     col += star * smoothstep(0.0, 0.15, z) * smoothstep(1.0, 0.8, z) * mix(vec3(1.0), hsv(fract(h * 7.0), 0.7, 1.0), c);
   }
   return col;
@@ -102,6 +114,7 @@ export const GENERATORS = [
   },
   {
     id: 'grid', title: 'Grid', sub: 'floor and ceiling of lines moving towards you', params: ['density', 'horizon', 'colour'],
+    extra: [{ key: 'xGlow', label: 'horizon glow', type: 'float', min: 0, max: 1.5, default: 0.45 }],
     body: `vec3 gen(vec2 uv, vec2 p) {
   float y = p.y - mix(-0.6, 0.6, b);
   float d = abs(y) + 1e-3;
@@ -109,7 +122,7 @@ export const GENERATORS = [
   vec2 f = abs(fract(g) - 0.5);
   vec2 l = 1.0 - smoothstep(vec2(0.0), fwidth(g) * 1.5 + 0.02, f);
   float line = max(l.x, l.y) * min(1.0, d * 2.5);
-  return hsv(c, 0.8, 1.0) * line + hsv(fract(c + 0.12), 0.9, 1.0) * 0.45 * exp(-d * 7.0);
+  return hsv(c, 0.8, 1.0) * line + hsv(fract(c + 0.12), 0.9, 1.0) * xGlow * exp(-d * 7.0);
 }`,
   },
   {
@@ -130,6 +143,7 @@ vec3 gen(vec2 uv, vec2 p) {
   },
   {
     id: 'nebula', title: 'Nebula', sub: 'drifting clouds of gas with stars', params: ['scale', 'swirl', 'colour'],
+    extra: [{ key: 'xStars', label: 'stars', type: 'float', min: 0, max: 1, default: 0.3 }],
     body: `vec3 gen(vec2 uv, vec2 p) {
   vec2 q = p * mix(0.8, 3.5, a);
   float t = time * 0.05;
@@ -137,7 +151,7 @@ vec3 gen(vec2 uv, vec2 p) {
   float n = fbm(q + (0.5 + b * 3.0) * w + t);
   vec3 col = hsv(fract(c + 0.15 * w.x + n * 0.3), 0.75, 1.0) * pow(n, 2.2) * 2.2;
   col += hsv(fract(c + 0.5), 0.5, 1.0) * pow(w.y, 4.0) * 0.8;
-  col += step(0.997, hash(floor(uv * size / 3.0))) * (1.0 - n);
+  col += step(1.0 - 0.01 * xStars, hash(floor(uv * size / 3.0))) * (1.0 - n);
   return col;
 }`,
   },
@@ -160,11 +174,12 @@ vec3 gen(vec2 uv, vec2 p) {
   },
   {
     id: 'moire', title: 'Interference', sub: 'two sets of rings crossing into moiré', params: ['pitch', 'spread', 'colour'],
+    extra: [{ key: 'xGround', label: 'ground', type: 'color', group: 'colour', default: '#050505' }],
     body: `vec3 gen(vec2 uv, vec2 p) {
   float k = mix(15.0, 90.0, a), t = time * 0.3, sp = mix(0.1, 1.0, b);
   vec2 c1 = sp * vec2(cos(t), sin(t * 1.3)), c2 = sp * vec2(cos(t * 0.7 + 2.0), sin(t * 0.9 + 1.0));
   float v = sin(length(p - c1) * k) + sin(length(p - c2) * k);
-  return mix(vec3(0.02), hsv(fract(c + 0.08 * v), 0.65, 1.0), smoothstep(-0.3, 0.3, v));
+  return mix(xGround.rgb, hsv(fract(c + 0.08 * v), 0.65, 1.0), smoothstep(-0.3, 0.3, v));
 }`,
   },
   {
@@ -208,6 +223,7 @@ vec3 gen(vec2 uv, vec2 p) {
     // Rows of lines, each lifted into peaks in the middle, the nearer hiding the farther:
     // the look of a stacked plot of radio pulses.
     id: 'ridges', title: 'Ridgelines', sub: 'stacked lines with shifting peaks, the near ones hiding the far', params: ['lines', 'height', 'colour'],
+    extra: [{ key: 'xGround', label: 'ground', type: 'color', group: 'colour', default: '#000000' }],
     body: `float ridge(float x, float row) {
   float env = exp(-pow(x / 0.5, 2.0) * 1.6);                                  // the peaks crowd the middle
   float n = noise(vec2(x * 7.0 + row * 13.7, time * 0.45 + row * 0.31));
@@ -216,7 +232,7 @@ vec3 gen(vec2 uv, vec2 p) {
 }
 vec3 gen(vec2 uv, vec2 p) {
   float n = floor(mix(14.0, 60.0, a)), gap = 1.7 / n, amp = gap * mix(1.0, 7.0, b);
-  if (abs(p.x) > 1.25) return vec3(0.0);
+  if (abs(p.x) > 1.25) return xGround.rgb;
   float j0 = floor((p.y + 0.85) / gap), v = 0.0;
   for (float k = 7.0; k >= 0.0; k--) {             // from the nearest row that could reach this pixel, back to its own
     float j = j0 - k;
@@ -226,19 +242,21 @@ vec3 gen(vec2 uv, vec2 p) {
     if (abs(d) < gap * 0.07 + 1.5 / size.y) { v = 1.0; break; }
     if (d < 0.0) break;                            // under this ridge: hidden
   }
-  return hsv(c, abs(c - 0.5) * 2.0, 1.0) * v;      // white in the middle of the colour slider
+  return mix(xGround.rgb, hsv(c, abs(c - 0.5) * 2.0, 1.0), v);      // white in the middle of the colour slider
 }`,
   },
   {
     // A guilloche: one wavy ring drawn many times, each copy a little out of step with the last,
     // so the copies weave into a rosette that turns and breathes.
     id: 'rosette', title: 'Rosette', sub: 'woven rings of petals, turning and breathing', params: ['petals', 'weave', 'colour'],
+    extra: [{ key: 'xRings', label: 'rings', type: 'float', min: 2, max: 16, default: 16 }],
     body: `vec3 gen(vec2 uv, vec2 p) {
   float r = length(p), th = atan(p.y, p.x);
   float k = floor(mix(3.0, 14.0, a) + 0.5), spread = mix(0.05, 1.0, b) * 2.0 * PI / k;
   float breathe = 0.28 + 0.1 * sin(time * 0.37);
   vec3 col = vec3(0.0);
   for (float i = 0.0; i < 16.0; i++) {
+    if (i >= xRings) break;
     float ph = k * th + i / 16.0 * spread * k + time * (0.25 + 0.02 * i);
     float rr = 0.2 + 0.52 * i / 16.0 * 0.6 + 0.3;                              // rings from the middle outwards
     float R = rr * (0.62 + breathe * cos(ph));
@@ -254,6 +272,7 @@ vec3 gen(vec2 uv, vec2 p) {
     // The weave itself: four dark and four light threads each way in a 2/2 twill, which is what
     // makes the broken checks with their diagonal teeth.
     id: 'houndstooth', title: 'Houndstooth', sub: 'broken checks with diagonal teeth, drifting and rippling like cloth', params: ['scale', 'ripple', 'colour'],
+    extra: [{ key: 'xCloth', label: 'cloth', type: 'color', group: 'colour', default: '#ede8db' }],
     body: `float sq(float t, float w) { float f = fract(t); return smoothstep(0.0, w, f) - smoothstep(0.5, 0.5 + w, f); }   // 1 over the first half of each unit
 vec3 gen(vec2 uv, vec2 p) {
   vec2 q = p * mix(1.5, 9.0, a);
@@ -263,13 +282,14 @@ vec3 gen(vec2 uv, vec2 p) {
   float weft = sq((q.x - q.y) * 2.0, (w.x + w.y) * 2.0);         // where the crossing thread lies on top
   float dark = mix(sq(q.x, w.x), sq(q.y, w.y), weft);
   vec3 ink = mix(vec3(0.05), hsv(c, 0.85, 0.5), abs(c - 0.5) * 2.0);   // black in the middle of the colour slider
-  return mix(vec3(0.93, 0.91, 0.86), ink, dark);
+  return mix(xCloth.rgb, ink, dark);
 }`,
   },
   {
     // The Palestinian scarf: a field of fishnet, and between the fields a branch of olive leaves
     // framed by thin and bold lines.
     id: 'keffiyeh', title: 'Keffiyeh', sub: 'the Palestinian scarf: fishnet, olive leaves and bold lines, swaying', params: ['scale', 'sway', 'colour'],
+    extra: [{ key: 'xCloth', label: 'cloth', type: 'color', group: 'colour', default: '#f2f0e6' }],
     body: `float net(vec2 q) {                 // rows of waves, each the mirror of the next, touching at the crests
   float d = 1e3;
   for (float k = -1.0; k <= 1.0; k++) {
@@ -299,7 +319,7 @@ vec3 gen(vec2 uv, vec2 p) {
     d = min(d, abs(v.y) - 0.2 * (1.0 - v.x * v.x / 0.36));
   }
   vec3 ink = mix(vec3(0.05), hsv(c, 0.9, 0.7), abs(c - 0.5) * 2.0);     // black in the middle, red at both ends
-  return mix(vec3(0.95, 0.94, 0.9), ink, smoothstep(w, -w, d));
+  return mix(xCloth.rgb, ink, smoothstep(w, -w, d));
 }`,
   },
   {
@@ -338,6 +358,7 @@ vec3 gen(vec2 uv, vec2 p) {
   },
   {
     id: 'logo', title: 'Bouncing DVD logo', sub: 'the idle screen of a DVD player: the logo bouncing off the edges, a new colour at every hit', params: ['size', 'tint', 'colour'], uses: 'logo',
+    extra: [{ key: 'xGround', label: 'ground', type: 'color', group: 'colour', default: '#000000' }],
     body: `vec3 gen(vec2 uv, vec2 p) {
   float s = mix(0.08, 0.5, a);
   vec2 half_ = vec2(s * (hasImg > 0.5 ? imgSize.x / imgSize.y : 1.0), s);
@@ -346,22 +367,23 @@ vec3 gen(vec2 uv, vec2 p) {
   vec2 q = (p - range * vec2(tri(ph.x), tri(ph.y))) / half_;        // -1..1 over the logo
   float hits = floor(ph.x * 2.0) + floor(ph.y * 2.0);
   vec3 tint = mix(vec3(1.0), hsv(fract(c + hits * 0.381966), 0.9, 1.0), b);
-  if (abs(q.x) > 1.0 || abs(q.y) > 1.0) return vec3(0.0);
-  if (hasImg > 0.5) { vec4 t = texture(img, q * 0.5 + 0.5); return t.rgb * t.a * tint; }
+  if (abs(q.x) > 1.0 || abs(q.y) > 1.0) return xGround.rgb;
+  if (hasImg > 0.5) { vec4 t = texture(img, q * 0.5 + 0.5); return mix(xGround.rgb, t.rgb * tint, t.a); }
   float e = length(q);
-  return tint * (smoothstep(1.0, 0.96, e) * smoothstep(0.7, 0.74, e) + smoothstep(0.34, 0.3, e));
+  return mix(xGround.rgb, tint, smoothstep(1.0, 0.96, e) * smoothstep(0.7, 0.74, e) + smoothstep(0.34, 0.3, e));
 }`,
   },
   {
     id: 'text', title: 'Text', sub: 'your words in scrolling rows', params: ['size', 'wave', 'colour'], uses: 'text',
+    extra: [{ key: 'xGround', label: 'ground', type: 'color', group: 'colour', default: '#000000' }, { key: 'xSpread', group: 'colour', label: 'colour spread', type: 'float', min: 0, max: 0.3, default: 0.07 }],
     body: `vec3 gen(vec2 uv, vec2 p) {
-  if (hasImg < 0.5) return vec3(0.0);
+  if (hasImg < 0.5) return xGround.rgb;
   float rows = floor(mix(8.0, 1.0, a) + 0.5);
   float y = (uv.y + b * 0.06 * sin(uv.x * 7.0 + time * 2.0)) * rows;
   float row = floor(y);
   float tile = imgSize.x / imgSize.y / rows * size.y / size.x;      // width of one copy of the text, in uv
   float x = uv.x / tile + (mod(row, 2.0) < 0.5 ? 1.0 : -1.0) * time * 0.25 + row * 0.37;
-  return hsv(fract(c + row * 0.07), 0.75, 1.0) * texture(img, vec2(fract(x), fract(y))).a;
+  return mix(xGround.rgb, hsv(fract(c + row * xSpread), 0.75, 1.0), texture(img, vec2(fract(x), fract(y))).a);
 }`,
   },
 ];
@@ -480,9 +502,37 @@ vec3 gen(vec2 uv, vec2 p) {
 
 // Generators made from ISF shaders (tools/import_isf.py) come with their whole shader (`source`)
 // and take the same three sliders; they follow the tool's own in the list.
+// MilkDrop (js/milk.js): not a shader of ours but a whole program per preset, drawn by Butterchurn on
+// a canvas of its own. Here it is a generator that shows that canvas, with the preset as a setting.
+GENERATORS.push({
+  id: 'milkdrop', title: 'MilkDrop', sub: `the Winamp visualiser, ${MILK_PRESETS.length} presets that move to the sound (Butterchurn)`, params: [], uses: 'milk',
+  extra: [
+    { key: 'mPreset', label: 'preset', type: 'long', values: MILK_PRESETS.map((_, i) => i), labels: MILK_PRESETS.map((n) => n.toLowerCase()), default: 5 },
+    { key: 'mBlend', label: 'blend seconds', type: 'float', min: 0, max: 6, default: 2 },
+    { key: 'mEvery', label: 'change every', type: 'float', min: 0, max: 120, default: 0 },          // seconds; 0 = stay on the chosen preset
+  ],
+  body: `vec3 gen(vec2 uv, vec2 p) { return hasImg > 0.5 ? texture(img, uv).rgb : vec3(0.0); }`,
+});
 GENERATORS.push(...ISF_GENERATORS);
 export const GEN_BY_ID = Object.fromEntries(GENERATORS.map((g) => [g.id, g]));
-export const genShader = (g) => g.source || HEAD + g.body + TAIL;
+const GLSL_TYPE = { float: 'float', bool: 'bool', long: 'int', color: 'vec4', point: 'vec2' };
+export const genShader = (g) => g.source || HEAD + (g.extra || []).map((e) => `uniform ${GLSL_TYPE[e.type]} ${e.key};\n`).join('') + g.body + TAIL;
+// A generator's further settings at rest, as deck params: { g_key: default, ... }
+export function genExtraDefaults(id) {
+  const out = {};
+  for (const e of (GEN_BY_ID[id] && GEN_BY_ID[id].extra) || []) {
+    if (e.type === 'point') { out['g_' + e.key + 'X'] = e.default[0]; out['g_' + e.key + 'Y'] = e.default[1]; } else out['g_' + e.key] = e.default;
+  }
+  return out;
+}
+// ...and as they stand in a deck's params, for the renderer: { key: value } (a point as [x, y])
+export function genExtraValues(id, params) {
+  const out = {}, p = params || {};
+  for (const e of (GEN_BY_ID[id] && GEN_BY_ID[id].extra) || []) {
+    out[e.key] = e.type === 'point' ? [p['g_' + e.key + 'X'] ?? e.default[0], p['g_' + e.key + 'Y'] ?? e.default[1]] : (p['g_' + e.key] ?? e.default);
+  }
+  return out;
+}
 
 // The text of a text generator as a picture: white on clear, one line. Returns the canvas, or
 // null for empty text.

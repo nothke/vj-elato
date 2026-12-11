@@ -166,6 +166,9 @@ section { min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 .params .reset { grid-column: 1 / -1; justify-self: start; font-size: 11px; padding: 2px 8px; margin-top: 4px; }
 .params .hint { grid-column: 1 / -1; }
 .gen-params { margin: 4px 0; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; }
+/* reset, random and bypass at the foot of an effects list */
+.fx-buttons { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.fx-buttons button.on { background: var(--accent); color: #111; border-color: var(--accent); }
 .gen-params input[type=text] { grid-column: 2 / 4; min-width: 0; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; }
 .master { display: flex; flex-direction: column; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
 #lightshow .xfade { flex-wrap: wrap; }
@@ -279,7 +282,42 @@ section { min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 .deck .transport select { padding: 2px 4px; }
 /* the lights panel shows only when asked for (the lights button in the top bar) */
 body:not(.lights-on) #lightshow { display: none; }
-#lights-toggle.on { color: var(--accent); border-color: var(--accent); }
+#lights-toggle.on, #fit-toggle.on { color: var(--accent); border-color: var(--accent); }
+#fit-toggle.set { border-color: var(--accent); }
+/* scenes: a row of twelve slots between the crossfader and the decks */
+#scenes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; font-size: 12px; }
+#scenes .scenes-name { color: var(--accent); font-weight: 700; margin-right: 4px; }
+#scenes button { padding: 3px 8px; }
+#scenes .slot { min-width: 30px; padding: 3px 6px; color: #666; white-space: nowrap; max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+#scenes .slot.full { color: var(--text); border-color: #555; }
+#scenes .slot.now { background: var(--accent); color: #111; border-color: var(--accent); }
+#scenes #scene-store.on { background: var(--bad); color: #fff; border-color: var(--bad); }
+#scenes .scope { display: flex; gap: 8px; margin-left: 8px; color: var(--muted); }
+#scenes .scope label { display: flex; gap: 3px; align-items: center; }
+#scenes .grow { flex: 1; }
+#scene-menu { position: fixed; z-index: 60; display: flex; gap: 6px; background: #1b1b20; border: 1px solid var(--accent); border-radius: 8px; padding: 8px; box-shadow: 0 8px 30px #000a; }
+#scene-menu input { width: 150px; font: inherit; color: var(--text); background: #18181c; border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; user-select: text; }
+#auto-toggle.on { background: var(--ok); color: #111; border-color: var(--ok); }
+#auto-panel { position: fixed; z-index: 54; top: 52px; right: 12px; width: 300px; background: #1b1b20; border: 1px solid var(--ok); border-radius: 10px; padding: 10px 12px; box-shadow: 0 8px 30px #000a; font-size: 13px; }
+#auto-panel .fit-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+#auto-panel .auto-row { display: grid; grid-template-columns: 56px 1fr; align-items: center; gap: 8px; margin: 4px 0; color: var(--muted); }
+#auto-panel .hint { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
+#auto-status { text-align: right; }                /* the output is not square just now */
+/* the fit panel: a pad with the output's four corners, grid, mask, trim */
+#fit-panel { position: fixed; z-index: 55; top: 52px; right: 12px; width: 330px; background: #1b1b20; border: 1px solid var(--accent); border-radius: 10px; padding: 10px 12px; box-shadow: 0 8px 30px #000a; font-size: 13px; }
+#fit-panel .fit-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+#fit-pad { position: relative; aspect-ratio: 16 / 9; background: #0c0c0f; border: 1px solid var(--line); border-radius: 6px; outline: none; touch-action: none; }
+#fit-pad:focus { border-color: var(--accent); }
+#fit-pad svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#fit-pad .screen { fill: #17171b; stroke: #555; stroke-width: 0.6; vector-effect: non-scaling-stroke; }
+#fit-pad polygon { fill: #ffb54722; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+#fit-pad .pin { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: var(--accent); border: 2px solid #111; cursor: grab; }
+#fit-pad .pin.sel { box-shadow: 0 0 0 2px #fff; }
+#fit-panel .hint { margin: 8px 0; color: var(--muted); font-size: 12px; }
+#fit-panel .fit-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; }
+#fit-panel .fit-trim { display: flex; align-items: center; gap: 6px; flex: 1; }
+#fit-panel .fit-trim input { flex: 1; min-width: 0; }
+#fit-panel output { width: 34px; text-align: right; color: #ddd; }
 
 /* Blackout is a button: the checkbox that holds its state is kept (keys, MIDI and tests set it) but
    not drawn. Red and filled while the output is black. */
@@ -288,3 +326,17 @@ header .toggle:has(#blackout):hover { border-color: #555; }
 header .toggle:has(#blackout) input { position: absolute; opacity: 0; width: 0; height: 0; pointer-events: none; }
 header .toggle:has(#blackout:checked), body.bar-off header > .toggle:has(#blackout:checked) { background: var(--bad); border-color: var(--bad); color: #000; }
 header .toggle:has(#blackout:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Every row of a .params list is one shape, whatever it sets: a bar with the name on its left and
+   the value on its right. A slider's bar is lit up to its value (above); a colour's bar is the
+   colour itself; a dropdown's bar holds the chosen option, and the whole bar opens it. */
+.params label:has(> input[type=color]), .params label:has(> select) { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: 0; height: 22px; border-radius: 11px; color: var(--text); }
+.params label:has(> input[type=color]) > *, .params label:has(> select) > * { grid-area: 1 / 1; }
+.params label:has(> select) > span:first-child, .params label:has(> input[type=color]) > span:first-child { justify-self: start; max-width: 62%; padding-left: 10px; overflow: hidden; text-overflow: ellipsis; pointer-events: none; z-index: 1; text-shadow: 0 0 3px #000, 0 0 2px #000; }
+.params label:has(> input[type=color]) > output { justify-self: end; padding-right: 10px; pointer-events: none; z-index: 1; color: var(--text); text-shadow: 0 0 3px #000, 0 0 2px #000; }
+.params label > input[type=color] { appearance: none; -webkit-appearance: none; width: 100%; height: 22px; padding: 0; border: 0; border-radius: 11px; background: none; cursor: pointer; overflow: hidden; }
+.params label > input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+.params label > input[type=color]::-webkit-color-swatch { border: 0; border-radius: 11px; }
+.params label > input[type=color]::-moz-color-swatch { border: 0; border-radius: 11px; }
+.params label > select { grid-area: 1 / 1; appearance: none; -webkit-appearance: none; width: 100%; height: 22px; padding: 0 10px 0 45%; border: 0; border-radius: 11px; background: linear-gradient(rgba(24, 24, 28, 0.86), rgba(24, 24, 28, 0.86)), var(--panel2);          /* a slider's bar with nothing lit */ color: var(--text); font: inherit; font-size: 11px; text-align: right; text-align-last: right; cursor: pointer; }
+.params label > select:hover { background: #2a2a31; }

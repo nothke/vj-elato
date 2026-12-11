@@ -28,6 +28,8 @@
     </span>
     <span class="spacer"></span>
     <button id="bar-toggle" class="small" title="Hide this bar; warnings and blackout stay visible. Key: I">hide <kbd>I</kbd></button>
+    <button id="auto-toggle" class="small" title="Autopilot: the tool plays by itself. It loads clips from the disk or stick, from the cache, and generators, goes from one deck to the other (a fade, sometimes through a blend mode or a mosh, or a cut; on the beat when a tempo is set) and throws effects, until you switch it off or touch the mixer. It never uses the strobe.">autopilot</button>
+    <button id="fit-toggle" class="small" title="Fit the output to the wall or screen: pull its four corners into place, trim the edges, cut it to an ellipse">fit</button>
     <button id="lights-toggle" class="small" title="Show or hide the panel of the controller's idle light show">lights</button>
     <button id="save-log"class="small" title="Session log: loads, failures, stalls, stick and server events, errors. From the stick it is the server's session file (also on the stick in vj-elato-logs); on the web it is this browser's recent events.">log</button>
     <label class="toggle"><input type="checkbox" id="blackout" data-master="blackout"> <span>Blackout <kbd>B</kbd></span></label>
@@ -98,8 +100,10 @@
           <label title="Feedback vanishing point, down / up">fb y <input type="range" data-master="fbY" min="-0.5" max="0.5" step="0.01" value="0"><output></output></label>
           <label title="Feedback camera turned sideways: one side of the trail recedes">fb tilt <input type="range" data-master="fbTilt" min="-0.5" max="0.5" step="0.01" value="0"><output></output></label>
           <label title="Softening inside the feedback loop: every pass blurs the trail a little more">fb blur <input type="range" data-master="fbBlur" min="0" max="1" step="0.01" value="0"><output></output></label>
+          <label title="Old video camera: every bright light draws a faint line from the top of the picture to the bottom, and bright colours clip towards white">cam smear <input type="range" data-master="camSmear" min="0" max="1" step="0.01" value="0"><output></output></label>
           <label title="Worn VHS tape: smeared colour, soft picture, tape noise, jitter, dropouts and the head-switching lines at the bottom">vhs <input type="range" data-master="vhs" min="0" max="1" step="0.01" value="0"><output></output></label>
           <label title="VHS mistracking: a band of noise that drifts up the picture">vhs track <input type="range" data-master="vhsTrack" min="0" max="1" step="0.01" value="0"><output></output></label>
+          <label title="Video camera detail: a bright rim beside every dark edge. Works with or without the tape">vhs detail <input type="range" data-master="vhsDetail" min="0" max="2" step="0.01" value="0"><output></output></label>
           <label title="TV set: antenna signal level. Lower it for snow, then lost colour, then broken sync">tv signal <input type="range" data-master="tvSignal" min="0" max="1" step="0.01" value="1"><output></output></label>
           <label title="TV set: vertical hold. Off centre the picture shifts, further out it rolls">tv v-hold <input type="range" data-master="tvVHold" min="-1" max="1" step="0.01" value="0"><output></output></label>
           <label title="TV set: horizontal hold. Off centre the picture slides sideways, further out it tears into diagonal bands and the colour goes">tv h-hold <input type="range" data-master="tvHHold" min="-1" max="1" step="0.01" value="0"><output></output></label>
@@ -112,7 +116,7 @@
           <label title="Picture tube: the kind of screen. Stripes is a Trinitron's fine grille, slot mask a living-room set, dot mask an old computer monitor; green, amber and white are one-colour tubes. Shows with crt above zero">tube <select data-master="crtType"><option value="0" selected>stripes</option><option value="1">slot mask</option><option value="2">dot mask</option><option value="3">green</option><option value="4">amber</option><option value="5">white</option></select></label>
           <label title="Picture tube: convergence error. The red and blue beams land apart, more towards the edges, so outlines get coloured fringes">crt fringe <input type="range" data-master="crtConv" min="0" max="1" step="0.01" value="0"><output></output></label>
           <label>render <select data-master="scale"><option value="0.5">50%</option><option value="0.75" selected>75%</option><option value="1">100%</option></select></label>
-          <button class="reset" id="master-reset">reset master fx</button>
+          <span class="fx-buttons"><button class="reset" id="master-reset">reset master fx</button><button id="master-bypass" type="button" title="The output without the master effects for as long as this is on. The sliders keep their values">bypass</button></span>
         </div>
       </div>
       <div class="xfade" id="xfade-bar">
@@ -123,6 +127,14 @@
         <label class="live" title="Decode the clips here too, so the previews show the effects live. Off saves CPU."><input type="checkbox" id="live-preview" checked> live preview</label>
       </div>
       </div>
+      </div>
+      <div id="scenes" title="Scenes: saved looks. A scene holds the effects of both decks and the master and what follows the sound, not the clips. Click a slot to bring its look back; Shift-click (or store, then a slot) saves the look as it is now; right-click to name or clear it.">
+        <span class="scenes-name">scenes</span><button class="slot" data-i="0" type="button">1</button><button class="slot" data-i="1" type="button">2</button><button class="slot" data-i="2" type="button">3</button><button class="slot" data-i="3" type="button">4</button><button class="slot" data-i="4" type="button">5</button><button class="slot" data-i="5" type="button">6</button><button class="slot" data-i="6" type="button">7</button><button class="slot" data-i="7" type="button">8</button><button class="slot" data-i="8" type="button">9</button><button class="slot" data-i="9" type="button">10</button><button class="slot" data-i="10" type="button">11</button><button class="slot" data-i="11" type="button">12</button>
+        <button id="scene-store" type="button" title="Then click a slot: the look as it is now is saved there">store</button>
+        <button id="scene-undo" type="button" class="hidden" title="Put back what the slot held before the last store">undo store</button>
+        <span class="scope" title="What a scene changes when it is brought back"><label><input type="checkbox" data-scope="A" checked> A</label><label><input type="checkbox" data-scope="B" checked> B</label><label><input type="checkbox" data-scope="M" checked> master</label></span>
+        <span class="grow"></span>
+        <button id="scene-export" type="button" title="Save all scenes as a file">export</button><button id="scene-import" type="button" title="Load scenes from a file; they take the place of the ones here">import</button><input type="file" id="scene-file" accept=".json,application/json" class="hidden">
       </div>
       </div>
 
@@ -142,7 +154,7 @@
         <canvas id="show-canvas" width="600" height="450"></canvas>
         <div class="params">
           <span class="muted" style="grid-column:1/-1">The controller's lights as a sparse display: each animation is drawn over the whole panel, the dots are the real LEDs. Pick one to audition it, or leave auto to cycle.</span>
-          <span id="master-hint" class="hint hidden">feedback, VHS, TV and CRT need a deck on WebGL: load a clip from the stick. Streams only get the strobe.</span>
+          <span id="master-hint" class="hint hidden">feedback, camera, VHS, TV and CRT need a deck on WebGL: load a clip from the stick. Streams only get the strobe.</span>
         </div>
       </div>
       </div>
@@ -227,11 +239,38 @@
         <label title="Brightness taken as relief and lit from the side by a lamp that circles slowly: edges facing it catch light, the far sides fall into shade"><span>rim light <small>gl</small></span> <input type="range" data-param="rim" min="0" max="1" step="0.01" value="0"><output></output></label>
         <label title="A coloured gel over the picture. Off at zero; along the slider the colour walks round the wheel, from red through green and blue back to red"><span>colour cast <small>gl</small></span> <input type="range" data-param="colorCast" min="0" max="1" step="0.01" value="0"><output></output></label>
         <label title="Embossed like pressed metal, the way a bent video signal does it: along each line the slow brightness is taken away and what is left is driven over mid-grey, so every edge throws light one way and a trailing shadow the other"><span>relief <small>gl</small></span> <input type="range" data-param="relief" min="0" max="1" step="0.01" value="0"><output></output></label>
-        <button class="reset">reset fx</button>
+        <label title="The three colours come apart: red and blue wander off the green, each its own way, with a lurch now and then"><span>colour drift <small>gl</small></span> <input type="range" data-param="drift" min="0" max="1" step="0.01" value="0"><output></output></label>
+        <label title="A lens wandering slowly over the picture. Right of the middle it magnifies what is under it, left of the middle it pinches"><span>wandering lens <small>gl</small></span> <input type="range" data-param="bump" min="-1" max="1" step="0.01" value="0"><output></output></label>
+        <label title="Drawn in pen on paper: the darker a place, the more directions of hatching cross it. Further right the lines are wider apart"><span>crosshatch <small>gl</small></span> <input type="range" data-param="hatch" min="0" max="1" step="0.01" value="0"><output></output></label>
+        <label title="The picture cut into tiles that swap places, dealt anew every second. Further right the tiles are smaller and more of them move"><span>shuffled tiles <small>gl</small></span> <input type="range" data-param="tiles" min="0" max="1" step="0.01" value="0"><output></output></label>
+        <label title="A smeared lens: light blooms wide and soft through smudges that stay put on the screen, and the picture hazes over"><span>dirty lens <small>gl</small></span> <input type="range" data-param="lens" min="0" max="1" step="0.01" value="0"><output></output></label>
+        <label title="The picture pushed about by its own brightness: right of the middle sideways, left of the middle up and down"><span>displace <small>gl</small></span> <input type="range" data-param="displace" min="-1" max="1" step="0.01" value="0"><output></output></label>
+        <label title="The other deck pushes this picture about: sideways by how bright it is at each place, up and down by how warm or cold its colour. Left of the middle it pushes the other way. The other deck is taken with its own effects on"><span>other pushes <small>gl</small></span> <input type="range" data-param="crossPush" min="-1" max="1" step="0.01" value="0"><output></output></label>
+        <label title="This picture shows only in the shape of the other deck: right of the middle where the other is bright, left of the middle where it is dark; further out, less of it shows. The other deck is taken with its own effects on"><span>other cuts <small>gl</small></span> <input type="range" data-param="crossKey" min="-1" max="1" step="0.01" value="0"><output></output></label>
+        <label title="This picture takes its colour from the other deck and keeps its own light and dark. The other deck is taken with its own effects on"><span>other tints <small>gl</small></span> <input type="range" data-param="crossTint" min="0" max="1" step="0.01" value="0"><output></output></label>
+        <label title="Datamosh: this picture stops being renewed and is carried along, block by block, by movement: the other deck's, or its own (see mosh by). Low: it keeps renewing and only smears; at the top it is never renewed, and melts for as long as the slider stays there"><span>mosh <small>gl</small></span> <input type="range" data-param="crossMosh" min="0" max="1" step="0.01" value="0"><output></output></label>
+        <label title="The size of the blocks the mosh moves the picture in: small on the left, large on the right"><span>mosh blocks <small>gl</small></span> <input type="range" data-param="crossMoshBlock" min="0" max="1" step="0.01" value="0.35"><output></output></label>
+        <label title="Whose movement carries the picture. Other deck: the classic, the old clip performing the new clip's motion. This deck: melt, the picture smears along its own movement, and needs no second deck"><span class="pname">mosh by</span><select data-param="crossMoshBy"><option value="other" selected>other deck</option><option value="self">this deck</option></select></label>
+        <label title="Bloom: the movement is no longer measured anew, so the last one is applied over and over and the picture pours one way for as long as this is on"><span>mosh bloom <small>gl</small></span> <input type="range" data-param="crossMoshBloom" min="0" max="1" step="1" value="0" data-steps="0,1" data-labels="off,on"><output></output></label>
+        <span class="fx-buttons"><button class="reset">reset fx</button><button class="rand" type="button" title="A few of this deck's effects at random values, the rest at rest. Press again for another throw; reset fx undoes it">random fx</button><button class="bypass" type="button" title="This deck without its effects for as long as this is on. The sliders keep their values">bypass</button></span>
       </div>
     </div>
   </template>
 
+  <div id="scene-menu" class="hidden"><input type="text" id="scene-name" maxlength="24" placeholder="name" autocomplete="off"><button id="scene-clear" type="button">clear</button></div>
+  <div id="auto-panel" class="hidden">
+    <div class="fit-head"><b>Autopilot</b><span id="auto-status" class="hint"></span></div>
+    <label class="auto-row" title="How often it changes to another source: a change every 40 seconds on the left, every 10 on the right">pace <input type="range" id="auto-pace" min="0" max="1" step="0.05" value="0.4"></label>
+    <label class="auto-row" title="How much it does to the picture: on the left none, and plain fades only; on the right four effects at strong values after every change, and more changes through a blend mode, a mosh or a cut">effects <input type="range" id="auto-wild" min="0" max="1" step="0.05" value="0.5"></label>
+    <p class="hint">Sources: clips on the disk or stick, in the cache, and generators. A touch on a deck, the crossfader or the MIDI controller takes over and switches it off. The tempo, the sound and this panel can be used while it runs.</p>
+  </div>
+  <div id="fit-panel" class="hidden">
+    <div class="fit-head"><b>Fit the output</b><button id="fit-close" class="small" type="button">close</button></div>
+    <div id="fit-pad" tabindex="0" title="Drag a corner. Arrow keys nudge the corner last touched; hold Shift for bigger steps."><svg viewBox="-15 -15 130 130" preserveAspectRatio="none"><rect x="0" y="0" width="100" height="100" class="screen"/><polygon id="fit-quad" points=""/></svg><i class="pin" data-i="0"></i><i class="pin" data-i="1"></i><i class="pin" data-i="2"></i><i class="pin" data-i="3"></i></div>
+    <p class="hint">The grey frame is the projector's whole picture, the orange shape where the output lands in it. Drag a corner here, or on the output itself while the grid shows. Arrow keys nudge the last corner; Shift moves it further. The grid's circle should look round on the wall.</p>
+    <div class="fit-row"><label class="toggle"><input type="checkbox" id="fit-grid"> <span>grid on the output</span></label><label>mask <select id="fit-mask"><option value="none">none</option><option value="ellipse">ellipse</option></select></label></div>
+    <div class="fit-row"><label class="fit-trim">trim edges <input type="range" id="fit-trim" min="0" max="0.4" step="0.005" value="0"> <output></output></label><button id="fit-reset" type="button">reset</button></div>
+  </div>
   <div id="mod-pop" class="hidden">
     <div class="mod-title"></div>
     <div class="mod-src"><button data-src="">nothing</button><button data-src="low">low</button><button data-src="mid">mid</button><button data-src="high">high</button><button data-src="beat">beat</button><button data-src="tempo" title="A pulse on every tapped beat: needs no sound input">tempo</button></div>
