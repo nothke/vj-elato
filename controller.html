@@ -28,6 +28,7 @@
     </span>
     <span class="spacer"></span>
     <button id="bar-toggle" class="small" title="Hide this bar; warnings and blackout stay visible. Key: I">hide <kbd>I</kbd></button>
+    <button id="fit-toggle" class="small" title="Fit the output to the wall or screen: pull its four corners into place, trim the edges, cut it to an ellipse">fit</button>
     <button id="lights-toggle" class="small" title="Show or hide the panel of the controller's idle light show">lights</button>
     <button id="save-log"class="small" title="Session log: loads, failures, stalls, stick and server events, errors. From the stick it is the server's session file (also on the stick in vj-elato-logs); on the web it is this browser's recent events.">log</button>
     <label class="toggle"><input type="checkbox" id="blackout" data-master="blackout"> <span>Blackout <kbd>B</kbd></span></label>
@@ -232,6 +233,13 @@
     </div>
   </template>
 
+  <div id="fit-panel" class="hidden">
+    <div class="fit-head"><b>Fit the output</b><button id="fit-close" class="small" type="button">close</button></div>
+    <div id="fit-pad" tabindex="0" title="Drag a corner. Arrow keys nudge the corner last touched; hold Shift for bigger steps."><svg viewBox="-15 -15 130 130" preserveAspectRatio="none"><rect x="0" y="0" width="100" height="100" class="screen"/><polygon id="fit-quad" points=""/></svg><i class="pin" data-i="0"></i><i class="pin" data-i="1"></i><i class="pin" data-i="2"></i><i class="pin" data-i="3"></i></div>
+    <p class="hint">The grey frame is the projector's whole picture, the orange shape where the output lands in it. Drag a corner here, or on the output itself while the grid shows. Arrow keys nudge the last corner; Shift moves it further. The grid's circle should look round on the wall.</p>
+    <div class="fit-row"><label class="toggle"><input type="checkbox" id="fit-grid"> <span>grid on the output</span></label><label>mask <select id="fit-mask"><option value="none">none</option><option value="ellipse">ellipse</option></select></label></div>
+    <div class="fit-row"><label class="fit-trim">trim edges <input type="range" id="fit-trim" min="0" max="0.4" step="0.005" value="0"> <output></output></label><button id="fit-reset" type="button">reset</button></div>
+  </div>
   <div id="mod-pop" class="hidden">
     <div class="mod-title"></div>
     <div class="mod-src"><button data-src="">nothing</button><button data-src="low">low</button><button data-src="mid">mid</button><button data-src="high">high</button><button data-src="beat">beat</button><button data-src="tempo" title="A pulse on every tapped beat: needs no sound input">tempo</button></div>

@@ -1121,7 +1121,57 @@ async def sound(ctx, check, logs):
     await ctrl.click("#sound-on")
     check("listening turns the input into levels that move", max(seen["low"], seen["mid"], seen["high"]) > 0.3, seen)
 
-SCENARIOS = {"sound": sound, "catalog": catalog, "setup": setup, "scrub": scrub, "picture": picture, "camera": camera, "smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "lightshow": lightshow}
+async def fit(ctx, check, logs):
+    """Fitting the output to the wall: corners, trim, mask and grid reach the player; a corner dragged on the output reaches the controller."""
+    player, ctrl = await open_pages(ctx, logs)
+    await ctrl.click(".tabs button[data-tab=gen]"); await ctrl.wait_for_selector("#results .card[data-key='gen:bars']")
+    await ctrl.evaluate("document.querySelector(\"#results .card[data-key='gen:bars'] button[data-deck=A]\").click()"); await ctrl.wait_for_timeout(1200)
+    from PIL import Image
+    def at(png, x, y):          # brightness at a place given as fractions of the window
+        im = Image.open(io.BytesIO(png)).convert("L"); return im.getpixel((int(x * (im.width - 1)), int(y * (im.height - 1))))
+    await ctrl.evaluate(CLICK_CMD, ["A", "pause"]); await ctrl.wait_for_timeout(600)          # the test card has a moving sweep: held still, so that pictures can be compared
+    plain = await player.screenshot()
+    # the top-left corner pulled in to 30 % / 30 %: that part of the window goes black, the middle stays lit
+    await ctrl.evaluate("window.vjFit.set({ corners: [[0.3, 0.3], [1, 0], [1, 1], [0, 1]] })"); await ctrl.wait_for_timeout(500)
+    warped = await player.screenshot()
+    tf = await player.evaluate("getComputedStyle(document.getElementById('stage')).transform")
+    check("a corner pulled inwards warps the whole output: black where the picture has left, picture where it remains",
+          tf.startswith("matrix3d") and at(plain, 0.08, 0.08) > 60 and at(warped, 0.08, 0.08) < 8 and at(warped, 0.7, 0.4) > 30, [tf[:40], at(plain, 0.08, 0.08), at(warped, 0.08, 0.08), at(warped, 0.7, 0.4)])
+    # the fit panel: the button opens it, the grid shows on the output, arrow keys nudge the last corner and leave the crossfader alone
+    await ctrl.click("#fit-toggle"); await ctrl.check("#fit-grid"); await ctrl.wait_for_timeout(300)
+    grid = await player.evaluate("[!document.getElementById('grid').classList.contains('hidden'), document.querySelectorAll('#grid svg path').length > 5]")
+    await ctrl.focus("#fit-pad")
+    for _ in range(5): await ctrl.keyboard.press("ArrowRight")
+    await ctrl.keyboard.press("Shift+ArrowDown")
+    nudged = await ctrl.evaluate("[window.vjFit.get().corners[0], document.querySelector('#crossfade').value]")
+    await ctrl.screenshot(path=os.path.join(OUT, "fit_panel.png")); await player.screenshot(path=os.path.join(OUT, "fit_output.png"))
+    check("the grid shows on the output, and the arrow keys nudge a corner by a thousandth (a hundredth with Shift) without moving the crossfader",
+          grid == [True, True] and abs(nudged[0][0] - 0.305) < 1e-6 and abs(nudged[0][1] - 0.31) < 1e-6 and float(nudged[1]) == 0, [grid, nudged])
+    # a corner dragged on the output itself, while the grid shows: the controller follows
+    box = player.viewport_size
+    await player.mouse.move(box["width"] * 0.97, box["height"] * 0.96); await player.mouse.down()
+    await player.mouse.move(box["width"] * 0.8, box["height"] * 0.85, steps=4); await player.mouse.up(); await ctrl.wait_for_timeout(400)
+    br = await ctrl.evaluate("window.vjFit.get().corners[2]")
+    check("a corner dragged on the output is taken up by the controller", abs(br[0] - 0.8) < 0.01 and abs(br[1] - 0.85) < 0.01, br)
+    # closing the panel takes the grid away; ellipse and trim cut the picture; reset squares it again
+    await ctrl.click("#fit-close"); await ctrl.wait_for_timeout(300)
+    hidden = await player.evaluate("document.getElementById('grid').classList.contains('hidden')")
+    await ctrl.evaluate("window.vjFit.set({ corners: [[0, 0], [1, 0], [1, 1], [0, 1]], mask: 'ellipse', trim: 0.1 })"); await ctrl.wait_for_timeout(400)
+    oval = await player.screenshot(); clip = await player.evaluate("document.getElementById('stage').style.clipPath")
+    await ctrl.evaluate("window.vjFit.set({ mask: 'none', trim: 0 })"); await ctrl.wait_for_timeout(400)
+    back = await player.screenshot(); tf2 = await player.evaluate("getComputedStyle(document.getElementById('stage')).transform")
+    check("closing the panel hides the grid; the ellipse with trim cuts the corners and edges off; at rest the output is as it was",
+          hidden and "ellipse(40% 40%" in clip and at(oval, 0.08, 0.08) < 8 and at(oval, 0.5, 0.04) < 8 and at(oval, 0.5, 0.5) > 60 and tf2 == "none" and diff(gray(plain), gray(back)) < 0.5,
+          [hidden, clip, at(oval, 0.08, 0.08), at(oval, 0.5, 0.04), at(oval, 0.5, 0.5), tf2, diff(gray(plain), gray(back))])
+    # the fit survives a reload of the player and of the controller
+    await ctrl.evaluate("window.vjFit.set({ corners: [[0.1, 0.05], [1, 0], [1, 1], [0, 1]] })"); await ctrl.wait_for_timeout(900)
+    await player.reload(); await ctrl.wait_for_timeout(2500)
+    p1 = await player.evaluate("window.vjFit.get().corners[0]")
+    await ctrl.reload(); await ctrl.wait_for_function("window.vjFit && document.querySelector('#player-status').textContent.includes('connected')"); await ctrl.wait_for_timeout(500)
+    c1 = await ctrl.evaluate("[window.vjFit.get().corners[0], document.querySelector('#fit-toggle').classList.contains('set')]")
+    check("the fit is still there after the player and the controller are reloaded, and the fit button shows that one is set", p1 == [0.1, 0.05] and c1 == [[0.1, 0.05], True], [p1, c1])
+
+SCENARIOS = {"fit": fit, "sound": sound, "catalog": catalog, "setup": setup, "scrub": scrub, "picture": picture, "camera": camera, "smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "lightshow": lightshow}
 
 async def run(names, keep):
     from playwright.async_api import async_playwright

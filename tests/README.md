@@ -47,6 +47,9 @@ Scenarios:
 - **picture** – a link to a picture in the URL tab loads as a still on WebGL, shows in the preview, takes a deck look,
   has no scrub bar, a reloaded player gets it back, and an animated GIF plays its frames and holds on pause.
 - **scrub** – dragging the scrub bar keeps a picture on screen, playing or paused, and ends where the bar was let go.
+- **fit** – a corner pulled inwards warps the player's whole output, the grid shows, arrow keys nudge a corner and
+  leave the crossfader alone, a corner dragged on the output reaches the controller, ellipse and trim cut the picture,
+  and the fit survives reloads of both pages.
 - **sound** – a slider set to follow the bass moves the player's picture while bass levels arrive and not in silence,
   the slider itself stays; one following the tempo pulses without sound; the right-click chooser; listening for real
   with Chrome's stand-in input. Following: steady beats set the tempo and the place of the beat, double stays double,

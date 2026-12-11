@@ -4,6 +4,7 @@ import { supportsFolders, pickFolder, restoreFolder, requestAccess, scanFolder, 
 import { Stage, DEFAULT_PARAMS, DEFAULT_MASTER } from './stage.js';
 import { beatsNow } from './gl.js';
 import { createSound } from './sound.js';
+import { FLAT, cleanFit, isFlat } from './fit.js';
 import { createLog } from './log.js';
 import { createMidi } from './midi.js';
 import { createLightShow } from './lightshow.js';
@@ -356,6 +357,7 @@ function syncInputs() {
   }
   for (const input of $$('[data-master]')) setInput(input, state.master[input.dataset.master]);
   showTempo();
+  paintFit();
   paintMods(); preview.setMods(state.mods); $('#sound-gain').value = state.sound.gain; showOutput($('#sound-gain')); sound.setGain(state.sound.gain);
   const { scale, ...rest } = state.master; preview.setMaster(rest);
   $('#live-preview').checked = state.live; preview.setEnabled(state.live);
@@ -372,7 +374,7 @@ function persist() {
       const d = state.decks[name];
       decks[name] = { clip: serializeClip(d.clip), params: d.params, playing: d.playing };
     }
-    try { localStorage.setItem(STORE_KEY, JSON.stringify({ decks, master: state.master, live: state.live, skipSegments: state.skipSegments, show: state.show, mods: state.mods, sound: state.sound })); } catch { /* storage blocked */ }
+    try { localStorage.setItem(STORE_KEY, JSON.stringify({ decks, master: state.master, live: state.live, skipSegments: state.skipSegments, show: state.show, mods: state.mods, sound: state.sound, fit: { ...state.fit, grid: false } })); } catch { /* storage blocked */ }
   }, 300);
 }
 function loadPersisted() {
@@ -574,7 +576,7 @@ function sendSync() {
     const d = state.decks[name];
     decks[name] = { params: d.params, source: d.source, meta: d.clip ? clipMeta(d.clip) : null, playing: d.playing, time: d.lastTime || preview.videos[name].currentTime || 0 };
   }
-  bus.send('sync', { decks, master: state.master, mods: state.mods });
+  bus.send('sync', { decks, master: state.master, mods: state.mods, fit: state.fit });
   state.playerHasState = true;
   state.playerNeedsSync = ['A', 'B'].some((n) => state.decks[n].clip && !state.decks[n].source);
 }
@@ -680,6 +682,60 @@ document.addEventListener('keydown', (e) => {
   }
 });
 // The top bar is setup and status; during a show it is hidden and only warnings float in the corner.
+// ---------- the fit to the wall ----------
+// Where the output's four corners sit, the trim and the mask (fit.js) are kept here and sent to
+// the player, which does the warping; the preview stays square. The pad shows the projector's
+// whole picture with a margin round it, since a corner may be pulled a little outside.
+state.fit = FLAT();
+const fitPanel = $('#fit-panel'), fitPad = $('#fit-pad'), fitPins = $$('.pin', fitPad);
+let fitSel = 0;
+const PAD_LO = -0.15, PAD_SPAN = 1.3;          // the pad runs from -15 % to 115 % of the screen
+function paintFit() {
+  const f = state.fit;
+  fitPins.forEach((p, i) => { p.style.left = (f.corners[i][0] - PAD_LO) / PAD_SPAN * 100 + '%'; p.style.top = (f.corners[i][1] - PAD_LO) / PAD_SPAN * 100 + '%'; p.classList.toggle('sel', i === fitSel); });
+  $('#fit-quad').setAttribute('points', f.corners.map((c) => `${c[0] * 100},${c[1] * 100}`).join(' '));
+  $('#fit-grid').checked = f.grid; $('#fit-mask').value = f.mask;
+  $('#fit-trim').value = f.trim; $('#fit-trim').nextElementSibling.textContent = Math.round(f.trim * 100) + '%';
+  $('#fit-toggle').classList.toggle('set', !isFlat(f) || f.trim > 0 || f.mask !== 'none');
+}
+function setFit(change, tell = true) {
+  state.fit = cleanFit({ ...state.fit, ...change });
+  paintFit(); persist();
+  if (tell) bus.send('fit', { fit: state.fit });
+}
+function openFit(on) {
+  fitPanel.classList.toggle('hidden', !on); $('#fit-toggle').classList.toggle('on', on);
+  if (!on && state.fit.grid) setFit({ grid: false });          // the grid never stays up behind a closed panel
+  if (on) { paintFit(); fitPad.focus(); }
+}
+$('#fit-toggle').addEventListener('click', () => openFit(fitPanel.classList.contains('hidden')));
+$('#fit-close').addEventListener('click', () => openFit(false));
+$('#fit-grid').addEventListener('change', (e) => setFit({ grid: e.target.checked }));
+$('#fit-mask').addEventListener('change', (e) => setFit({ mask: e.target.value }));
+$('#fit-trim').addEventListener('input', (e) => setFit({ trim: parseFloat(e.target.value) }));
+$('#fit-reset').addEventListener('click', () => { setFit({ ...FLAT(), grid: state.fit.grid }); log.info('fit.reset', 'output fit reset'); });
+const moveCorner = (i, x, y) => { const corners = state.fit.corners.map((c) => [...c]); corners[i] = [x, y]; setFit({ corners }); };
+fitPad.addEventListener('pointerdown', (e) => {
+  const r = fitPad.getBoundingClientRect(), at = (ev) => [PAD_LO + (ev.clientX - r.left) / r.width * PAD_SPAN, PAD_LO + (ev.clientY - r.top) / r.height * PAD_SPAN];
+  const p = at(e);
+  fitSel = state.fit.corners.reduce((best, c, i) => (Math.hypot(c[0] - p[0], c[1] - p[1]) < Math.hypot(state.fit.corners[best][0] - p[0], state.fit.corners[best][1] - p[1]) ? i : best), 0);
+  fitPad.setPointerCapture(e.pointerId); fitPad.focus(); moveCorner(fitSel, ...p);
+  const move = (ev) => moveCorner(fitSel, ...at(ev));
+  const up = () => { fitPad.removeEventListener('pointermove', move); fitPad.removeEventListener('pointerup', up); log.info('fit.corner', `corner ${fitSel + 1} at ${state.fit.corners[fitSel].map((v) => v.toFixed(3)).join(', ')}`); };
+  fitPad.addEventListener('pointermove', move); fitPad.addEventListener('pointerup', up);
+  e.preventDefault();
+});
+fitPad.addEventListener('keydown', (e) => {
+  const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (e.key === 'Tab') { fitSel = (fitSel + (e.shiftKey ? 3 : 1)) % 4; paintFit(); e.preventDefault(); return; }
+  if (!d) return;
+  const step = e.shiftKey ? 0.01 : 0.001, c = state.fit.corners[fitSel];
+  moveCorner(fitSel, c[0] + d[0] * step, c[1] + d[1] * step);
+  e.preventDefault(); e.stopPropagation();          // not the crossfader's arrows
+});
+bus.on('fit-set', (m) => { setFit(m.fit, false); });          // a corner dragged on the output itself
+window.vjFit = { set: (change) => setFit(change), get: () => state.fit, open: openFit };          // for tests
+
 // the lights panel (the idle show's settings and preview) is out of the way until asked for
 const LIGHTS_KEY = 'vj-elato-lights';
 function setLights(on) {
@@ -1742,6 +1798,7 @@ function escapeHtml(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&am
     state.skipSegments = saved.skipSegments !== false;
     if (saved.show) state.show = { ...state.show, ...saved.show };
     if (saved.mods) state.mods = saved.mods;
+    if (saved.fit) state.fit = cleanFit({ ...saved.fit, grid: false });
     if (saved.sound) state.sound = { ...state.sound, ...saved.sound, on: false };          // listening starts with a click: a page may not open the microphone unasked
   }
   $('#show-enabled').checked = state.show.enabled; $('#show-idle').value = state.show.idle; $('#show-preview').checked = state.show.preview;

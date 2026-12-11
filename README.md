@@ -50,6 +50,17 @@ Keys on the controller: `1`/`2` play-pause A/B, `←`/`→` crossfader, `B` blac
 
 Six looks came from going through the ISF filter list and writing our own version of what was missing: **colour drift** (red and blue wander off the green), **wandering lens** (a lens drifting over the picture, magnifying or pinching), **crosshatch** (pen hatching, denser where it is darker), **shuffled tiles**, **dirty lens** (light blooming through smears, with a haze) and **displace** (the picture pushed about by its own brightness).
 
+### Fitting the output to the wall
+
+A projector that stands off to one side throws a trapezoid, and a screen is not always the shape of the picture. The
+**fit** button in the top bar opens a panel for that. Its pad shows the projector's whole picture (grey) and where
+the output lands in it (orange): drag a corner, or nudge the last one with the arrow keys (Shift for bigger steps, Tab
+for the next corner). **Grid on the output** shows a lining-up grid on the wall, and while it shows a corner can be
+dragged on the output itself; the grid's circle should look round. **Trim edges** cuts the same share off every side,
+**mask: ellipse** cuts the picture to an oval. The whole output is warped, streamed decks and blackout included; the
+controller's preview stays square. The fit is kept across reloads, the button is outlined while one is set, and the
+grid goes away when the panel is closed.
+
 ### Tempo
 
 The master effects hold the music's tempo: tap the **tap** button (or key T) on the beat, four times or more, or type
