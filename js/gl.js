@@ -956,6 +956,8 @@ export function createRenderer(canvas) {
   // Generators (generators.js): a deck's picture drawn by a shader into genFbo, which the deck
   // pass then reads in place of the video texture. Programs are compiled on first use.
   const genProgs = {};
+  // the flight generator's camera before a pose has come (and on its library card): over the hills, looking a little down
+  const DEFAULT_CAM = { pos: [0, 170, 0], rot: [1, 0, 0, 0, 0.981, 0.196, 0, -0.196, 0.981], fade: 0 };
   const genImg = { A: { t: texture(), stamp: null }, B: { t: texture(), stamp: null }, thumb: { t: texture(), stamp: null } };
   let genFbo = null, thumbFbo = null;
   function genProgram(id) {
@@ -991,6 +993,7 @@ export function createRenderer(canvas) {
     gl.uniform2f(u.size, fbo.w, fbo.h);
     gl.uniform1f(u.time, g.time);
     gl.uniform1f(u.a, g.a ?? 0.5); gl.uniform1f(u.b, g.b ?? 0.5); gl.uniform1f(u.c, g.c ?? 0.5);
+    if (u.camPos) { const cam = g.cam || DEFAULT_CAM; gl.uniform3fv(u.camPos, cam.pos); gl.uniformMatrix3fv(u.camRot, false, cam.rot); gl.uniform1f(u.camFade, cam.fade || 0); }
     // the same under the names an ISF generator's wrapper uses (a shader from elsewhere may well have a "size" or an "a" of its own)
     gl.uniform2f(u.vjSize, fbo.w, fbo.h); gl.uniform1f(u.vjTime, g.time);
     gl.uniform1f(u.vjA, g.a ?? 0.5); gl.uniform1f(u.vjB, g.b ?? 0.5); gl.uniform1f(u.vjC, g.c ?? 0.5);

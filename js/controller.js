@@ -8,6 +8,7 @@ import { createLog } from './log.js';
 import { createMidi } from './midi.js';
 import { createLightShow } from './lightshow.js';
 import { GENERATORS, GEN_BY_ID } from './generators.js';
+import { createFlight } from './flight.js';
 
 const log = createLog('controller');
 
@@ -1585,9 +1586,48 @@ const midi = createMidi({
   browseZone,
   nextTab: () => { const t = tabs.filter((b) => !b.classList.contains('hidden')); const i = t.findIndex((b) => b.classList.contains('active')); setTab(t[(i + 1) % t.length].dataset.tab); },
   pickup: null,
+  claim: (id, role, v, rel) => flightClaim(role, v, rel),
   onIdleEnd: (by) => stopShow(by),
 });
 window.vjMidi = midi;            // for tests and the LED self-test
+
+// ---------- flight ----------
+// A deck with the flight generator flies a plane (flight.js), here, and tells the player and the
+// preview where it is sixty times a second. While it is loaded the deck's pitch fader, EQ knobs and
+// jog wheel fly it instead of doing their own jobs (found by their jobs, so any device file will
+// do): pitch fader = throttle, treble = nose up and down, mid = bank and turn, bass = look aside,
+// jog = roll. Everything else, the volume fader and the shift layer among it, is left as it was.
+const flights = {};          // deck -> { plane, clip }
+const flyingClip = (d) => { const c = state.decks[d].clip; return c && c.gen === 'flight' ? c : null; };
+function flightClaim(role, v, rel) {
+  const f = role.deck && flights[role.deck];
+  if (!f || !flyingClip(role.deck)) return false;
+  const inp = f.plane.input, centred = (x) => { const n = (x - 63.5) / 63.5; return Math.abs(n) < 0.04 ? 0 : Math.max(-1, Math.min(1, n)); };
+  if (rel) { if (role.do !== 'seek') return false; f.plane.roll(v); return true; }
+  if (role.do !== 'param') return false;
+  const val = role.invert ? 127 - v : v;
+  if (role.param === 'speed') inp.throttle = val / 127;
+  else if (role.param === 'hue') inp.pitch = centred(val);
+  else if (role.param === 'saturate') inp.turn = centred(val);
+  else if (role.param === 'contrast') inp.look = centred(val);
+  else return false;
+  return true;
+}
+let flightAt = performance.now();
+setInterval(() => {
+  const now = performance.now(), dt = (now - flightAt) / 1000;
+  flightAt = now;
+  for (const d of ['A', 'B']) {
+    const clip = flyingClip(d);
+    if (!clip) { if (flights[d]) { delete flights[d]; midi.disengage(d); } continue; }          // the knobs go back to their jobs, picking their values up again
+    if (!flights[d] || flights[d].clip !== clip) flights[d] = { plane: createFlight(), clip };
+    const f = flights[d];
+    if (state.decks[d].playing) f.plane.step(dt);
+    const pose = f.plane.pose();
+    bus.send('flight', { deck: d, ...pose }); preview.setFlight(d, pose);
+  }
+}, 1000 / 60);
+window.vjFlight = flights;       // for tests
 const midiPill = $('#midi-status');
 midi.onChange((s) => {
   if (s.status === 'unknown' || s.status === 'connected') fromCatalog();          // a device file for what is plugged in, if there is one and it is not loaded yet

@@ -328,7 +328,16 @@ export class Stage {
       if (d.gen.text !== text) { d.gen.text = text; d.gen.canvas = drawText(d.gen.cv || (d.gen.cv = document.createElement('canvas')), text); }
       if (d.gen.canvas) image = { el: d.gen.canvas, w: d.gen.canvas.width, h: d.gen.canvas.height, stamp: 'text:' + text };
     }
-    return { id: d.gen.id, time: this._genTime(name), a: p.genA, b: p.genB, c: p.genC, image };
+    // the flight generator's camera: the last pose sent, carried on along its velocity until the next
+    let cam = null;
+    const fc = d.gen.cam;
+    if (fc) { const k = Math.min(0.25, (performance.now() - fc.at) / 1000); cam = { pos: fc.pos.map((v, i) => v + fc.vel[i] * k), rot: fc.rot, fade: fc.fade }; }
+    return { id: d.gen.id, time: this._genTime(name), a: p.genA, b: p.genB, c: p.genC, image, cam };
+  }
+  // A pose of the plane of a deck's flight generator (flight.js): { pos, rot, vel, fade }.
+  setFlight(name, m) {
+    const g = this.decks[name] && this.decks[name].gen;
+    if (g && g.id === 'flight') g.cam = { pos: m.pos, rot: m.rot, vel: m.vel || [0, 0, 0], fade: m.fade || 0, at: performance.now() };
   }
   // A still of a generator for its library card, as a data URL ('' without WebGL).
   genThumb(id, w = 160, h = 90) {

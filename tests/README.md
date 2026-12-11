@@ -19,7 +19,7 @@ Scenarios:
   tape, the CRT tube with its tube types and colour fringes, and the feedback blur, vanishing point and key each change it, and a
   reset leaves it untouched, each of the 26 deck looks (palette, edges, halftone … colour cast)
   changes it and leaves it untouched at zero, LED wall and halftone layer, strobe blinks, four taps set the tempo and the strobe tied to it blinks by the beat, the crossfader is linear, reset fx resets,
-  the generators tab lists the sixteen generators and the thirteen made from ISF shaders with thumbnails, every ISF one draws and answers its first slider, each draws a moving picture, a paused one holds still and
+  the generators tab lists the seventeen generators and the thirteen made from ISF shaders with thumbnails, every ISF one draws and answers its first slider, each draws a moving picture, a paused one holds still and
   answers its slider and a deck look, the text generator draws what is typed, the preview's CSS videos are cut off at
   the output pane, and a second player window is named on the pill.
 - **many_streams.py** (its own script, `python tests/many_streams.py`) – six long videos play through the proxy until the
@@ -56,6 +56,9 @@ Scenarios:
 - **setup** – the guided setup with a simulated controller built unlike the Mixtrack (other channel, a knob that
   counts around 64, one that counts backwards, faders the other way round): every control is learnt, a control already
   taken is refused, the file is saved, and the open controller page takes it up and obeys it.
+- **flight** – the flight generator draws moving hills on the player; while it is loaded, the deck's pitch fader, EQ knobs
+  and jog wheel fly the plane and leave the deck's sliders alone, the volume fader still sets opacity, and the nose knob
+  makes it climb; with another generator on the deck the knobs do their own jobs again.
 - **midi** – synthetic messages from the Mixtrack Pro map: crossfader, soft takeover, toggles, momentary buttons,
   the shift layer, the jog wheel turning the picture past 180 degrees and on, the fill factor of a turned picture,
   and the browse knob walking the tabs, then one line of search box, collections and clips, opening the collections and a clip's buttons with press, BACK,

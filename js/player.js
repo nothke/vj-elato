@@ -58,6 +58,7 @@ bus.on('deck', (m) => stage.setParams(m.deck, m.params));
 bus.on('master', (m) => { stage.setMaster(m.params); applyBlackout(); });
 bus.on('audio', (m) => stage.setAudio(m.levels));          // what the controller hears, thirty times a second
 bus.on('mods', (m) => stage.setMods(m.mods));
+bus.on('flight', (m) => stage.setFlight(m.deck, m));          // the plane of a flight generator, flown in the controller
 bus.on('sync', (m) => {
   for (const name of ['A', 'B']) {
     const s = m.decks[name];

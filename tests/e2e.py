@@ -209,11 +209,11 @@ async def smoke(ctx, check, logs):
     await ctrl.evaluate(SET_MASTER, ["crossfade", "0"])
     await ctrl.click(".tabs button[data-tab=gen]")
     try:
-        await ctrl.wait_for_function("document.querySelectorAll('#results .card').length === 29 && [...document.querySelectorAll('#results .card img')].every(i => i.src.startsWith('data:'))", timeout=60000)
+        await ctrl.wait_for_function("document.querySelectorAll('#results .card').length === 30 && [...document.querySelectorAll('#results .card img')].every(i => i.src.startsWith('data:'))", timeout=60000)
         listed = True
     except Exception:
         listed = False
-    check("generators tab lists the sixteen generators and the thirteen from ISF shaders, all with drawn thumbnails", listed, await ctrl.evaluate("[...document.querySelectorAll('#results .card')].filter(c => !c.querySelector('img').src.startsWith('data:')).map(c => c.dataset.key)"))
+    check("generators tab lists the seventeen generators and the thirteen from ISF shaders, all with drawn thumbnails", listed, await ctrl.evaluate("[...document.querySelectorAll('#results .card')].filter(c => !c.querySelector('img').src.startsWith('data:')).map(c => c.dataset.key)"))
     await ctrl.screenshot(path=os.path.join(OUT, "generators.png"))
     # the ones made from ISF shaders: each compiles and draws something (many are still pictures), and its first slider changes it
     isf = {}
@@ -226,7 +226,7 @@ async def smoke(ctx, check, logs):
         isf[key[8:]] = [max(a), round(diff(a, b), 2)]
     check("every ISF generator draws a picture on the player and answers its first slider", all(m > 40 and d > 0.05 for m, d in isf.values()) and len(isf) == 13, isf)
     gens = {}
-    for g in ("tunnel", "starfield", "grid", "bars", "nebula", "fractalgrid", "moire", "rug", "ridges", "rosette", "houndstooth", "keffiyeh", "moquette", "logo", "text", "plasma"):
+    for g in ("tunnel", "starfield", "grid", "bars", "nebula", "fractalgrid", "moire", "rug", "ridges", "rosette", "houndstooth", "keffiyeh", "moquette", "logo", "text", "flight", "plasma"):
         await ctrl.evaluate(f"document.querySelector(\"#results .card[data-key='gen:{g}'] button[data-deck=A]\").click()"); await ctrl.wait_for_timeout(700)
         a = gray(await player.screenshot()); await ctrl.wait_for_timeout(800); b = gray(await player.screenshot())
         gens[g] = [max(a), diff(a, b)]
@@ -1104,7 +1104,45 @@ async def sound(ctx, check, logs):
     await ctrl.click("#sound-on")
     check("listening turns the input into levels that move", max(seen["low"], seen["mid"], seen["high"]) > 0.3, seen)
 
-SCENARIOS = {"sound": sound, "catalog": catalog, "setup": setup, "scrub": scrub, "picture": picture, "camera": camera, "smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "lightshow": lightshow}
+async def flight(ctx, check, logs):
+    """The flight generator: the plane flies itself over hills on the player, the deck's pitch fader, EQ
+    knobs and jog wheel fly it instead of doing their jobs while it is loaded, and get their jobs back after."""
+    player, ctrl = await open_pages(ctx, logs)
+    dev = json.load(open(os.path.join(ROOT, "midi", "numark-mixtrack-pro.json"), encoding="utf-8"))
+    await ctrl.evaluate("(dev) => window.vjMidi.useDevice(dev)", dev)
+    c = dev["controls"]
+    send = lambda name, val: ctrl.evaluate("([n,v]) => { window.vjMidi.handle([0xB0, n, v]); window.vjMidi.flush(); }", [c[name]["num"], val])
+    params = "(() => { const p = {}; for (const k of ['speed', 'hue', 'saturate', 'contrast', 'opacity']) p[k] = parseFloat(document.querySelector('.deck[data-deck=A] [data-param=' + k + ']').value); return p; })()"
+    await ctrl.evaluate(SET_MASTER, ["crossfade", "0"])
+    await ctrl.click(".tabs button[data-tab=gen]"); await ctrl.wait_for_selector("#results .card[data-key='gen:flight']")
+    await ctrl.evaluate("document.querySelector(\"#results .card[data-key='gen:flight'] button[data-deck=A]\").click()"); await ctrl.wait_for_timeout(1500)
+    a = gray(await player.screenshot()); await ctrl.wait_for_timeout(800); b = gray(await player.screenshot())
+    await player.screenshot(path=os.path.join(OUT, "flight.png"))
+    st = await ctrl.evaluate(PLAYER_STATUS)
+    check("the flight generator draws hills that move by on the player", max(a) > 60 and diff(a, b) > 0.3 and not st["decks"]["A"]["error"], [max(a), diff(a, b), st["decks"]["A"]["error"]])
+    before = await ctrl.evaluate(params)
+    plane = "(() => { const p = window.vjFlight.A.plane; return { inp: { ...p.input }, spin: p.state.spin, f: p.state.f }; })()"
+    await send("A.pitch", 0); await send("A.treble", 127); await send("A.mid", 0); await send("A.bass", 100)
+    for _ in range(5): await ctrl.evaluate("([n]) => window.vjMidi.handle([0xB0, n, 3])", [c["A.jog"]["num"]])
+    got = await ctrl.evaluate(plane)
+    await ctrl.wait_for_timeout(300)
+    after = await ctrl.evaluate(params)
+    i = got["inp"]
+    check("while flying, the pitch fader, EQ knobs and jog fly the plane and leave the deck's sliders alone",
+          after == before and i["throttle"] > 0.99 and i["pitch"] > 0.99 and i["turn"] < -0.99 and i["look"] > 0.5 and got["spin"] > 1, [before, after, got])
+    await send("A.fader", 127); await send("A.fader", 40); await ctrl.wait_for_timeout(500)
+    op = (await ctrl.evaluate(params))["opacity"]
+    check("the volume fader still sets the deck's opacity", abs(op - 40 / 127) < 0.03, op)
+    await ctrl.wait_for_timeout(1200)
+    g1 = gray(await player.screenshot())
+    check("the plane climbs with the nose knob up (the player is shown it)", (await ctrl.evaluate(plane))["f"][1] > 0.3 and max(g1) > 30, await ctrl.evaluate(plane))
+    # flight off the deck: the knobs pick their values up again (soft takeover) and then move them
+    await ctrl.evaluate("document.querySelector(\"#results .card[data-key='gen:plasma'] button[data-deck=A]\").click()"); await ctrl.wait_for_timeout(600)
+    await send("A.treble", 100); await ctrl.wait_for_timeout(600); await send("A.treble", 110); await ctrl.wait_for_timeout(200)
+    hue = (await ctrl.evaluate(params))["hue"]
+    check("with the flight generator gone, the knobs do their own jobs again", "A" not in await ctrl.evaluate("Object.keys(window.vjFlight)") and hue != before["hue"], [hue, before["hue"]])
+
+SCENARIOS = {"sound": sound, "catalog": catalog, "setup": setup, "scrub": scrub, "picture": picture, "camera": camera, "smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "flight": flight, "lightshow": lightshow}
 
 async def run(names, keep):
     from playwright.async_api import async_playwright
