@@ -216,11 +216,11 @@ function paintBypass() {
   $('#master-bypass').classList.toggle('on', !!state.master.bypass);
 }
 const RANDOM_LEFT = new Set(['opacity', 'speed', 'cropX', 'cropY', 'brightness', 'contrast', 'zoom', 'threshold', 'invert']);      // not thrown: what could leave the deck black, blank or off the screen
-function randomFx(name) {
+function randomFx(name, how = {}) {          // how: { count, strength } from the autopilot; by hand two to four effects at strong values
   const el = deckEls[name];
   const all = $$('.params:not(.gen-params) input[type=range][data-param]', el).filter((i) => !i.disabled && !RANDOM_LEFT.has(i.dataset.param) && !i.dataset.param.startsWith('cross'));
   const pick = new Set();
-  const count = 2 + Math.floor(Math.random() * 3);
+  const count = how.count ?? 2 + Math.floor(Math.random() * 3), strength = how.strength ?? 1;
   while (pick.size < Math.min(count, all.length)) pick.add(all[Math.floor(Math.random() * all.length)]);
   for (const input of all) {
     const key = input.dataset.param, st = steps(input);
@@ -228,7 +228,7 @@ function randomFx(name) {
     if (pick.has(input)) {
       if (st) { const others = st.filter((x) => x !== v); v = others[Math.floor(Math.random() * others.length)]; }
       else {
-        const lo = parseFloat(input.min), hi = parseFloat(input.max), step = parseFloat(input.step) || 0.01, far = 0.3 + 0.6 * Math.random();
+        const lo = parseFloat(input.min), hi = parseFloat(input.max), step = parseFloat(input.step) || 0.01, far = (0.3 + 0.6 * Math.random()) * strength;
         v = lo < 0 ? (Math.random() < 0.5 ? lo : hi) * far : lo + (hi - lo) * far;          // a slider that goes both ways: either way
         v = Math.round(v / step) * step;
       }
@@ -464,7 +464,7 @@ function persist() {
       const d = state.decks[name];
       decks[name] = { clip: serializeClip(d.clip), params: d.params, playing: d.playing };
     }
-    try { localStorage.setItem(STORE_KEY, JSON.stringify({ decks, master: state.master, live: state.live, skipSegments: state.skipSegments, show: state.show, mods: state.mods, sound: state.sound, fit: { ...state.fit, grid: false } })); } catch { /* storage blocked */ }
+    try { localStorage.setItem(STORE_KEY, JSON.stringify({ decks, master: state.master, live: state.live, skipSegments: state.skipSegments, show: state.show, mods: state.mods, sound: state.sound, fit: { ...state.fit, grid: false }, auto: state.auto })); } catch { /* storage blocked */ }
   }, 300);
 }
 function loadPersisted() {
@@ -845,6 +845,89 @@ fitPad.addEventListener('keydown', (e) => {
 });
 bus.on('fit-set', (m) => { setFit(m.fit, false); });          // a corner dragged on the output itself
 window.vjFit = { set: (change) => setFit(change), get: () => state.fit, open: openFit };          // for tests
+
+// ---------- autopilot ----------
+// The tool playing by itself, started and stopped by its switch only. One round: a new source is
+// loaded on the deck that is faded out; when it plays, the crossfader moves over to it; then,
+// as the effects slider allows, some of that deck's effects are thrown, and the deck left behind
+// is put back to rest for its next turn. Sources are what needs no network: the clips of the
+// library folder (disk or stick, the cache and the kept clips among them) and the generators.
+// It never touches the master effects, so never the strobe. A hand on a deck, the crossfader or
+// the MIDI controller switches it off; the tempo, the sound and its own panel may be used meanwhile.
+state.auto = { pace: 0.4, wild: 0.5 };
+const auto = { on: false, step: 'idle', at: 0, to: null, tries: 0, recent: [], since: 0, fadeFrom: 0, fadeAt: 0, test: null };
+const autoBtn = $('#auto-toggle'), autoPanel = $('#auto-panel'), autoStatus = $('#auto-status');
+const lerp = (a, b, t) => a + (b - a) * t;
+function autoPool() {
+  const lib = state.library, clips = lib ? lib.files.map(localClip) : [];
+  const own = GENERATORS.filter((g) => !g.source && g.uses !== 'milk' && g.id !== 'bars' && g.id !== 'text').map(genClip);      // not the test card, not the text with its placeholder words
+  const isf = GENERATORS.filter((g) => g.source && g.id !== 'isf-color-bars').map(genClip);
+  const milk = MILK_PRESETS.map((_, i) => milkClip(i));
+  // a kind first, then one of that kind: or 29 presets would crowd sixteen generators out, and a big library everything
+  const kinds = [[clips, clips.length ? 5 : 0], [own, 3], [milk, 2], [isf, 1]].filter(([list, w]) => list.length && w);
+  let r = Math.random() * kinds.reduce((s, [, w]) => s + w, 0);
+  const list = (kinds.find(([, w]) => (r -= w) < 0) || kinds[0])[0];
+  for (let i = 0; i < 8; i++) { const c = list[Math.floor(Math.random() * list.length)]; if (!auto.recent.includes(c.key)) return c; }
+  return list[Math.floor(Math.random() * list.length)];
+}
+const autoTimes = () => auto.test || { round: lerp(40, 10, state.auto.pace), fade: lerp(6, 1.5, state.auto.pace), wait: 20 };      // seconds: a whole round, the fade in it, how long a load may take
+function setAuto(on, why) {
+  if (auto.on === on) return;
+  auto.on = on; auto.step = 'idle'; auto.at = Date.now(); auto.since = Date.now(); auto.tries = 0;
+  autoBtn.classList.toggle('on', on); autoPanel.classList.toggle('hidden', !on);
+  if (on) { openFit(false); $('#auto-pace').value = state.auto.pace; $('#auto-wild').value = state.auto.wild; }
+  log.info('auto', on ? 'autopilot on' : `autopilot off${why ? ': ' + why : ''}`);
+}
+function autoLoad(name) {
+  const c = autoPool();
+  auto.recent.push(c.key); if (auto.recent.length > 6) auto.recent.shift();
+  auto.want = c.gen === 'milkdrop' ? 'gen:milkdrop' : c.key; auto.wantAt = Date.now();
+  loadClip(name, c);
+  return c;
+}
+const autoHas = (name) => { const d = state.decks[name]; return !!d.clip && !d.pendingClip; };
+function autoTick() {
+  if (!auto.on) return;
+  const now = Date.now(), T = autoTimes(), cf = state.master.crossfade, live = cf < 0.5 ? 'A' : 'B', other = live === 'A' ? 'B' : 'A';
+  if (now - state.lastStatus > 2000) { autoStatus.textContent = 'waiting for a player'; return; }
+  if (auto.step === 'idle') {          // a new round: something on the live deck if it is empty, then a new source on the other
+    if (!state.decks[live].clip && !state.decks[live].pendingClip) { autoLoad(live); autoStatus.textContent = 'filling deck ' + live; return; }
+    if (!autoHas(live)) return;
+    if (now - auto.at < Math.max(0, T.round - T.fade - 4) * 1000 && state.decks[other].clip) { autoStatus.textContent = `next change in ${Math.ceil((Math.max(0, T.round - T.fade - 4) * 1000 - (now - auto.at)) / 1000)} s`; return; }
+    $('.reset', deckEls[other]).click();          // the deck coming in starts clean
+    const c = autoLoad(other); auto.to = other; auto.step = 'loading'; auto.tries++;
+    autoStatus.textContent = `loading ${c.title.slice(0, 26)} on ${other}`;
+  } else if (auto.step === 'loading') {
+    const d = state.decks[auto.to];
+    if (!d.pendingClip && d.clip && d.clip.key === auto.want) { auto.step = 'ready'; auto.at = now; auto.tries = 0; }
+    else if ((!d.pendingClip && (!d.clip || d.clip.key !== auto.want)) || now - auto.wantAt > T.wait * 1000) {          // it failed, or takes too long: another one (a few times, then the round starts over)
+      if (auto.tries >= 4) { auto.step = 'idle'; auto.at = now; auto.tries = 0; return; }
+      const c = autoLoad(auto.to); auto.tries++; autoStatus.textContent = `loading ${c.title.slice(0, 26)} on ${auto.to}`;
+    }
+  } else if (auto.step === 'ready') {          // let it play a moment unseen, then fade
+    if (now - auto.at < 1500) return;
+    auto.step = 'fading'; auto.fadeAt = now; auto.fadeFrom = cf; autoStatus.textContent = 'fading to ' + auto.to;
+  } else if (auto.step === 'fading') {
+    const t = Math.min(1, (now - auto.fadeAt) / (T.fade * 1000)), k = t * t * (3 - 2 * t), goal = auto.to === 'A' ? 0 : 1;
+    const v = Math.round(lerp(auto.fadeFrom, goal, k) * 200) / 200;
+    setInput($('#crossfade'), v); setMaster('crossfade', v);
+    if (t < 1) return;
+    const wild = state.auto.wild;
+    if (wild > 0.05) randomFx(auto.to, { count: 1 + Math.round(wild * 3), strength: 0.45 + 0.55 * wild });
+    auto.step = 'idle'; auto.at = now;
+  }
+}
+setInterval(autoTick, 100);
+autoBtn.addEventListener('click', () => setAuto(!auto.on, 'switched off'));
+$('#auto-pace').addEventListener('input', (e) => { state.auto.pace = parseFloat(e.target.value); persist(); });
+$('#auto-wild').addEventListener('input', (e) => { state.auto.wild = parseFloat(e.target.value); persist(); });
+// a hand takes over: a press anywhere on the mixer or the library, or anything from the MIDI controller
+document.addEventListener('pointerdown', (e) => {
+  if (!auto.on || !e.isTrusted || e.target.closest('header, #auto-panel, .tempo, .sound, #fit-panel, #mod-pop, #lightshow')) return;
+  setAuto(false, 'a hand on the controls');
+}, true);
+setInterval(() => { if (auto.on && (midi.state.lastInput || 0) > auto.since) setAuto(false, 'the MIDI controller was touched'); }, 250);
+window.vjAuto = { set: setAuto, state: auto, pool: autoPool };          // for tests
 
 // the lights panel (the idle show's settings and preview) is out of the way until asked for
 const LIGHTS_KEY = 'vj-elato-lights';
@@ -1937,6 +2020,7 @@ function escapeHtml(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&am
     state.skipSegments = saved.skipSegments !== false;
     if (saved.show) state.show = { ...state.show, ...saved.show };
     if (saved.mods) state.mods = saved.mods;
+    if (saved.auto) state.auto = { ...state.auto, ...saved.auto };
     if (saved.fit) state.fit = cleanFit({ ...saved.fit, grid: false });
     if (saved.sound) state.sound = { ...state.sound, ...saved.sound, on: false };          // listening starts with a click: a page may not open the microphone unasked
   }

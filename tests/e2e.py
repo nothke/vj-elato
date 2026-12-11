@@ -1312,7 +1312,37 @@ async def fit(ctx, check, logs):
     c1 = await ctrl.evaluate("[window.vjFit.get().corners[0], document.querySelector('#fit-toggle').classList.contains('set')]")
     check("the fit is still there after the player and the controller are reloaded, and the fit button shows that one is set", p1 == [0.1, 0.05] and c1 == [[0.1, 0.05], True], [p1, c1])
 
-SCENARIOS = {"fit": fit, "sound": sound, "catalog": catalog, "setup": setup, "scrub": scrub, "picture": picture, "camera": camera, "smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "lightshow": lightshow}
+async def autopilot(ctx, check, logs):
+    """Autopilot: started by its switch it fills both decks from generators, fades between them, throws effects, never touches the master; a hand on the mixer switches it off."""
+    player, ctrl = await open_pages(ctx, logs)
+    await ctrl.evaluate("window.vjAuto.state.test = { round: 7, fade: 1.2, wait: 20 }")          # quick rounds for the test
+    kinds = await ctrl.evaluate("(() => { const seen = {}; for (let i = 0; i < 300; i++) { const c = window.vjAuto.pool(); const k = c.key.startsWith('gen:milkdrop') ? 'milk' : c.key.startsWith('gen:isf-') ? 'isf' : c.gen ? 'own' : 'clip'; seen[k] = (seen[k] || 0) + 1; seen.bad = (seen.bad || 0) + (['gen:bars', 'gen:text', 'gen:isf-color-bars'].includes(c.key) ? 1 : 0); } return seen; })()")
+    before = (await ctrl.evaluate(PLAYER_STATUS))["master"]
+    await ctrl.click("#auto-toggle")
+    seen = {"cf": [], "titles": set(), "fx": 0, "status": set()}
+    for _ in range(34):
+        await ctrl.wait_for_timeout(700)
+        snap = await ctrl.evaluate("[parseFloat(document.querySelector('#crossfade').value), [...document.querySelectorAll('.deck .title')].map((e) => e.textContent), document.querySelectorAll('.deck .params:not(.gen-params) input[type=range][data-param]').length && [...document.querySelectorAll('.deck .params:not(.gen-params) input[type=range][data-param]')].filter((i) => i.value !== i.defaultValue && !['opacity', 'speed'].includes(i.dataset.param)).length, document.querySelector('#auto-status').textContent]")
+        seen["cf"].append(snap[0]); seen["titles"].update(snap[1]); seen["fx"] = max(seen["fx"], snap[2]); seen["status"].add(snap[3].split(" ")[0])
+    st = await ctrl.evaluate(PLAYER_STATUS)
+    lit = max(gray(await player.screenshot()))
+    on = await ctrl.evaluate("[document.querySelector('#auto-toggle').classList.contains('on'), !document.querySelector('#auto-panel').classList.contains('hidden')]")
+    same_master = all(st["master"][k] == before[k] for k in before if k != "crossfade")
+    check("the pool is generators of every kind and no test card when there is no library", kinds.get("own", 0) > 50 and kinds.get("milk", 0) > 30 and kinds.get("isf", 0) > 10 and kinds.get("bad") == 0 and "clip" not in kinds, kinds)
+    check("autopilot fills both decks, goes to and fro between them more than once, with a picture on the output",
+          on == [True, True] and "empty" not in [st["decks"][n]["meta"] and "x" or "empty" for n in "AB"] and min(seen["cf"]) < 0.05 and max(seen["cf"]) > 0.95 and len(seen["titles"] - {"empty"}) >= 3 and lit > 40,
+          [on, min(seen["cf"]), max(seen["cf"]), sorted(seen["titles"])[:8], lit, sorted(seen["status"])])
+    check("it throws effects on the decks and leaves the master effects, the strobe among them, alone", seen["fx"] >= 1 and same_master and st["master"]["strobe"] == 0 and st["master"]["strobeBeat"] == 0, [seen["fx"], same_master, st["master"]["strobe"]])
+    # a hand on the mixer takes over: the switch goes off and the crossfader stays where the hand left it
+    await ctrl.click(".tempo #tap"); still_on = await ctrl.evaluate("document.querySelector('#auto-toggle').classList.contains('on')")
+    box = await ctrl.evaluate("(() => { const r = document.querySelector('.deck[data-deck=A] [data-param=hue]').getBoundingClientRect(); return [r.left + r.width * 0.7, r.top + r.height / 2]; })()")
+    await ctrl.mouse.click(box[0], box[1]); await ctrl.wait_for_timeout(300)
+    off = await ctrl.evaluate("[document.querySelector('#auto-toggle').classList.contains('on'), document.querySelector('#auto-panel').classList.contains('hidden')]")
+    c1 = await ctrl.evaluate("parseFloat(document.querySelector('#crossfade').value)"); await ctrl.wait_for_timeout(9000)
+    c2 = await ctrl.evaluate("parseFloat(document.querySelector('#crossfade').value)")
+    check("tapping the tempo leaves it running; a hand on a deck switches it off, and nothing moves any more", still_on and off == [False, True] and c1 == c2, [still_on, off, c1, c2])
+
+SCENARIOS = {"autopilot": autopilot, "fit": fit, "sound": sound, "catalog": catalog, "setup": setup, "scrub": scrub, "picture": picture, "camera": camera, "smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "lightshow": lightshow}
 
 async def run(names, keep):
     from playwright.async_api import async_playwright

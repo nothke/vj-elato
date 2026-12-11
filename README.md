@@ -72,6 +72,18 @@ contrast, crop, zoom, the cross effects); press again for another throw. **Bypas
 for as long as it is on and leaves the sliders alone, so the look is back when it goes off. The master effects have a
 bypass of their own.
 
+### Autopilot
+
+The **autopilot** button in the top bar lets the tool play by itself, for when nobody is at it. It starts and stops by
+that button only. A round goes: a new source is loaded on the deck that is faded out, the crossfader moves over to it,
+some of that deck's effects are thrown, and the deck left behind is put back to rest for its next turn. Sources are
+what needs no network: the clips of the library folder (disk or stick, the cache and the kept clips among them) and
+the generators, MilkDrop's presets included; a source that fails to load is passed over for another. Its panel has two
+sliders: **pace** (a change every 40 seconds down to every 10) and **effects** (none, up to four at strong values).
+It never touches the master effects, so it never strobes. A press on a deck, the crossfader or the library, or
+anything from the MIDI controller, takes over and switches it off; the tempo, the sound and its own panel can be used
+while it runs. It lives in the controller page, which has to stay open and in view.
+
 ### Fitting the output to the wall
 
 A projector that stands off to one side throws a trapezoid, and a screen is not always the shape of the picture. The

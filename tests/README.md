@@ -48,6 +48,9 @@ Scenarios:
 - **picture** – a link to a picture in the URL tab loads as a still on WebGL, shows in the preview, takes a deck look,
   has no scrub bar, a reloaded player gets it back, and an animated GIF plays its frames and holds on pause.
 - **scrub** – dragging the scrub bar keeps a picture on screen, playing or paused, and ends where the bar was let go.
+- **autopilot** – its pool without a library is generators of every kind and no test card; switched on it fills both
+  decks, fades to and fro, throws effects and leaves the master alone; tapping the tempo leaves it running, a hand on a
+  deck switches it off.
 - **fit** – a corner pulled inwards warps the player's whole output, the grid shows, arrow keys nudge a corner and
   leave the crossfader alone, a corner dragged on the output reaches the controller, ellipse and trim cut the picture,
   and the fit survives reloads of both pages.

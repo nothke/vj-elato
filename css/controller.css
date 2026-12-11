@@ -283,7 +283,13 @@ section { min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 /* the lights panel shows only when asked for (the lights button in the top bar) */
 body:not(.lights-on) #lightshow { display: none; }
 #lights-toggle.on, #fit-toggle.on { color: var(--accent); border-color: var(--accent); }
-#fit-toggle.set { border-color: var(--accent); }                /* the output is not square just now */
+#fit-toggle.set { border-color: var(--accent); }
+#auto-toggle.on { background: var(--ok); color: #111; border-color: var(--ok); }
+#auto-panel { position: fixed; z-index: 54; top: 52px; right: 12px; width: 300px; background: #1b1b20; border: 1px solid var(--ok); border-radius: 10px; padding: 10px 12px; box-shadow: 0 8px 30px #000a; font-size: 13px; }
+#auto-panel .fit-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+#auto-panel .auto-row { display: grid; grid-template-columns: 56px 1fr; align-items: center; gap: 8px; margin: 4px 0; color: var(--muted); }
+#auto-panel .hint { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
+#auto-status { text-align: right; }                /* the output is not square just now */
 /* the fit panel: a pad with the output's four corners, grid, mask, trim */
 #fit-panel { position: fixed; z-index: 55; top: 52px; right: 12px; width: 330px; background: #1b1b20; border: 1px solid var(--accent); border-radius: 10px; padding: 10px 12px; box-shadow: 0 8px 30px #000a; font-size: 13px; }
 #fit-panel .fit-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
