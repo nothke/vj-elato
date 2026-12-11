@@ -1160,9 +1160,24 @@ async def flight(ctx, check, logs):
     real = await ctrl.evaluate("window.vjFlight.A.plane.input.real")
     banks = []
     for _ in range(20): banks.append(abs(await ctrl.evaluate(bank))); await ctrl.wait_for_timeout(100)
-    await ctrl.evaluate("(() => { const i = document.querySelector('.deck[data-deck=A] .flight-only input'); i.value = 0; i.dispatchEvent(new Event('input')); })()"); await send("A.mid", 64)
     check("the controls slider is there for flight, and set to realistic the mid knob rolls the plane round instead of holding a bank",
           shown and real is True and max(arcade) < 1.5 and max(banks) > 2.5, [shown, real, arcade, banks])
+    # realistic: a restart is on the approach to a runway (on the line through an airfield), and a plane
+    # standing on the runway rolls with the throttle open and lifts off with the stick pulled
+    await send("A.mid", 64)
+    lined = await ctrl.evaluate("(() => { const p = window.vjFlight.A.plane; p.restart(0, 0); const s = p.state; return [s.pos[0] % 3000, s.grounded, Math.abs(s.f[2])]; })()")
+    await ctrl.evaluate("(() => { const s = window.vjFlight.A.plane.state; Object.assign(s, { pos: [0, 0, -440], vel: [0, 0, 0], f: [0, 0, 1], u: [0, 1, 0], r: [1, 0, 0], grounded: true, nose: 0, spin: 0, grace: 0 }); })()")
+    await send("A.pitch", 64); await send("A.bass", 127)
+    await ctrl.wait_for_timeout(4000)
+    rolling = await ctrl.evaluate("(() => { const s = window.vjFlight.A.plane.state; return [s.grounded, s.speed, s.fade]; })()")
+    await send("A.pitch", 0)          # pulled towards you
+    await ctrl.wait_for_timeout(9000)
+    flying = await ctrl.evaluate("(() => { const s = window.vjFlight.A.plane.state; return [s.grounded, s.speed, s.vel[1], s.fade]; })()")
+    await send("A.pitch", 64)
+    await ctrl.evaluate("(() => { const i = document.querySelector('.deck[data-deck=A] .flight-only input'); i.value = 0; i.dispatchEvent(new Event('input')); })()")
+    check("realistic: a restart lines up on a runway; on it the plane rolls under power and lifts off with the stick pulled",
+          lined[0] == 0 and lined[1] is False and lined[2] == 1 and rolling[0] is True and rolling[1] > 8 and rolling[2] == 0 and flying[0] is False and flying[2] > 0 and flying[3] == 0,
+          [lined, rolling, flying])
     # flight off the deck: the knobs pick their values up again (soft takeover) and then move them
     await ctrl.evaluate("document.querySelector(\"#results .card[data-key='gen:plasma'] button[data-deck=A]\").click()"); await ctrl.wait_for_timeout(600)
     await send("A.mid", 30); await ctrl.wait_for_timeout(600); await send("A.mid", 20); await ctrl.wait_for_timeout(200)

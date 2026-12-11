@@ -1599,7 +1599,7 @@ window.vjMidi = midi;            // for tests and the LED self-test
 // knobs and jog wheel fly it instead of doing their own jobs (found by their jobs, so any device file
 // will do): pitch fader = the nose, like a stick (towards you, the + end: climb; middle: level),
 // mid = bank and turn, bass = throttle, jog = roll. With its "controls" slider on realistic the fader and
-// the mid knob are pitch and roll rates instead (see flight.js). Everything else, the treble knob, the volume
+// the mid knob are the elevator and a roll rate on a plane flown by its forces, which can land (see flight.js). Everything else, the treble knob, the volume
 // fader and the shift layer among it, is left as it was.
 const flights = {};          // deck -> { plane, clip }
 const flyingClip = (d) => { const c = state.decks[d].clip; return c && c.gen === 'flight' ? c : null; };

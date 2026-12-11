@@ -369,7 +369,7 @@ vec3 gen(vec2 uv, vec2 p) {
 // comes from the controller, where the plane is flown; terrain() here and in flight.js are one
 // function, so the plane hits the hills it is shown. The sliders only change the look.
 GENERATORS.push({
-  id: 'flight', title: 'Flight', sub: 'fly over hills and water: the deck\'s pitch fader, EQ knobs and jog wheel fly the plane', params: ['haze', 'sun', 'colour', 'height', 'frequency', 'roughness', 'water'], flight: true, res: true,
+  id: 'flight', title: 'We have Beoavia at home', sub: 'fly over hills, water and airfields: the deck\'s pitch fader, EQ knobs and jog wheel fly the plane', params: ['haze', 'sun', 'colour', 'height', 'frequency', 'roughness', 'water'], flight: true, res: true,
   body: `#define WATER hills.w
 // the hills' own noise, on an integer hash: the same bits here as in flight.js (hash() of HEAD rounds
 // differently on the GPU than in JavaScript, by tens of metres of hill)
@@ -383,12 +383,30 @@ float tnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(thash(i), thash(i + vec2(1.0, 0.0)), f.x), mix(thash(i + vec2(0.0, 1.0)), thash(i + 1.0), f.x), f.y);
 }
-float terrain(vec2 x) {
+float hillsAt(vec2 x) {
   vec2 p = x / hills.y;
   float v = 0.0, w = 0.5;
   for (int i = 0; i < 4; i++) { v += w * tnoise(p); p = p * 2.03 + 17.1; w *= hills.z; }
   v *= 0.9375 / (0.5 * (1.0 - pow(hills.z, 4.0)) / (1.0 - hills.z));
   return hills.x * pow(clamp((v - 0.3) * 2.0, 0.0, 1.0), 1.6);
+}
+// an airfield in the middle of every 3000 square, as in flight.js: levelled ground for a runway along z,
+// and at both ends a corridor where the hills are cut down below a shallow slope rising from it
+vec2 fieldLocal(vec2 x) { return x - floor(x / 3000.0 + 0.5) * 3000.0; }
+float padDist(vec2 x) { vec2 l = abs(fieldLocal(x)); return length(max(l - vec2(45.0, 480.0), 0.0)); }
+float terrain(vec2 x) {
+  float raw = hillsAt(x);
+  vec2 l = abs(fieldLocal(x));
+  float d = length(max(l - vec2(45.0, 480.0), 0.0));
+  bool pad = d < 120.0, lane = l.x < 220.0 && l.y < 1480.0;
+  if (!pad && !lane) return raw;
+  float e = max(hillsAt(x - fieldLocal(x)), WATER + 4.0), y = raw;
+  if (lane) {
+    float cap = min(raw, e + max(l.y - 480.0, 0.0) * 0.04);
+    y = mix(cap, raw, max(smoothstep(60.0, 220.0, l.x), smoothstep(1180.0, 1480.0, l.y)));
+  }
+  if (pad) y = mix(e, y, smoothstep(0.0, 120.0, d));
+  return y;
 }
 float ground(vec2 x) { return max(terrain(x), WATER); }
 vec3 sky(vec3 rd, vec3 sun, float day) {
@@ -428,7 +446,8 @@ vec3 gen(vec2 uv, vec2 p) {
     } else {
       // the normal of the hills with finer bumps on them: light only, the plane meets the smooth ones
       float e = 1.5;
-      #define H(o) (terrain(q.xz + o) + 9.0 * fbm((q.xz + o) / 11.0) * smoothstep(1200.0, 200.0, t))
+      float rough = smoothstep(1200.0, 200.0, t) * smoothstep(0.0, 60.0, padDist(q.xz));          // none on the airfield
+      #define H(o) (terrain(q.xz + o) + 9.0 * fbm((q.xz + o) / 11.0) * rough)
       vec3 n = normalize(vec3(H(vec2(-e, 0.0)) - H(vec2(e, 0.0)), 2.0 * e, H(vec2(0.0, -e)) - H(vec2(0.0, e))));
       #undef H
       float d = noise(q.xz * 0.08) * 0.5 + noise(q.xz * 0.35) * 0.5;          // patches, no taller than a pixel
@@ -436,6 +455,14 @@ vec3 gen(vec2 uv, vec2 p) {
       vec3 alb = mix(rock, grass, smoothstep(0.65, 0.8, n.y));
       alb = mix(alb, sand, smoothstep(WATER + 5.0, WATER + 1.0, y));
       alb = mix(alb, vec3(0.92), smoothstep(0.58, 0.73, (y + d * 40.0) / hills.x) * smoothstep(0.55, 0.75, n.y));
+      // the runway: concrete, edge lines, the centre line dashed, piano keys at both ends
+      vec2 l = abs(fieldLocal(q.xz));
+      if (l.x < 15.0 && l.y < 450.0) {
+        float paint = step(13.6, l.x) * step(l.x, 14.4)
+          + step(l.x, 0.5) * step(fract(l.y / 40.0), 0.5) * step(l.y, 420.0)
+          + step(425.0, l.y) * step(l.y, 442.0) * step(fract(l.x / 3.0), 0.55) * step(l.x, 12.5);
+        alb = mix(vec3(0.42, 0.41, 0.4) * (0.85 + 0.3 * d), vec3(0.95), clamp(paint, 0.0, 1.0));          // pale concrete, to be seen from far off
+      }
       float dif = max(dot(n, sun), 0.0);
       // a cheap shadow: a few steps towards the sun
       float sh = 1.0;
