@@ -1129,7 +1129,7 @@ async def flight(ctx, check, logs):
     after = await ctrl.evaluate(params)
     i = got["inp"]
     check("while flying, the pitch fader, EQ knobs and jog fly the plane and leave the deck's sliders alone",
-          after == before and i["throttle"] > 0.99 and i["pitch"] > 0.99 and i["turn"] < -0.99 and i["look"] > 0.5 and got["spin"] > 1, [before, after, got])
+          after == before and i["throttle"] > 0.99 and i["pitch"] > 0.99 and i["turn"] < -0.99 and i["look"] > 0.5 and got["spin"] > 0.1, [before, after, got])
     await send("A.fader", 127); await send("A.fader", 40); await ctrl.wait_for_timeout(500)
     op = (await ctrl.evaluate(params))["opacity"]
     check("the volume fader still sets the deck's opacity", abs(op - 40 / 127) < 0.03, op)

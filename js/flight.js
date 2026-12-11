@@ -61,7 +61,7 @@ export function createFlight() {
   restart();
 
   // the jog wheel: each tick adds to the roll, which dies away when it stops turning
-  function roll(ticks) { s.spin = clamp(s.spin + ticks * 0.35, -7, 7); }
+  function roll(ticks) { s.spin = clamp(s.spin + ticks * 0.0175, -7, 7); }
 
   function step(dt) {
     dt = Math.min(dt, 0.1);
@@ -78,7 +78,7 @@ export function createFlight() {
     }
     // roll: the jog's spin, or back towards the bank the turn knob asks for
     s.spin *= Math.exp(-dt * 2.2);
-    const rollRate = Math.abs(s.spin) > 0.4 ? s.spin : s.spin + 2.2 * wrap(input.turn * 1.0 - bank);
+    const rollRate = Math.abs(s.spin) > 0.02 ? s.spin : s.spin + 2.2 * wrap(input.turn * 1.0 - bank);
     let a = rollRate * dt;
     [s.r, s.u] = [add(scale(s.r, Math.cos(a)), s.u, -Math.sin(a)), add(scale(s.u, Math.cos(a)), s.r, Math.sin(a))];
     // pitch about the level axis across the nose: the same whichever way up the plane is
