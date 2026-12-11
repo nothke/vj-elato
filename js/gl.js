@@ -16,6 +16,7 @@
 
 import { createTv, TIMING } from './tv.js';
 import { GEN_BY_ID, genShader } from './generators.js';
+import { DEFAULT_HILLS } from './flight.js';
 
 const VERT = `#version 300 es
 precision highp float;
@@ -993,6 +994,7 @@ export function createRenderer(canvas) {
     gl.uniform2f(u.size, fbo.w, fbo.h);
     gl.uniform1f(u.time, g.time);
     gl.uniform1f(u.a, g.a ?? 0.5); gl.uniform1f(u.b, g.b ?? 0.5); gl.uniform1f(u.c, g.c ?? 0.5);
+    if (u.hills) { const h = g.hills || DEFAULT_HILLS; gl.uniform4f(u.hills, h.height, h.size, h.gain, h.water); }
     if (u.camPos) { const cam = g.cam || DEFAULT_CAM; gl.uniform3fv(u.camPos, cam.pos); gl.uniformMatrix3fv(u.camRot, false, cam.rot); gl.uniform1f(u.camFade, cam.fade || 0); }
     // the same under the names an ISF generator's wrapper uses (a shader from elsewhere may well have a "size" or an "a" of its own)
     gl.uniform2f(u.vjSize, fbo.w, fbo.h); gl.uniform1f(u.vjTime, g.time);

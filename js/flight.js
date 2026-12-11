@@ -10,7 +10,20 @@
 // With the pitch control in the middle, the plane climbs over hills ahead by itself. Into the ground
 // all the same: a white flash and it starts again above where it fell.
 
-export const WATER = 18;
+// The hills' shape from the generator's four terrain sliders (genD..genG, 0..1, the middle being the
+// hills as first made): { height, size, gain, water }. The one place the sliders become numbers: the
+// stage hands the same to the shader, so the plane and the picture never disagree.
+//   height  the highest hill, 92..735 (260)          size  the width of a hill, 735..92 (260): frequency
+//   gain    each finer layer of bumps against the one before, 0.3..0.7 (0.5): roughness
+//   water   its level; none at the bottom of its slider (18)
+export function hillShape(p = {}) {
+  const v = (k) => Math.min(1, Math.max(0, p[k] ?? 0.5));
+  const height = 260 * Math.pow(2, (v('genD') - 0.5) * 3), size = 260 * Math.pow(2, -(v('genE') - 0.5) * 3), gain = 0.3 + 0.4 * v('genF');
+  const w = v('genG'), mid = 18 / 260;
+  const water = w < 0.02 ? -1 : height * (w < 0.5 ? mid * w * 2 : mid + (w - 0.5) * 2 * (0.45 - mid));
+  return { height, size, gain, water };
+}
+export const DEFAULT_HILLS = hillShape();
 
 // terrain() of the flight shader in generators.js, with its integer hash: the same bits on both sides
 const K1 = 1597334673, K2 = 3812015801 | 0, K3 = 2246822519 | 0;
@@ -26,13 +39,14 @@ function noise(x, y) {
   const a = hash(ix, iy), b = hash(ix + 1, iy), c = hash(ix, iy + 1), d = hash(ix + 1, iy + 1);
   return (a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy;
 }
-function fbm(x, y) {
+// four layers of noise, each finer by `gain`, kept to the range they have at 0.5 so the shaping below holds
+function fbm(x, y, gain) {
   let v = 0, w = 0.5;
-  for (let i = 0; i < 4; i++) { v += w * noise(x, y); x = x * 2.03 + 17.1; y = y * 2.03 + 17.1; w *= 0.5; }
-  return v;
+  for (let i = 0; i < 4; i++) { v += w * noise(x, y); x = x * 2.03 + 17.1; y = y * 2.03 + 17.1; w *= gain; }
+  return v * 0.9375 / (0.5 * (1 - Math.pow(gain, 4)) / (1 - gain));
 }
-export const terrain = (x, z) => 260 * Math.pow(Math.min(1, Math.max(0, (fbm(x / 260, z / 260) - 0.3) * 2)), 1.6);
-export const ground = (x, z) => Math.max(terrain(x, z), WATER);
+export const terrain = (x, z, h = DEFAULT_HILLS) => h.height * Math.pow(Math.min(1, Math.max(0, (fbm(x / h.size, z / h.size, h.gain) - 0.3) * 2)), 1.6);
+export const ground = (x, z, h = DEFAULT_HILLS) => Math.max(terrain(x, z, h), h.water);
 
 // small vector helpers on [x, y, z]
 const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
@@ -49,10 +63,12 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // Axes: x right, y up, z forward at the start. right = cross(up, forward), the shader's screen x.
 export function createFlight() {
   const input = { throttle: 0.4, pitch: 0, turn: 0 };
-  const s = { pos: [0, 0, 0], r: [1, 0, 0], u: [0, 1, 0], f: [0, 0, 1], speed: 30, spin: 0, fade: 0 };
+  const s = { pos: [0, 0, 0], r: [1, 0, 0], u: [0, 1, 0], f: [0, 0, 1], speed: 30, spin: 0, fade: 0, grace: 0 };
+  let hills = DEFAULT_HILLS;
+  const below = (x, z) => ground(x, z, hills);
 
   function restart(x = 0, z = 0) {
-    s.pos = [x, ground(x, z) + 110, z]; s.r = [1, 0, 0]; s.u = [0, 1, 0];
+    s.pos = [x, below(x, z) + Math.max(110, hills.height * 0.4), z]; s.r = [1, 0, 0]; s.u = [0, 1, 0];
     s.f = norm([s.f[0], 0, s.f[2]]); if (!s.f[0] && !s.f[2]) s.f = [0, 0, 1];    // keeps its heading
     s.r = cross(s.u, s.f); s.spin = 0;
     s.speed = 15 + 75 * input.throttle;
@@ -60,6 +76,16 @@ export function createFlight() {
   restart();
 
   // the jog wheel: each tick adds to the roll, which dies away when it stops turning
+  // new hills from the sliders: ones grown up around the plane lift it out, no crash for that
+  function setHills(h) {
+    if (h.height === hills.height && h.size === hills.size && h.gain === hills.gain && h.water === hills.water) return;
+    hills = h;
+    const fl = norm([s.f[0], 0, s.f[2]]);
+    let g = below(s.pos[0], s.pos[2]);
+    for (const k of [1, 2, 3, 4]) g = Math.max(g, below(s.pos[0] + fl[0] * s.speed * k, s.pos[2] + fl[2] * s.speed * k));      // what it flies into in the next seconds too
+    if (s.pos[1] < g + 40) s.pos[1] = g + 40;
+    s.grace = 2;          // and for a moment the ground pushes it up instead of wrecking it, while the autopilot climbs
+  }
   function roll(ticks) { s.spin = clamp(s.spin + ticks * 0.0175, -7, 7); }
 
   function step(dt) {
@@ -71,9 +97,9 @@ export function createFlight() {
     if (Math.abs(input.pitch) < 0.04) {
       const fl = norm([s.f[0], 0, s.f[2]]);
       let ahead = 0;
-      for (const k of [0.8, 1.6, 2.6, 4]) ahead = Math.max(ahead, ground(s.pos[0] + fl[0] * s.speed * k, s.pos[2] + fl[2] * s.speed * k));
+      for (const k of [0.8, 1.6, 2.6, 4]) ahead = Math.max(ahead, below(s.pos[0] + fl[0] * s.speed * k, s.pos[2] + fl[2] * s.speed * k));
       const clear = s.pos[1] - ahead;
-      want = clear < 60 ? clamp((60 - clear) / 70, 0, 0.7) : s.pos[1] > 500 ? -0.15 : 0;
+      want = clear < 60 ? clamp((60 - clear) / 70, 0, 0.7) : s.pos[1] > Math.max(500, hills.height * 1.9) ? -0.15 : 0;
     }
     // roll: the jog's spin, or back towards the bank the turn knob asks for
     s.spin *= Math.exp(-dt * 2.2);
@@ -96,7 +122,9 @@ export function createFlight() {
     s.speed = clamp(s.speed, 8, 160);
     s.pos = add(s.pos, s.f, s.speed * dt);
     s.fade = Math.max(0, s.fade - dt * 1.5);
-    if (s.pos[1] < ground(s.pos[0], s.pos[2]) + 3) { s.fade = 1; restart(s.pos[0], s.pos[2]); }
+    s.grace = Math.max(0, s.grace - dt);
+    const floor = below(s.pos[0], s.pos[2]) + 3;
+    if (s.pos[1] < floor) { if (s.grace > 0) s.pos[1] = floor; else { s.fade = 1; restart(s.pos[0], s.pos[2]); } }
   }
 
   // The camera: the plane's axes. rot is the shader's mat3, columns right, up, forward.
@@ -104,5 +132,5 @@ export function createFlight() {
     return { pos: s.pos, rot: [...s.r, ...s.u, ...s.f], vel: scale(s.f, s.speed), fade: s.fade };
   }
 
-  return { input, roll, step, pose, restart, state: s };
+  return { input, roll, step, pose, restart, setHills, state: s };
 }

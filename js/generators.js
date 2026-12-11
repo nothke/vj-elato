@@ -14,7 +14,8 @@ import { ISF_GENERATORS } from './generators-isf.js';
 
 // genRes: the share of the render size a generator that asks for it (`res: true`) is drawn at, then
 // scaled up: a heavy one (flight) starts low, for old graphics hardware.
-export const GEN_DEFAULTS = { genA: 0.5, genB: 0.5, genC: 0.5, genRes: 0.25, genText: 'VJ ELATO' };
+// genD..genG: four more sliders, for a generator that names more than three `params` (flight's hills).
+export const GEN_DEFAULTS = { genA: 0.5, genB: 0.5, genC: 0.5, genD: 0.5, genE: 0.5, genF: 0.5, genG: 0.5, genRes: 0.25, genText: 'VJ ELATO' };
 
 const HEAD = `#version 300 es
 precision highp float;
@@ -27,6 +28,7 @@ uniform float hasImg;
 uniform vec3 camPos;               // the flight generator's camera (flight.js): where it is,
 uniform mat3 camRot;               // its right, up and forward as columns,
 uniform float camFade;             // and the white of a crash, 0..1
+uniform vec4 hills;                // its hills (flight.js hillShape): height, size, roughness, water level
 const float PI = 3.14159265;
 float hash(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -366,8 +368,8 @@ vec3 gen(vec2 uv, vec2 p) {
 // comes from the controller, where the plane is flown; terrain() here and in flight.js are one
 // function, so the plane hits the hills it is shown. The sliders only change the look.
 GENERATORS.push({
-  id: 'flight', title: 'Flight', sub: 'fly over hills and water: the deck\'s pitch fader, EQ knobs and jog wheel fly the plane', params: ['haze', 'sun', 'colour'], flight: true, res: true,
-  body: `const float WATER = 18.0;
+  id: 'flight', title: 'Flight', sub: 'fly over hills and water: the deck\'s pitch fader, EQ knobs and jog wheel fly the plane', params: ['haze', 'sun', 'colour', 'height', 'frequency', 'roughness', 'water'], flight: true, res: true,
+  body: `#define WATER hills.w
 // the hills' own noise, on an integer hash: the same bits here as in flight.js (hash() of HEAD rounds
 // differently on the GPU than in JavaScript, by tens of metres of hill)
 float thash(vec2 p) {
@@ -381,10 +383,11 @@ float tnoise(vec2 p) {
   return mix(mix(thash(i), thash(i + vec2(1.0, 0.0)), f.x), mix(thash(i + vec2(0.0, 1.0)), thash(i + 1.0), f.x), f.y);
 }
 float terrain(vec2 x) {
-  vec2 p = x / 260.0;
+  vec2 p = x / hills.y;
   float v = 0.0, w = 0.5;
-  for (int i = 0; i < 4; i++) { v += w * tnoise(p); p = p * 2.03 + 17.1; w *= 0.5; }
-  return 260.0 * pow(clamp((v - 0.3) * 2.0, 0.0, 1.0), 1.6);
+  for (int i = 0; i < 4; i++) { v += w * tnoise(p); p = p * 2.03 + 17.1; w *= hills.z; }
+  v *= 0.9375 / (0.5 * (1.0 - pow(hills.z, 4.0)) / (1.0 - hills.z));
+  return hills.x * pow(clamp((v - 0.3) * 2.0, 0.0, 1.0), 1.6);
 }
 float ground(vec2 x) { return max(terrain(x), WATER); }
 vec3 sky(vec3 rd, vec3 sun, float day) {
@@ -399,14 +402,17 @@ vec3 gen(vec2 uv, vec2 p) {
   vec3 sun = normalize(vec3(0.6 * cos(el), sin(el), 0.8 * cos(el)));
   vec3 bg = sky(rd, sun, day);
   // march the height field: steps in proportion to the height above it, out of it once above the highest hill and climbing
-  float t = 0.5, h = 1.0;
-  bool hit = false;
+  // steeper hills (taller, or narrower) need shorter steps
+  float t = 0.5, h = 1.0, steep = max(1.0, hills.x / hills.y);
+  // A ray that runs out of steps is still among the hills, skimming over them: ground, not sky (sky
+  // there showed as white threads along valley floors and the edges of tall hills)
+  bool hit = true;
   for (int i = 0; i < 110; i++) {
     vec3 q = ro + rd * t;
-    if ((q.y > 265.0 && rd.y >= 0.0) || t > 3000.0) break;
+    if ((q.y > hills.x + 5.0 && rd.y >= 0.0) || t > 3000.0) { hit = false; break; }
     h = q.y - ground(q.xz);
-    if (h < 0.002 * t) { hit = true; break; }
-    t += max(0.45 * h, 0.2 + 0.001 * t);
+    if (h < 0.002 * t) break;
+    t += max(0.45 * h / steep, 0.2 + 0.001 * t);
   }
   vec3 col = bg;
   if (hit) {
@@ -428,7 +434,7 @@ vec3 gen(vec2 uv, vec2 p) {
       vec3 grass = hsv(fract(0.27 + c - 0.5 + d * 0.05), 0.55, 0.35 + 0.15 * d), rock = vec3(0.32, 0.3, 0.28) * (0.8 + 0.4 * d), sand = vec3(0.65, 0.58, 0.42);
       vec3 alb = mix(rock, grass, smoothstep(0.65, 0.8, n.y));
       alb = mix(alb, sand, smoothstep(WATER + 5.0, WATER + 1.0, y));
-      alb = mix(alb, vec3(0.92), smoothstep(150.0, 190.0, y + d * 40.0) * smoothstep(0.55, 0.75, n.y));
+      alb = mix(alb, vec3(0.92), smoothstep(0.58, 0.73, (y + d * 40.0) / hills.x) * smoothstep(0.55, 0.75, n.y));
       float dif = max(dot(n, sun), 0.0);
       // a cheap shadow: a few steps towards the sun
       float sh = 1.0;

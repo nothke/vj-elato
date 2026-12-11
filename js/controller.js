@@ -8,7 +8,7 @@ import { createLog } from './log.js';
 import { createMidi } from './midi.js';
 import { createLightShow } from './lightshow.js';
 import { GENERATORS, GEN_BY_ID } from './generators.js';
-import { createFlight } from './flight.js';
+import { createFlight, hillShape } from './flight.js';
 
 const log = createLog('controller');
 
@@ -17,7 +17,7 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const bus = createBus('controller');
 // "reset fx" on a deck puts every control back except loop and fit; on the master it
 // leaves the crossfader, blackout and render size alone.
-const KEEP_ON_RESET = new Set(['loop', 'fit', 'genA', 'genB', 'genC', 'genRes', 'genText']);   // a generator's sliders shape the source, they are not effects
+const KEEP_ON_RESET = new Set(['loop', 'fit', 'genA', 'genB', 'genC', 'genD', 'genE', 'genF', 'genG', 'genRes', 'genText']);   // a generator's sliders shape the source, they are not effects
 const KEEP_ON_MASTER_RESET = new Set(['crossfade', 'blackout', 'scale']);
 const STORE_KEY = 'vj-elato-controller';
 
@@ -161,7 +161,7 @@ function showGenControls(name) {
   const g = clip && clip.gen ? GEN_BY_ID[clip.gen] : null;
   $('.gen-params', el).classList.toggle('hidden', !g);
   if (!g) return;
-  $$('.gen-label', el).forEach((s, i) => { s.textContent = g.params[i]; });
+  $$('.gen-label', el).forEach((s, i) => { s.textContent = g.params[i] || ''; if (i >= 3) s.closest('label').classList.toggle('hidden', !g.params[i]); });      // past the third only the ones it names
   $('.gen-text', el).classList.toggle('hidden', g.uses !== 'text');
   $('.gen-res', el).classList.toggle('hidden', !g.res);
 }
@@ -1623,6 +1623,7 @@ setInterval(() => {
     if (!clip) { if (flights[d]) { delete flights[d]; midi.disengage(d); } continue; }          // the knobs go back to their jobs, picking their values up again
     if (!flights[d] || flights[d].clip !== clip) flights[d] = { plane: createFlight(), clip };
     const f = flights[d];
+    f.plane.setHills(hillShape(state.decks[d].params));          // what the terrain sliders make of the hills, as the stages draw them
     if (state.decks[d].playing) f.plane.step(dt);
     const pose = f.plane.pose();
     bus.send('flight', { deck: d, ...pose }); preview.setFlight(d, pose);

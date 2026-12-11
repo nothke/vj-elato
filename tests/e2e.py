@@ -1125,6 +1125,12 @@ async def flight(ctx, check, logs):
     full = gray(await player.screenshot())
     await ctrl.evaluate(SET_PARAM, ["A", "genRes", "0.25"])
     check("the flight generator starts drawn at a quarter size, and its resolution slider draws it full size", res == [True, 0.25] and max(full) > 60, [res, max(full)])
+    names = await ctrl.evaluate("[...document.querySelectorAll('.deck[data-deck=A] .gen-params label')].filter(l => !l.classList.contains('hidden') && l.querySelector('input[type=range]')).map(l => l.querySelector('span').textContent)")
+    await ctrl.evaluate(SET_PARAM, ["A", "genD", "1"]); await ctrl.wait_for_timeout(1200)
+    tall = gray(await player.screenshot()); fade = await ctrl.evaluate("window.vjFlight.A.plane.state.fade")
+    await ctrl.evaluate(SET_PARAM, ["A", "genD", "0.5"]); await ctrl.wait_for_timeout(300)
+    check("the terrain sliders are there and reshape the hills, without wrecking the plane",
+          names == ["haze", "sun", "colour", "height", "frequency", "roughness", "water", "resolution"] and diff(full, tall) > 1 and fade == 0, [names, diff(full, tall), fade])
     before = await ctrl.evaluate(params)
     plane = "(() => { const p = window.vjFlight.A.plane; return { inp: { ...p.input }, spin: p.state.spin, f: p.state.f }; })()"
     await send("A.pitch", 0); await send("A.mid", 0); await send("A.bass", 127)      # the pitch fader is inverted on this unit: 0 is its + end, nose up
