@@ -1016,6 +1016,13 @@ function autoLoad(name) {
   loadClip(name, c);
   return c;
 }
+// Blend modes that show deck B alone unchanged when A has gone (over black they leave the picture as it is), so that the
+// mode can be put on at one end of the fader and taken off at the other without a jump. Multiply or darken would go black.
+const AUTO_BLENDS = ['screen', 'lighten', 'add', 'difference', 'exclusion'];
+const autoCan = (name, key) => { const input = $(`[data-param=${key}]`, deckEls[name]); return !!input && !input.disabled && !input.closest('.hidden') && state.decks.A.mode !== 'css' && state.decks.B.mode !== 'css'; };
+function autoPut(name, key, v) { const input = $(`[data-param=${key}]`, deckEls[name]); if (!input || input.disabled) return; setInput(input, v); setParam(name, key, v); }
+// the beat, when there is one to go by: a tempo that was tapped, typed or is followed (beatAt is 0 until then)
+const autoBeat = () => (state.master.beatAt > 0 && state.master.bpm > 0 ? { ms: 60000 / state.master.bpm, at: state.master.beatAt } : null);
 const autoHas = (name) => { const d = state.decks[name]; return !!d.clip && !d.pendingClip; };
 function autoTick() {
   if (!auto.on) return;
@@ -1037,12 +1044,38 @@ function autoTick() {
     }
   } else if (auto.step === 'ready') {          // let it play a moment unseen, then fade
     if (now - auto.at < 1500) return;
-    auto.step = 'fading'; auto.fadeAt = now; auto.fadeFrom = cf; autoStatus.textContent = 'fading to ' + auto.to;
+    // How it goes over. A plain fade most of the time; with the effects slider up also: a fade through a blend mode (both
+    // pictures at full in the middle, laid over each other), a mosh (the picture going out stops being renewed and is
+    // carried off by the movement of the one coming in), or a cut. With a tempo (tapped, typed or followed) the change
+    // starts on a bar line and lasts a whole number of beats, and a cut falls on the beat.
+    const from = auto.to === 'A' ? 'B' : 'A', wild = state.auto.wild, beat = autoBeat();
+    const can = { fade: 5, blend: wild > 0.05 && autoCan('B', 'blend') ? 2 : 0, mosh: wild > 0.05 && autoCan(from, 'crossMosh') ? 1.5 : 0, cut: wild > 0.05 && beat ? 1.5 : wild > 0.05 ? 0.7 : 0 };
+    let r = Math.random() * Object.values(can).reduce((a, b) => a + b, 0);
+    auto.kind = (T.kind && can[T.kind] ? T.kind : 0) || Object.keys(can).find((k) => (r -= can[k]) < 0) || 'fade';
+    auto.fadeMs = T.fade * 1000; auto.fadeAt = now;
+    if (beat) {          // onto the bar line; the length from the pace: sixteen, eight or four beats
+      const beats = state.auto.pace < 0.34 ? 16 : state.auto.pace < 0.67 ? 8 : 4;
+      auto.fadeMs = auto.test ? Math.round(T.fade * 1000 / beat.ms) * beat.ms || beat.ms : beats * beat.ms;
+      auto.fadeAt = beat.at + Math.ceil((now + 60 - beat.at) / (4 * beat.ms)) * 4 * beat.ms;
+    }
+    if (auto.kind === 'cut') auto.fadeMs = 0;
+    auto.step = 'fading'; auto.fadeFrom = cf; auto.begun = false;
+    autoStatus.textContent = `${auto.kind === 'fade' ? 'fading' : auto.kind === 'cut' ? 'cutting' : auto.kind + ' fade'} to ${auto.to}${beat ? ' on the beat' : ''}`;
+    if (auto.fadeAt > now) setTimeout(autoTick, auto.fadeAt - now);          // exactly then, not at the next tenth of a second
   } else if (auto.step === 'fading') {
-    const t = Math.min(1, (now - auto.fadeAt) / (T.fade * 1000)), k = t * t * (3 - 2 * t), goal = auto.to === 'A' ? 0 : 1;
+    if (now < auto.fadeAt) return;
+    const from = auto.to === 'A' ? 'B' : 'A';
+    if (!auto.begun) {
+      auto.begun = true;
+      if (auto.kind === 'blend') autoPut('B', 'blend', AUTO_BLENDS[Math.floor(Math.random() * AUTO_BLENDS.length)]);
+      if (auto.kind === 'mosh') { autoPut(from, 'crossMoshBy', 'other'); autoPut(from, 'crossMoshBloom', 0); autoPut(from, 'crossMosh', 0.9); }
+    }
+    const t = auto.fadeMs > 0 ? Math.min(1, (now - auto.fadeAt) / auto.fadeMs) : 1, k = t * t * (3 - 2 * t), goal = auto.to === 'A' ? 0 : 1;
     const v = Math.round(lerp(auto.fadeFrom, goal, k) * 200) / 200;
     setInput($('#crossfade'), v); setMaster('crossfade', v);
     if (t < 1) return;
+    if (auto.kind === 'blend') autoPut('B', 'blend', 'normal');          // at either end of the fader these modes show the same as normal: nothing jumps
+    if (auto.kind === 'mosh') autoPut(from, 'crossMosh', 0);
     const wild = state.auto.wild;
     // a look for the deck that has come in: one of the user's scenes when there are any (its part for that deck only, never
     // the master), more often than a throw of the dice; with the effects slider at the bottom, neither
@@ -1062,7 +1095,7 @@ document.addEventListener('pointerdown', (e) => {
   setAuto(false, 'a hand on the controls');
 }, true);
 setInterval(() => { if (auto.on && (midi.state.lastInput || 0) > auto.since) setAuto(false, 'the MIDI controller was touched'); }, 250);
-window.vjAuto = { set: setAuto, state: auto, pool: autoPool };          // for tests
+window.vjAuto = { set: setAuto, state: auto, pool: autoPool, beat: autoBeat };          // for tests
 
 // the lights panel (the idle show's settings and preview) is out of the way until asked for
 const LIGHTS_KEY = 'vj-elato-lights';

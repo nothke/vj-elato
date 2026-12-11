@@ -51,6 +51,9 @@ Scenarios:
 - **scenes** – a look stored with Shift-click comes back whole on a click (effects, master, what follows the sound),
   opacity left alone; the scope switches; a moved slider unlights the slot; store and undo store; a name, Alt with a
   number, the scenes in the library folder and after a reload; clear.
+- **autopilot** (also) – each kind of change asked for in turn with a tempo of 120: a fade starts on a bar line and
+  lasts whole beats, a blend fade puts a mode on deck B and takes it off, a mosh fade holds the outgoing deck and lets
+  go, a cut goes over at once on the bar line.
 - **autopilot** – its pool without a library is generators of every kind and no test card; switched on it fills both
   decks, fades to and fro, throws effects and leaves the master alone; tapping the tempo leaves it running, a hand on a
   deck switches it off.

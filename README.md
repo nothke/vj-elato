@@ -99,6 +99,10 @@ some of that deck's effects are thrown, and the deck left behind is put back to 
 what needs no network: the clips of the library folder (disk or stick, the cache and the kept clips among them) and
 the generators, MilkDrop's presets included; a source that fails to load is passed over for another. Its panel has two
 sliders: **pace** (a change every 40 seconds down to every 10) and **effects** (none, up to four at strong values).
+How it goes from one deck to the other: a plain fade most of the time; with the effects slider up also a fade through
+a blend mode (both pictures at full in the middle, laid over each other), a mosh (the picture going out is held and
+carried off by the movement of the one coming in) or a cut. With a tempo tapped, typed or followed, the change starts
+on a bar line and lasts sixteen, eight or four beats by the pace, and a cut falls on the beat.
 It never touches the master effects, so it never strobes. A press on a deck, the crossfader or the library, or
 anything from the MIDI controller, takes over and switches it off; the tempo, the sound and its own panel can be used
 while it runs. It lives in the controller page, which has to stay open and in view.

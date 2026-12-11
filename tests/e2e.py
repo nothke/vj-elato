@@ -1333,6 +1333,30 @@ async def autopilot(ctx, check, logs):
           on == [True, True] and "empty" not in [st["decks"][n]["meta"] and "x" or "empty" for n in "AB"] and min(seen["cf"]) < 0.05 and max(seen["cf"]) > 0.95 and len(seen["titles"] - {"empty"}) >= 3 and lit > 40,
           [on, min(seen["cf"]), max(seen["cf"]), sorted(seen["titles"])[:8], lit, sorted(seen["status"])])
     check("it throws effects on the decks and leaves the master effects, the strobe among them, alone", seen["fx"] >= 1 and same_master and st["master"]["strobe"] == 0 and st["master"]["strobeBeat"] == 0, [seen["fx"], same_master, st["master"]["strobe"]])
+    # the kinds of change, each asked for in turn, with a tempo of 120 set: a recorder in the page notes the fader, deck B's blend and the mosh
+    await ctrl.evaluate("""(() => { window.vjTempo.set(120, Date.now()); const q = (s) => document.querySelector(s);
+      window.rec = []; setInterval(() => window.rec.push({ t: Date.now(), cf: parseFloat(q('#crossfade').value), blend: q('.deck[data-deck=B] [data-param=blend]').value,
+        mosh: Math.max(parseFloat(q('.deck[data-deck=A] [data-param=crossMosh]').value), parseFloat(q('.deck[data-deck=B] [data-param=crossMosh]').value)), status: q('#auto-status').textContent }), 15); })()""")
+    got = {}
+    for kind in ("fade", "blend", "mosh", "cut"):
+        await ctrl.evaluate("(k) => { window.vjAuto.state.test = { round: 5, fade: 2, wait: 20, kind: k }; }", kind)
+        # wait for a round planned with this kind to begin and to arrive at the other end
+        await ctrl.wait_for_function("window.vjAuto.state.step === 'fading' && window.vjAuto.state.kind === '%s'" % kind, timeout=30000)
+        await ctrl.evaluate("window.recFrom = window.rec.length")
+        await ctrl.wait_for_function("window.vjAuto.state.step !== 'fading'", timeout=20000); await ctrl.wait_for_timeout(200)
+        got[kind] = await ctrl.evaluate("""(() => { const r = window.rec.slice(window.recFrom), beat = 500, at = window.vjAuto.state.fadeAt;
+          const moving = r.filter((x, i) => i && x.cf !== r[i - 1].cf), mid = r.filter((x) => x.cf > 0.02 && x.cf < 0.98);
+          const first = moving.length ? moving[0].t : 0, last = moving.length ? moving[moving.length - 1].t : 0;
+          const bar = ((at - window.vjAuto.beat().at) % (4 * beat) + 4 * beat) % (4 * beat);
+          return { ends: [r[0].cf, r[r.length - 1].cf], mid: mid.length, took: last - first, late: first - at, bar: Math.min(bar, 4 * beat - bar),
+            blends: [...new Set(r.map((x) => x.blend))], blendEnd: r[r.length - 1].blend, moshMax: Math.max(...r.map((x) => x.mosh)), moshEnd: r[r.length - 1].mosh, status: [...new Set(r.map((x) => x.status))].join(' / ') }; })()""")
+    crossed = lambda g: sorted(g["ends"]) == [0, 1]
+    onbar = lambda g: g["bar"] < 3 and -5 <= g["late"] < 140
+    check("with a tempo a fade starts on a bar line and lasts a whole number of beats", crossed(got["fade"]) and onbar(got["fade"]) and got["fade"]["mid"] > 20 and 1700 < got["fade"]["took"] < 2200 and got["fade"]["blends"] == ["normal"] and got["fade"]["moshMax"] == 0, got["fade"])
+    check("a blend fade puts a blend mode on deck B for the fade and takes it off at the end", crossed(got["blend"]) and len(got["blend"]["blends"]) == 2 and got["blend"]["blendEnd"] == "normal" and not set(got["blend"]["blends"]) & {"multiply", "darken", "overlay", "hard-light"}, got["blend"])
+    check("a mosh fade holds the outgoing picture by the mosh for the fade and lets go at the end", crossed(got["mosh"]) and got["mosh"]["moshMax"] == 0.9 and got["mosh"]["moshEnd"] == 0, got["mosh"])
+    check("a cut goes over at once, on the bar line", crossed(got["cut"]) and got["cut"]["mid"] == 0 and onbar(got["cut"]) and "cutting" in got["cut"]["status"], got["cut"])
+    await ctrl.evaluate("window.vjAuto.state.test = { round: 7, fade: 1.2, wait: 20, kind: 'fade' }")
     # a hand on the mixer takes over: the switch goes off and the crossfader stays where the hand left it
     await ctrl.click(".tempo #tap"); still_on = await ctrl.evaluate("document.querySelector('#auto-toggle').classList.contains('on')")
     box = await ctrl.evaluate("(() => { const r = document.querySelector('.deck[data-deck=A] [data-param=hue]').getBoundingClientRect(); return [r.left + r.width * 0.7, r.top + r.height / 2]; })()")

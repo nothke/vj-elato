@@ -28,7 +28,7 @@
     </span>
     <span class="spacer"></span>
     <button id="bar-toggle" class="small" title="Hide this bar; warnings and blackout stay visible. Key: I">hide <kbd>I</kbd></button>
-    <button id="auto-toggle" class="small" title="Autopilot: the tool plays by itself. It loads clips from the disk or stick, from the cache, and generators, fades from one deck to the other and throws effects, until you switch it off or touch the mixer. It never uses the strobe.">autopilot</button>
+    <button id="auto-toggle" class="small" title="Autopilot: the tool plays by itself. It loads clips from the disk or stick, from the cache, and generators, goes from one deck to the other (a fade, sometimes through a blend mode or a mosh, or a cut; on the beat when a tempo is set) and throws effects, until you switch it off or touch the mixer. It never uses the strobe.">autopilot</button>
     <button id="fit-toggle" class="small" title="Fit the output to the wall or screen: pull its four corners into place, trim the edges, cut it to an ellipse">fit</button>
     <button id="lights-toggle" class="small" title="Show or hide the panel of the controller's idle light show">lights</button>
     <button id="save-log"class="small" title="Session log: loads, failures, stalls, stick and server events, errors. From the stick it is the server's session file (also on the stick in vj-elato-logs); on the web it is this browser's recent events.">log</button>
@@ -253,7 +253,7 @@
   <div id="auto-panel" class="hidden">
     <div class="fit-head"><b>Autopilot</b><span id="auto-status" class="hint"></span></div>
     <label class="auto-row" title="How often it changes to another source: a change every 40 seconds on the left, every 10 on the right">pace <input type="range" id="auto-pace" min="0" max="1" step="0.05" value="0.4"></label>
-    <label class="auto-row" title="How much it does to the picture: none on the left; on the right four effects at strong values after every change">effects <input type="range" id="auto-wild" min="0" max="1" step="0.05" value="0.5"></label>
+    <label class="auto-row" title="How much it does to the picture: on the left none, and plain fades only; on the right four effects at strong values after every change, and more changes through a blend mode, a mosh or a cut">effects <input type="range" id="auto-wild" min="0" max="1" step="0.05" value="0.5"></label>
     <p class="hint">Sources: clips on the disk or stick, in the cache, and generators. A touch on a deck, the crossfader or the MIDI controller takes over and switches it off. The tempo, the sound and this panel can be used while it runs.</p>
   </div>
   <div id="fit-panel" class="hidden">
