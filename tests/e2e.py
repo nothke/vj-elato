@@ -327,6 +327,43 @@ async def smoke(ctx, check, logs):
     check("the other deck cuts, pushes and tints this one though it is faded out itself; the cut shows part of the picture, the bright part or the dark; at rest nothing is changed",
           greyed and usable and all(d > 1 for d, _ in cross.values()) and 0.1 < cross["crossKey0.5"][1] < 0.92 and 0.1 < cross["crossKey-0.5"][1] < 0.92 and diff(c0, c1) < 0.5,
           [greyed, usable, cross, diff(c0, c1)])
+    # transition mosh: deck A's still picture carried along by deck B's movement, deck B itself faded out
+    await pick("bars"); await ctrl.wait_for_timeout(700)
+    await ctrl.evaluate("document.querySelector(\"#results .card[data-key='gen:tunnel'] button[data-deck=B]\").click()"); await ctrl.wait_for_timeout(1200)
+    await ctrl.evaluate(CLICK_CMD, ["A", "pause"]); await ctrl.wait_for_timeout(700)
+    m0 = gray(await player.screenshot())
+    await ctrl.evaluate(SET_PARAM, ["A", "crossMosh", "1"]); await ctrl.wait_for_timeout(2500)
+    shot = await player.screenshot(); m1 = gray(shot); open(os.path.join(OUT, "mosh.png"), "wb").write(shot)
+    await ctrl.wait_for_timeout(700); m2 = gray(await player.screenshot())
+    await ctrl.evaluate(CLICK_CMD, ["B", "pause"]); await ctrl.wait_for_timeout(900)
+    m3 = gray(await player.screenshot()); await ctrl.wait_for_timeout(700); m4 = gray(await player.screenshot())
+    await ctrl.evaluate(SET_PARAM, ["A", "crossMosh", "0"]); await ctrl.wait_for_timeout(500); m5 = gray(await player.screenshot())
+    check("transition mosh: a still picture is carried along by the other deck's movement and keeps moving, holds where it is when the other deck stops, and is itself again when the mosh is off",
+          diff(m0, m1) > 1 and diff(m1, m2) > 0.2 and diff(m3, m4) < 0.2 and diff(m0, m3) > 1 and diff(m0, m5) < 0.5, [diff(m0, m1), diff(m1, m2), diff(m3, m4), diff(m0, m3), diff(m0, m5)])
+    # bloom: the last movement goes on being applied though the other deck has stopped (deck B is paused here, deck A a paused test card)
+    await ctrl.evaluate(CLICK_CMD, ["B", "play"]); await ctrl.evaluate(SET_PARAM, ["A", "crossMosh", "1"]); await ctrl.wait_for_timeout(450)          # briefly: under the tunnel the card soon melts to flat colour, where movement no longer shows
+    await ctrl.evaluate(SET_PARAM, ["A", "crossMoshBloom", "1"]); await ctrl.wait_for_timeout(200)
+    await ctrl.evaluate(CLICK_CMD, ["B", "pause"]); await ctrl.wait_for_timeout(400)
+    b1 = gray(await player.screenshot()); await ctrl.wait_for_timeout(700); b2 = gray(await player.screenshot())
+    await ctrl.evaluate(SET_PARAM, ["A", "crossMoshBloom", "0"]); await ctrl.wait_for_timeout(700)
+    b3 = gray(await player.screenshot()); await ctrl.wait_for_timeout(700); b4 = gray(await player.screenshot())
+    await ctrl.evaluate(SET_PARAM, ["A", "crossMosh", "0"])
+    check("mosh bloom keeps the picture pouring after the other deck has stopped, and without it the picture holds", diff(b1, b2) > 0.1 and diff(b3, b4) < 0.03, [diff(b1, b2), diff(b3, b4)])
+    # melt: the picture carried by its own movement. It needs no other deck: with deck B a stream the browser cannot read, it stays usable while the cross effects grey out
+    await pick("tunnel"); await ctrl.wait_for_timeout(700)
+    await ctrl.evaluate("(() => { const i = document.querySelector('.deck[data-deck=A] [data-param=crossMoshBy]'); i.value = 'self'; i.dispatchEvent(new Event('change', { bubbles: true })); })()")
+    await load_url(ctrl, "B", DESTOCKD_STREAM); await ctrl.wait_for_timeout(1200)
+    avail = await ctrl.evaluate("['crossMosh', 'crossMoshBlock', 'crossMoshBy', 'crossKey'].map((k) => document.querySelector('.deck[data-deck=A] [data-param=' + k + ']').disabled)")
+    await ctrl.evaluate(SET_PARAM, ["A", "crossMosh", "1"]); await ctrl.wait_for_timeout(2200)
+    await ctrl.evaluate(CLICK_CMD, ["A", "pause"]); await ctrl.wait_for_timeout(700)
+    shot = await player.screenshot(); s1 = gray(shot); open(os.path.join(OUT, "melt.png"), "wb").write(shot)
+    await ctrl.wait_for_timeout(600); s2 = gray(await player.screenshot())
+    await ctrl.evaluate(SET_PARAM, ["A", "crossMosh", "0"]); await ctrl.wait_for_timeout(500); s3 = gray(await player.screenshot())
+    check("melt: a deck's picture carried by its own movement differs from the frame it would show, holds when the deck is paused, and works beside a stream that greys the cross effects out",
+          avail == [False, False, False, True] and diff(s1, s3) > 1 and diff(s1, s2) < 0.2, [avail, diff(s1, s3), diff(s1, s2)])
+    await ctrl.evaluate("document.querySelector('.deck[data-deck=A] .reset').click()"); await ctrl.wait_for_timeout(300)
+    by = await ctrl.evaluate("document.querySelector('.deck[data-deck=A] [data-param=crossMoshBy]').value")
+    check("reset fx puts the mosh back to the other deck's movement", by == "other", by)
     await ctrl.screenshot(path=os.path.join(OUT, "smoke_controller.png"))
     await player.screenshot(path=os.path.join(OUT, "smoke_player.png"))
     # a video shown by CSS (not readable by WebGL) is cut off at the output pane, however it is turned or zoomed
@@ -1258,6 +1295,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--clip"); ap.add_argument("--scenario", default="all"); ap.add_argument("--keep", action="store_true")
     a = ap.parse_args()
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from watchdog import take_lock
+    if not take_lock(): sys.exit("another automated browser run of these tests is going on this machine; run the browser tests when it is done")
     clip = a.clip or find_clip()
     if not clip or not os.path.exists(clip):
         sys.exit("no test clip: plug in the stick (vj-elato/clips/destockd-index.json) or pass --clip <file.mp4>")

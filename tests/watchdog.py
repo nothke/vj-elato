@@ -10,7 +10,7 @@ recognised by its temporary profile folder in the command line.
     with Watchdog(deadline_s=1500, max_mb=1500):
         ...
 """
-import os, subprocess, sys, threading, time
+import atexit, os, subprocess, sys, threading, time
 
 PS = ["powershell", "-NoProfile", "-NonInteractive", "-Command"]
 MARK = "playwright"          # part of the profile path Playwright gives its browsers
@@ -57,6 +57,24 @@ def kill_browsers(reason):
     for pid, _, _ in procs:
         subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)
     print(f"  WATCHDOG: killed {len(procs)} browser process(es)", file=sys.stderr, flush=True)
+
+LOCK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_out", "tests.lock")
+def take_lock():
+    """One run of this project's browser tests at a time. They share a port and the staged copy of
+    the site, so a second run started while the first is going pulls the server from under both
+    (2026-12-11: a run started beside one still in the background, both timed out on a refused
+    connection). False when another run holds the lock; the lock goes when this process ends."""
+    os.makedirs(os.path.dirname(LOCK), exist_ok=True)
+    try: pid = int(open(LOCK).read().strip())
+    except (OSError, ValueError): pid = 0
+    if pid and pid != os.getpid() and _ps(f"Get-Process -Id {pid} -ErrorAction SilentlyContinue | ForEach-Object {{ $_.Id }}").strip(): return False
+    with open(LOCK, "w") as f: f.write(str(os.getpid()))
+    def drop():
+        try:
+            if open(LOCK).read().strip() == str(os.getpid()): os.remove(LOCK)
+        except OSError: pass
+    atexit.register(drop)
+    return True
 
 def other_browsers():
     """How many Playwright browser processes of somebody else (another session, another tool) are

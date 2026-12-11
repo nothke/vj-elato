@@ -534,7 +534,7 @@ function updateDeckStatus(name, s) {
 // live so a deck can be preset before a clip is loaded. Everything the CSS path has
 // (blur included) also exists in the shader, so nothing is disabled on a WebGL deck.
 const GL_ONLY = new Set(['pixelate', 'rgbShift', 'posterize', 'threshold', 'mirror', 'kaleido', 'palette', 'edges', 'halftone', 'dither', 'ledWall', 'ripple', 'spiral', 'glitch',
-  'ascii', 'riso', 'warp', 'radialBlur', 'stretch', 'stretchGrid', 'interference', 'grain', 'lumalines', 'scanMod', 'fisheye', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast', 'relief', 'drift', 'bump', 'hatch', 'tiles', 'lens', 'displace', 'crossPush', 'crossKey', 'crossTint']);
+  'ascii', 'riso', 'warp', 'radialBlur', 'stretch', 'stretchGrid', 'interference', 'grain', 'lumalines', 'scanMod', 'fisheye', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast', 'relief', 'drift', 'bump', 'hatch', 'tiles', 'lens', 'displace', 'crossPush', 'crossKey', 'crossTint', 'crossMosh', 'crossMoshBlock', 'crossMoshBy', 'crossMoshBloom']);
 const GL_MASTER = new Set(['feedback', 'fbZoom', 'fbRotate', 'fbHue', 'fbKey', 'fbX', 'fbY', 'fbTilt', 'fbBlur', 'camSmear', 'vhs', 'vhsTrack', 'vhsDetail', 'crt', 'crtCurve', 'crtType', 'crtConv', 'tvSignal', 'tvVHold', 'tvHHold', 'tvGhost', 'tvDelay', 'tvHum', 'tvBright']);
 function setAvailable(input, on, why) {
   input.disabled = !on;
@@ -548,7 +548,9 @@ function updateAvailability(name, mode, anyGl, anyClip) {
   for (const input of $$('[data-param]', el)) {
     const k = input.dataset.param;
     const o = state.decks[name === 'A' ? 'B' : 'A'];
-    if (k.startsWith('cross')) setAvailable(input, (!loaded || mode === 'gl') && !!o.clip && o.mode === 'gl', 'The other deck acting on this one: both decks have to be drawn by WebGL (a stream the browser cannot read cannot act or be acted on), and the other deck needs a clip.');
+    // the mosh going by this deck's own movement needs no other deck; the choice of whose movement is always there
+    if (k === 'crossMoshBy' || (k.startsWith('crossMosh') && state.decks[name].params.crossMoshBy === 'self')) setAvailable(input, !loaded || mode === 'gl', 'Needs WebGL: this deck plays a stream the browser cannot read. Use a stick clip or the local server.');
+    else if (k.startsWith('cross')) setAvailable(input, (!loaded || mode === 'gl') && !!o.clip && o.mode === 'gl', 'The other deck acting on this one: both decks have to be drawn by WebGL (a stream the browser cannot read cannot act or be acted on), and the other deck needs a clip.');
     else if (GL_ONLY.has(k)) setAvailable(input, !loaded || mode === 'gl', 'Needs WebGL: this deck plays a stream the browser cannot read. Use a stick clip or the local server.');
   }
   for (const b of $$('[data-cmd], .scrub', el)) b.disabled = !loaded;

@@ -483,6 +483,46 @@ void main() {
   o = vec4(clamp(col, 0.0, 1.0), keep);
 }`;
 
+// Transition mosh: a deck's picture stops being renewed and is carried along by the OTHER deck's
+// movement, the way a video file with its clean frames cut out shows the old picture performing
+// the new footage's motion. A browser gives no way into the decoder for the real motion vectors,
+// so the movement is estimated from the other deck's last two pictures, coarsely, a cell at a
+// time: where brightness changed on a slope, the picture slid along that slope by change over
+// steepness. That is crude (it knows only movement across an edge, and only small steps), and
+// its mistakes, piling up frame after frame in square blocks, are what the effect looks like.
+// Two more of the same family: melt, where the movement is the deck's own (crossMoshBy 'self'), and
+// bloom, where the map of movement is no longer measured anew, so the last movement is applied
+// over and over and the picture pours one way (crossMoshBloom).
+const MOSH_REACH = '0.05';          // the furthest a block is moved in one frame, as a share of the picture
+const FLOW_FRAG = `#version 300 es
+precision highp float;
+in vec2 vUv; out vec4 o;
+uniform sampler2D now, before;      // the other deck's finished picture, the latest and the one before it
+uniform vec2 cells;                 // the size of the map being drawn: one texel is one cell
+float lum(sampler2D s, vec2 t) { vec4 c = textureLod(s, t, 0.0); return dot(c.rgb, vec3(0.299, 0.587, 0.114)) * c.a; }
+void main() {
+  vec2 d = 1.0 / cells;
+  // brightness at the middle of the cell and at four places round it, now and before
+  float n0 = lum(now, vUv), nR = lum(now, vUv + vec2(d.x, 0.0)), nL = lum(now, vUv - vec2(d.x, 0.0)), nU = lum(now, vUv + vec2(0.0, d.y)), nD = lum(now, vUv - vec2(0.0, d.y));
+  float b0 = lum(before, vUv), bR = lum(before, vUv + vec2(d.x, 0.0)), bL = lum(before, vUv - vec2(d.x, 0.0)), bU = lum(before, vUv + vec2(0.0, d.y)), bD = lum(before, vUv - vec2(0.0, d.y));
+  float change = ((n0 + nR + nL + nU + nD) - (b0 + bR + bL + bU + bD)) / 5.0;
+  vec2 slope = 0.25 * vec2((nR - nL) + (bR - bL), (nU - nD) + (bU - bD)) / d;          // brightness per picture width / height
+  vec2 v = clamp(-change * slope / (dot(slope, slope) + 4.0), -${MOSH_REACH}, ${MOSH_REACH});   // the 4 keeps flat areas, where nothing can be told, still
+  o = vec4((v / ${MOSH_REACH} * 127.0 + 128.0) / 255.0, 0.0, 1.0);          // as bytes round 128: no movement is then stored exactly, and a still picture stays still
+}`;
+const MOSH_FRAG = `#version 300 es
+precision highp float;
+in vec2 vUv; out vec4 o;
+uniform sampler2D held, fresh, flow;   // the picture being carried; this deck as it would be drawn now; FLOW_FRAG's map
+uniform vec2 blocks;                   // how many blocks the picture is moved in
+uniform float leak;                    // the share of the fresh picture let through each frame: 1 starts anew, 0 never renews
+uniform float push;
+void main() {
+  vec2 cell = (floor(vUv * blocks) + 0.5) / blocks;                                  // every pixel of a block moves alike
+  vec2 v = (textureLod(flow, cell, 0.0).rg * 255.0 - 128.0) / 127.0 * ${MOSH_REACH} * push;
+  o = mix(textureLod(held, clamp(vUv - v, 0.0, 1.0), 0.0), textureLod(fresh, vUv, 0.0), leak);
+}`;
+
 // The deck shader is compiled in variants. Direct3D evaluates much of a look's code even while its
 // slider rests at zero, so a deck with nothing on paid for all of them. A variant declares the looks
 // that are in use as uniforms and the others as constants at rest, which lets the compiler drop
@@ -1026,7 +1066,8 @@ export function createRenderer(canvas) {
   const item = (frag, warm) => ({ frag, warm: !!warm, prog: null, job: null, failed: false });
   const fullDeck = item(() => deckFrag(null), true), vhsItem = item(() => VHS_FRAG, true), tvItem = item(() => TV_FRAG, true);
   const camItems = [item(() => CAM_BRIGHT_FRAG, true), item(() => CAM_COLUMN_FRAG, true), item(() => CAM_FRAG, true)];
-  const later = [fullDeck, vhsItem, tvItem, ...camItems];
+  const moshItems = [item(() => FLOW_FRAG, true), item(() => MOSH_FRAG, true)];
+  const later = [fullDeck, vhsItem, tvItem, ...camItems, ...moshItems];
   let compiling = null, scrap = null;
   function want(it, urgent) {
     if (it.prog || it.failed || it === compiling || later.includes(it)) return;
@@ -1259,10 +1300,59 @@ export function createRenderer(canvas) {
     gl.uniform1i(u.edges, params.edges || 0);
     for (const k of ['ascii', 'riso', 'warp', 'stretchGrid', 'interference', 'grain', 'radialBlur', 'stretch', 'lumalines', 'scanMod', 'fisheye', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast', 'relief', 'drift', 'bump', 'hatch', 'tiles', 'lens', 'displace', 'crossPush', 'crossKey', 'crossTint']) gl.uniform1f(u[k], params[k] || 0);
     // the other deck's finished picture, for the cross effects: this frame's when that deck was drawn first (A before B), else the last one's
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, deckFbo[name === 'A' ? 'B' : 'A'].t); gl.uniform1i(u.otherTex, 1);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, deckOut[name === 'A' ? 'B' : 'A'] || deckFbo[name === 'A' ? 'B' : 'A'].t); gl.uniform1i(u.otherTex, 1);
     gl.activeTexture(gl.TEXTURE0);
     gl.uniform1f(u.time, time % 3600);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  // What a deck hands on to the mix, the panes and the other deck's cross effects: its framebuffer's
+  // picture, or, while it is being moshed, the picture that is carried along instead.
+  const deckOut = { A: null, B: null };
+  // The mosh's own pictures, made when first needed and anew when the size changes: per deck the
+  // other deck's picture of a frame ago (`before`), the map of its movement (`flow`), and two
+  // pictures to carry one into the other (`held`).
+  let mosh = null;
+  const FLOW_W = 96, FLOW_H = 54;
+  function moshState() {
+    if (!mosh || mosh.w !== W || mosh.h !== H) {
+      mosh = { w: W, h: H, before: { A: target(W, H), B: target(W, H) }, flow: { A: target(FLOW_W, FLOW_H), B: target(FLOW_W, FLOW_H) },
+        held: { A: [target(W, H), target(W, H)], B: [target(W, H), target(W, H)] }, at: { A: 0, B: 0 }, live: { A: false, B: false }, mapped: { A: false, B: false } };
+    }
+    return mosh;
+  }
+  function keepBefore(name) {          // a deck's picture as it stands, before it is drawn anew
+    const m = moshState();
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, deckFbo[name].fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, m.before[name].fb);
+    gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+  }
+  // Carry deck `name`'s picture along with a deck's movement (the other deck's, or its own); returns the picture to show for it.
+  function drawMosh(name, params) {
+    const m = moshState(), mover = params.crossMoshBy === 'self' ? name : (name === 'A' ? 'B' : 'A'), [flowP, moshP] = moshItems.map((it) => it.prog);
+    const amt = Math.min(1, Math.max(0, params.crossMosh || 0)), size = Math.min(1, Math.max(0, params.crossMoshBlock ?? 0.35));
+    if (!params.crossMoshBloom || !m.mapped[name]) {          // bloom: the map is left as it is, and the last movement goes on being applied
+      gl.bindFramebuffer(gl.FRAMEBUFFER, m.flow[name].fb); gl.viewport(0, 0, FLOW_W, FLOW_H);
+      gl.useProgram(flowP.p);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, deckFbo[mover].t); gl.uniform1i(flowP.u.now, 0);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, m.before[mover].t); gl.uniform1i(flowP.u.before, 1);
+      gl.uniform2f(flowP.u.cells, FLOW_W, FLOW_H);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      m.mapped[name] = m.live[name];          // the first frame's map compares with a picture that may be stale: not one to keep
+    }
+    const from = m.held[name][m.at[name]], to = m.held[name][1 - m.at[name]];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, to.fb); gl.viewport(0, 0, W, H);
+    gl.useProgram(moshP.p);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, from.t); gl.uniform1i(moshP.u.held, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, deckFbo[name].t); gl.uniform1i(moshP.u.fresh, 1);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, m.flow[name].t); gl.uniform1i(moshP.u.flow, 2);
+    const across = Math.round(FLOW_W + (10 - FLOW_W) * size);          // from the map's own 96 blocks across down to 10
+    gl.uniform2f(moshP.u.blocks, across, Math.max(2, Math.round(across * H / W)));
+    gl.uniform1f(moshP.u.leak, m.live[name] ? Math.pow(1 - amt, 2) * 0.35 : 1);      // the first frame takes the fresh picture whole; at full the picture is never renewed
+    gl.uniform1f(moshP.u.push, 1 + amt);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.activeTexture(gl.TEXTURE0);
+    m.at[name] = 1 - m.at[name]; m.live[name] = true;
+    return to.t;
   }
 
   // tube: the master, for the pane that shows the output through the CRT; deck panes pass none
@@ -1356,8 +1446,23 @@ export function createRenderer(canvas) {
     gl.bindVertexArray(vao);
     gl.disable(gl.BLEND);
     gl.disable(gl.SCISSOR_TEST);
+    // Transition mosh (drawMosh): a deck with it on is drawn as ever, and then its picture is carried
+    // along by the other deck's movement instead of shown. Each deck's picture is kept just before
+    // it is drawn anew, so that the other deck's mosh has two pictures of it to tell movement from:
+    // A's mosh, run before B is drawn, compares B's last two frames; B's compares A's last with this one.
+    const moshOn = { A: decks.A.active && (decks.A.params.crossMosh || 0) > 0, B: decks.B.active && (decks.B.params.crossMosh || 0) > 0 };
+    const moshReady = moshItems.every((it) => it.prog);
+    if ((moshOn.A || moshOn.B) && !moshReady) for (const it of [...moshItems].reverse()) want(it, true);
+    if (mosh) for (const n of ['A', 'B']) if (!(moshOn[n] && moshReady)) mosh.live[n] = mosh.mapped[n] = false;
+    // whose movement each mosh goes by: the other deck's, or (melt) the deck's own
+    const selfA = decks.A.params.crossMoshBy === 'self', selfB = decks.B.params.crossMoshBy === 'self';
+    const useA = moshReady && ((moshOn.A && selfA) || (moshOn.B && !selfB)), useB = moshReady && ((moshOn.B && selfB) || (moshOn.A && !selfA));
+    if (useA) keepBefore('A');
     drawDeck('A', decks.A.params, decks.A.active, time, decks.A.gen);
+    deckOut.A = moshOn.A && moshReady ? drawMosh('A', decks.A.params) : deckFbo.A.t;
+    if (useB) keepBefore('B');
     drawDeck('B', decks.B.params, decks.B.active, time, decks.B.gen);
+    deckOut.B = moshOn.B && moshReady ? drawMosh('B', decks.B.params) : deckFbo.B.t;
 
     const [mA, mB] = crossfadeWeights(master.crossfade, decks.B.params.blend);
     const wA = (decks.A.params.opacity ?? 1) * mA;
@@ -1367,8 +1472,8 @@ export function createRenderer(canvas) {
     gl.viewport(0, 0, W, H);
     gl.useProgram(mixProg.p);
     const u = mixProg.u;
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, deckFbo.A.t); gl.uniform1i(u.texA, 0);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, deckFbo.B.t); gl.uniform1i(u.texB, 1);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, deckOut.A); gl.uniform1i(u.texA, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, deckOut.B); gl.uniform1i(u.texB, 1);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, prev.t); gl.uniform1i(u.prev, 2);
     gl.uniform1f(u.wA, decks.A.active ? wA : 0);
     gl.uniform1f(u.wB, decks.B.active ? wB : 0);
@@ -1408,8 +1513,8 @@ export function createRenderer(canvas) {
     gl.useProgram(outProg.p);
     const gain = strobeLit(master, time) ? 1 : 0;
     if (panes.out) blit(shown, panes.out, gain, false, master);
-    if (panes.A) blit(deckFbo.A.t, panes.A, 1, true);
-    if (panes.B) blit(deckFbo.B.t, panes.B, 1, true);
+    if (panes.A) blit(deckOut.A, panes.A, 1, true);
+    if (panes.B) blit(deckOut.B, panes.B, 1, true);
     gl.disable(gl.SCISSOR_TEST);
   }
 

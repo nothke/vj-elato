@@ -54,7 +54,15 @@ Three effects at the end of each deck's list let **the other deck act on this on
 pushed about by the other's brightness and colour), **other cuts** (this picture shows only where the other is bright,
 or, left of the middle, where it is dark) and **other tints** (this picture takes the other's colour and keeps its own
 light and dark). The other deck is taken as it is drawn, with its own effects on, and it need not be visible itself: a
-deck faded out with the crossfader still acts. Both decks have to be drawn by WebGL; with a streamed "css only" deck on
+deck faded out with the crossfader still acts. A fourth, **mosh**, is a datamosh between the decks: this
+picture stops being renewed and is carried along, block by block, by the other deck's movement, the old picture
+performing the new clip's motion. Low on the slider it keeps renewing and only smears; at the top it is never renewed
+and melts for as long as the slider stays there; when the other deck stands still, so does the melt. **Mosh blocks**
+sets the size of the blocks. **Mosh by** chooses whose movement it is: the other deck's, or **this deck**'s own, which
+is melt, the picture smearing along its own motion; melt needs no second deck and works beside a stream. **Mosh bloom**
+stops the movement being measured anew, so the last one is applied over and over and the picture pours one way for as
+long as it is on. (The movement is estimated from the other deck's last two pictures; a browser gives no
+way to a video's real motion vectors.) Both decks have to be drawn by WebGL; with a streamed "css only" deck on
 either side these three are greyed out.
 
 ### Fitting the output to the wall

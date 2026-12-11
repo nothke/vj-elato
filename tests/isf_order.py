@@ -54,7 +54,8 @@ async def browse():
             await browser.close()
 
 def main():
-    from watchdog import Watchdog, builds_running, other_browsers
+    from watchdog import Watchdog, builds_running, other_browsers, take_lock
+    if not take_lock(): sys.exit("another automated browser run of these tests is going on this machine; run the browser tests when it is done")
     if other_browsers(): sys.exit("another automated browser is running on this machine; run this when it is done")
     if os.environ.get("VJ_BUILD_OK") != "1" and builds_running(): sys.exit("a build or install is running on this machine; run this later")
     srv = subprocess.Popen([sys.executable, "-I", os.path.join(ROOT, "tools", "serve.py"), str(PORT), ROOT, "--no-browser", "--no-proxy"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
