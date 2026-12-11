@@ -6,9 +6,8 @@
 //   throttle  0..1   speed
 //   pitch    -1..1   the nose angle to hold (centre: level)
 //   turn     -1..1   the bank to hold, and banking turns the plane (centre: straight on)
-//   look     -1..1   the camera turned to the side, the plane flies on
 //   roll ticks       the jog wheel: rolls on top of all that, round and round if turned on
-// With the pitch knob in the middle, the plane climbs over hills ahead by itself. Into the ground
+// With the pitch control in the middle, the plane climbs over hills ahead by itself. Into the ground
 // all the same: a white flash and it starts again above where it fell.
 
 export const WATER = 18;
@@ -49,7 +48,7 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 // Axes: x right, y up, z forward at the start. right = cross(up, forward), the shader's screen x.
 export function createFlight() {
-  const input = { throttle: 0.4, pitch: 0, turn: 0, look: 0 };
+  const input = { throttle: 0.4, pitch: 0, turn: 0 };
   const s = { pos: [0, 0, 0], r: [1, 0, 0], u: [0, 1, 0], f: [0, 0, 1], speed: 30, spin: 0, fade: 0 };
 
   function restart(x = 0, z = 0) {
@@ -100,11 +99,9 @@ export function createFlight() {
     if (s.pos[1] < ground(s.pos[0], s.pos[2]) + 3) { s.fade = 1; restart(s.pos[0], s.pos[2]); }
   }
 
-  // The camera: the plane's axes, turned to look aside. rot is the shader's mat3, columns right, up, forward.
+  // The camera: the plane's axes. rot is the shader's mat3, columns right, up, forward.
   function pose() {
-    const a = input.look * 1.6;
-    const f = add(scale(s.f, Math.cos(a)), s.r, Math.sin(a)), r = add(scale(s.r, Math.cos(a)), s.f, -Math.sin(a));
-    return { pos: s.pos, rot: [...r, ...s.u, ...f], vel: scale(s.f, s.speed), fade: s.fade };
+    return { pos: s.pos, rot: [...s.r, ...s.u, ...s.f], vel: scale(s.f, s.speed), fade: s.fade };
   }
 
   return { input, roll, step, pose, restart, state: s };

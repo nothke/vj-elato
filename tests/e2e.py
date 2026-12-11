@@ -1122,25 +1122,28 @@ async def flight(ctx, check, logs):
     check("the flight generator draws hills that move by on the player", max(a) > 60 and diff(a, b) > 0.3 and not st["decks"]["A"]["error"], [max(a), diff(a, b), st["decks"]["A"]["error"]])
     before = await ctrl.evaluate(params)
     plane = "(() => { const p = window.vjFlight.A.plane; return { inp: { ...p.input }, spin: p.state.spin, f: p.state.f }; })()"
-    await send("A.pitch", 0); await send("A.treble", 127); await send("A.mid", 0); await send("A.bass", 100)
+    await send("A.pitch", 0); await send("A.mid", 0); await send("A.bass", 127)      # the pitch fader is inverted on this unit: 0 is its + end, nose up
     for _ in range(5): await ctrl.evaluate("([n]) => window.vjMidi.handle([0xB0, n, 3])", [c["A.jog"]["num"]])
     got = await ctrl.evaluate(plane)
     await ctrl.wait_for_timeout(300)
     after = await ctrl.evaluate(params)
     i = got["inp"]
-    check("while flying, the pitch fader, EQ knobs and jog fly the plane and leave the deck's sliders alone",
-          after == before and i["throttle"] > 0.99 and i["pitch"] > 0.99 and i["turn"] < -0.99 and i["look"] > 0.5 and got["spin"] > 0.1, [before, after, got])
+    check("while flying, the pitch fader, mid and bass knobs and jog fly the plane and leave the deck's sliders alone",
+          after == before and i["throttle"] > 0.99 and i["pitch"] > 0.99 and i["turn"] < -0.99 and got["spin"] > 0.1, [before, after, got])
+    for v in (0, 64, 127): await send("A.treble", v)
+    await ctrl.wait_for_timeout(500)
+    check("the treble knob still sets the deck's hue", (await ctrl.evaluate(params))["hue"] != before["hue"], await ctrl.evaluate(params))
     await send("A.fader", 127); await send("A.fader", 40); await ctrl.wait_for_timeout(500)
     op = (await ctrl.evaluate(params))["opacity"]
     check("the volume fader still sets the deck's opacity", abs(op - 40 / 127) < 0.03, op)
     await ctrl.wait_for_timeout(1200)
     g1 = gray(await player.screenshot())
-    check("the plane climbs with the nose knob up (the player is shown it)", (await ctrl.evaluate(plane))["f"][1] > 0.3 and max(g1) > 30, await ctrl.evaluate(plane))
+    check("the plane climbs with the pitch fader pulled towards you (the player is shown it)", (await ctrl.evaluate(plane))["f"][1] > 0.3 and max(g1) > 30, await ctrl.evaluate(plane))
     # flight off the deck: the knobs pick their values up again (soft takeover) and then move them
     await ctrl.evaluate("document.querySelector(\"#results .card[data-key='gen:plasma'] button[data-deck=A]\").click()"); await ctrl.wait_for_timeout(600)
-    await send("A.treble", 100); await ctrl.wait_for_timeout(600); await send("A.treble", 110); await ctrl.wait_for_timeout(200)
-    hue = (await ctrl.evaluate(params))["hue"]
-    check("with the flight generator gone, the knobs do their own jobs again", "A" not in await ctrl.evaluate("Object.keys(window.vjFlight)") and hue != before["hue"], [hue, before["hue"]])
+    await send("A.mid", 30); await ctrl.wait_for_timeout(600); await send("A.mid", 20); await ctrl.wait_for_timeout(200)
+    sat = (await ctrl.evaluate(params))["saturate"]
+    check("with the flight generator gone, the knobs do their own jobs again", "A" not in await ctrl.evaluate("Object.keys(window.vjFlight)") and sat != before["saturate"], [sat, before["saturate"]])
 
 SCENARIOS = {"sound": sound, "catalog": catalog, "setup": setup, "scrub": scrub, "picture": picture, "camera": camera, "smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "flight": flight, "lightshow": lightshow}
 

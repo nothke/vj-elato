@@ -56,9 +56,9 @@ Scenarios:
 - **setup** – the guided setup with a simulated controller built unlike the Mixtrack (other channel, a knob that
   counts around 64, one that counts backwards, faders the other way round): every control is learnt, a control already
   taken is refused, the file is saved, and the open controller page takes it up and obeys it.
-- **flight** – the flight generator draws moving hills on the player; while it is loaded, the deck's pitch fader, EQ knobs
-  and jog wheel fly the plane and leave the deck's sliders alone, the volume fader still sets opacity, and the nose knob
-  makes it climb; with another generator on the deck the knobs do their own jobs again.
+- **flight** – the flight generator draws moving hills on the player; while it is loaded, the deck's pitch fader, mid and bass
+  knobs and jog wheel fly the plane and leave the deck's sliders alone, the treble knob and volume fader keep their jobs,
+  and the pitch fader pulled towards you makes it climb; with another generator on the deck the knobs do their own jobs again.
 - **midi** – synthetic messages from the Mixtrack Pro map: crossfader, soft takeover, toggles, momentary buttons,
   the shift layer, the jog wheel turning the picture past 180 degrees and on, the fill factor of a turned picture,
   and the browse knob walking the tabs, then one line of search box, collections and clips, opening the collections and a clip's buttons with press, BACK,

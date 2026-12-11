@@ -1593,10 +1593,11 @@ window.vjMidi = midi;            // for tests and the LED self-test
 
 // ---------- flight ----------
 // A deck with the flight generator flies a plane (flight.js), here, and tells the player and the
-// preview where it is sixty times a second. While it is loaded the deck's pitch fader, EQ knobs and
-// jog wheel fly it instead of doing their own jobs (found by their jobs, so any device file will
-// do): pitch fader = throttle, treble = nose up and down, mid = bank and turn, bass = look aside,
-// jog = roll. Everything else, the volume fader and the shift layer among it, is left as it was.
+// preview where it is sixty times a second. While it is loaded the deck's pitch fader, mid and bass
+// knobs and jog wheel fly it instead of doing their own jobs (found by their jobs, so any device file
+// will do): pitch fader = the nose, like a stick (towards you, the + end: climb; middle: level),
+// mid = bank and turn, bass = throttle, jog = roll. Everything else, the treble knob, the volume
+// fader and the shift layer among it, is left as it was.
 const flights = {};          // deck -> { plane, clip }
 const flyingClip = (d) => { const c = state.decks[d].clip; return c && c.gen === 'flight' ? c : null; };
 function flightClaim(role, v, rel) {
@@ -1606,10 +1607,9 @@ function flightClaim(role, v, rel) {
   if (rel) { if (role.do !== 'seek') return false; f.plane.roll(v); return true; }
   if (role.do !== 'param') return false;
   const val = role.invert ? 127 - v : v;
-  if (role.param === 'speed') inp.throttle = val / 127;
-  else if (role.param === 'hue') inp.pitch = centred(val);
+  if (role.param === 'speed') inp.pitch = centred(val);
   else if (role.param === 'saturate') inp.turn = centred(val);
-  else if (role.param === 'contrast') inp.look = centred(val);
+  else if (role.param === 'contrast') inp.throttle = val / 127;
   else return false;
   return true;
 }
