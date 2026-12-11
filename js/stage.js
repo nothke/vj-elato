@@ -31,6 +31,7 @@ export const DEFAULT_PARAMS = {
   crossPush: 0, crossKey: 0, crossTint: 0,          // the other deck acting on this one
   crossMosh: 0, crossMoshBlock: 0.35,               // this picture carried along by the other deck's movement; the size of the blocks it moves in
   crossMoshBy: 'other', crossMoshBloom: 0,          // whose movement: the other deck's or (melt) this deck's own; bloom: the last movement applied over and over
+  bypass: false,                                    // the deck drawn without its effects, the sliders left as they are
   ...GEN_DEFAULTS,     // a generator's three sliders and its text: genA, genB, genC, genText
 };
 export const DEFAULT_MASTER = {
@@ -39,6 +40,7 @@ export const DEFAULT_MASTER = {
   // clock, which the player and the preview share, so both blink together). strobeBeat: the
   // strobe goes by the beat, one blink every so many beats (0 = by the strobe slider's own rate).
   bpm: 120, beatAt: 0, strobeBeat: 0,
+  bypass: false,       // the output without the master effects, the sliders left as they are
   fbKey: 0, fbX: 0, fbY: 0, fbTilt: 0, fbBlur: 0,     // feedback: luma key, vanishing point, camera tilt, blur in the loop
   camSmear: 0,                                        // old video camera: lights smear down their column
   vhs: 0, vhsTrack: 0, vhsDetail: 0,                  // worn tape, its mistracking band, the camera's bright rim on edges
@@ -63,6 +65,9 @@ export function canUseGl(source) {
 const cssBlend = (b) => (b === 'add' ? 'plus-lighter' : b);
 const ANIMATED_RE = /^[^?#]*\.(gif|webp|png|apng|avif)([?#]|$)/i;      // the picture formats that can hold an animation
 const LOAD_TIMEOUT = { file: 15000, url: 45000, cam: 30000 };
+
+const DECK_KEPT = new Set(['opacity', 'speed', 'loop', 'fit', 'blend', 'cropX', 'cropY', 'genA', 'genB', 'genC', 'genText', 'bypass']);
+const MASTER_KEPT = ['crossfade', 'blackout', 'scale', 'bpm', 'beatAt', 'bypass'];
 
 export class Stage {
   // opts: { videos: {A, B}, canvas, layout: (stage) => ({ canvas: [w, h], fbo: [w, h], panes: {out, A?, B?} }), onEvent?, milk? }
@@ -437,6 +442,21 @@ export class Stage {
     this.applyCss('A'); this.applyCss('B');
     if (scaleChanged) this.relayout();
   }
+  // ---------- bypass ----------
+  // A deck, or the master, as it is without its effects: every effect at rest, and kept only what is
+  // not an effect (how much of the deck shows, its speed and fit, a generator's own settings; the
+  // crossfader, blackout, the tempo).
+  _plain(p) {
+    const out = { ...DEFAULT_PARAMS };
+    for (const k in p) if (DECK_KEPT.has(k) || k.startsWith('g_')) out[k] = p[k];
+    return out;
+  }
+  _plainMaster(m) {
+    const out = { ...DEFAULT_MASTER };
+    for (const k of MASTER_KEPT) if (k in m) out[k] = m[k];
+    return out;
+  }
+
   // ---------- sliders that follow the sound ----------
   // The controller listens to the music and sends what it hears thirty times a second (setAudio:
   // low, mid, high, beat, each 0..1), and says which sliders follow which of them (setMods: key
@@ -477,7 +497,7 @@ export class Stage {
   // CSS side: opacity/filters on the video layers, and the canvas blend mode
   // when deck B is on the canvas above a CSS deck A.
   applyCss(name) {
-    const v = this.videos[name], d = this.decks[name], p = d.params;
+    const v = this.videos[name], d = this.decks[name], p = d.params.bypass ? this._plain(d.params) : d.params;
     const [mA, mB] = crossfadeWeights(this.master.crossfade, this.decks.B.params.blend);
     const mix = name === 'A' ? mA : mB;
     if (d.mode === 'gl' || !d.meta) {
@@ -537,7 +557,8 @@ export class Stage {
     this._raf = requestAnimationFrame((t) => this._frame(t));
     if (!this.enabled) return;
     // strobe for CSS-mode decks: blink the video layer itself
-    const lit = strobeLit(this.master, now / 1000);
+    const master = this.master.bypass ? this._plainMaster(this.master) : this._moved('M', this.master);
+    const lit = strobeLit(master, now / 1000);
     for (const name of ['A', 'B']) {
       const v = this.videos[name];
       if (this.decks[name].mode === 'css') v.style.visibility = lit ? '' : 'hidden';
@@ -553,7 +574,7 @@ export class Stage {
     for (const name of ['A', 'B']) {
       const d = this.decks[name], v = this.videos[name];
       let active = false, gen = null;
-      const params = this._moved(name, d.params);          // as the sound moves them, for this frame
+      const params = d.params.bypass ? this._plain(d.params) : this._moved(name, d.params);          // as the sound moves them, for this frame; or plain, bypassed
       const op = this.decks[name === 'A' ? 'B' : 'A'].params;
       const lent = (op.crossPush || 0) !== 0 || (op.crossKey || 0) !== 0 || (op.crossTint || 0) > 0 || ((op.crossMosh || 0) > 0 && op.crossMoshBy !== 'self');      // the other deck reads this one: it is drawn though nobody sees it
       const seen = lent || !!this._layout.panes[name] || mixW[name === 'A' ? 0 : 1] * (params.opacity ?? 1) > 0;
@@ -572,7 +593,7 @@ export class Stage {
       anyGl = anyGl || d.mode === 'gl';
       decks[name] = { params, active, gen };
     }
-    if (anyGl) this.renderer.render(decks, this._moved('M', this.master), now / 1000, this._layout.panes);
+    if (anyGl) this.renderer.render(decks, master, now / 1000, this._layout.panes);
     else this.renderer.clear();
     this._frames++;
     if (now - this._fpsAt > 1000) { this.fps = Math.round(this._frames * 1000 / (now - this._fpsAt)); this._frames = 0; this._fpsAt = now; }

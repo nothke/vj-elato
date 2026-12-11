@@ -66,6 +66,12 @@ long as it is on. (The movement is estimated from the other deck's last two pict
 way to a video's real motion vectors.) Both decks have to be drawn by WebGL; with a streamed "css only" deck on
 either side these three are greyed out.
 
+At the foot of each deck's list, beside **reset fx**: **random fx** throws two to four of the deck's effects to strong
+values and puts the rest at rest (never what could leave the deck black or off the screen: opacity, speed, brightness,
+contrast, crop, zoom, the cross effects); press again for another throw. **Bypass** shows the deck without its effects
+for as long as it is on and leaves the sliders alone, so the look is back when it goes off. The master effects have a
+bypass of their own.
+
 ### Fitting the output to the wall
 
 A projector that stands off to one side throws a trapezoid, and a screen is not always the shape of the picture. The

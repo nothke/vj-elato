@@ -115,7 +115,7 @@
           <label title="Picture tube: the kind of screen. Stripes is a Trinitron's fine grille, slot mask a living-room set, dot mask an old computer monitor; green, amber and white are one-colour tubes. Shows with crt above zero">tube <select data-master="crtType"><option value="0" selected>stripes</option><option value="1">slot mask</option><option value="2">dot mask</option><option value="3">green</option><option value="4">amber</option><option value="5">white</option></select></label>
           <label title="Picture tube: convergence error. The red and blue beams land apart, more towards the edges, so outlines get coloured fringes">crt fringe <input type="range" data-master="crtConv" min="0" max="1" step="0.01" value="0"><output></output></label>
           <label>render <select data-master="scale"><option value="0.5">50%</option><option value="0.75" selected>75%</option><option value="1">100%</option></select></label>
-          <button class="reset" id="master-reset">reset master fx</button>
+          <span class="fx-buttons"><button class="reset" id="master-reset">reset master fx</button><button id="master-bypass" type="button" title="The output without the master effects for as long as this is on. The sliders keep their values">bypass</button></span>
         </div>
       </div>
       <div class="xfade" id="xfade-bar">
@@ -235,7 +235,7 @@
         <label title="The size of the blocks the mosh moves the picture in: small on the left, large on the right"><span>mosh blocks <small>gl</small></span> <input type="range" data-param="crossMoshBlock" min="0" max="1" step="0.01" value="0.35"><output></output></label>
         <label title="Whose movement carries the picture. Other deck: the classic, the old clip performing the new clip's motion. This deck: melt, the picture smears along its own movement, and needs no second deck"><span class="pname">mosh by</span><select data-param="crossMoshBy"><option value="other" selected>other deck</option><option value="self">this deck</option></select></label>
         <label title="Bloom: the movement is no longer measured anew, so the last one is applied over and over and the picture pours one way for as long as this is on"><span>mosh bloom <small>gl</small></span> <input type="range" data-param="crossMoshBloom" min="0" max="1" step="1" value="0" data-steps="0,1" data-labels="off,on"><output></output></label>
-        <button class="reset">reset fx</button>
+        <span class="fx-buttons"><button class="reset">reset fx</button><button class="rand" type="button" title="A few of this deck's effects at random values, the rest at rest. Press again for another throw; reset fx undoes it">random fx</button><button class="bypass" type="button" title="This deck without its effects for as long as this is on. The sliders keep their values">bypass</button></span>
       </div>
     </div>
   </template>

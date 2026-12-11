@@ -102,6 +102,24 @@ async def smoke(ctx, check, logs):
     blurred = gray(await player.screenshot())
     check("blur works on the WebGL deck", diff(plain, blurred) > 1.5, diff(plain, blurred))
     await ctrl.evaluate(SET_PARAM, ["A", "blur", "0"]); await ctrl.wait_for_timeout(300)
+    # random fx throws a few effects; bypass shows the deck without them and leaves the sliders alone; reset fx undoes the throw
+    await ctrl.evaluate("document.querySelector('.deck[data-deck=A] .rand').click()"); await ctrl.wait_for_timeout(700)
+    thrown = await ctrl.evaluate("(() => { const d = JSON.parse(localStorage.getItem('vj-elato-controller') || '{}'); return [...document.querySelectorAll('.deck[data-deck=A] .params:not(.gen-params) input[type=range][data-param]')].filter((i) => i.value !== i.defaultValue).map((i) => i.dataset.param); })()")
+    r1 = gray(await player.screenshot())
+    await ctrl.evaluate("document.querySelector('.deck[data-deck=A] .bypass').click()"); await ctrl.wait_for_timeout(600)
+    r2 = gray(await player.screenshot())
+    kept = await ctrl.evaluate("[document.querySelector('.deck[data-deck=A] .bypass').classList.contains('on'), [...document.querySelectorAll('.deck[data-deck=A] .params:not(.gen-params) input[type=range][data-param]')].filter((i) => i.value !== i.defaultValue).length]")
+    await ctrl.evaluate("document.querySelector('.deck[data-deck=A] .bypass').click()"); await ctrl.wait_for_timeout(600)
+    r3 = gray(await player.screenshot())
+    await ctrl.evaluate("document.querySelector('.deck[data-deck=A] .reset').click()"); await ctrl.wait_for_timeout(600)
+    r4 = gray(await player.screenshot())
+    check("random fx throws two to four effects and changes the picture; bypass shows the deck plain while the sliders stay; off again the look is back; reset fx undoes it",
+          2 <= len(thrown) <= 4 and not any(k in ("opacity", "speed", "brightness", "contrast") or k.startswith("cross") for k in thrown) and diff(plain, r1) > 0.5 and diff(plain, r2) < 0.5 and kept == [True, len(thrown)] and diff(plain, r3) > 0.5 and diff(plain, r4) < 0.5,
+          [thrown, diff(plain, r1), diff(plain, r2), kept, diff(plain, r3), diff(plain, r4)])
+    await ctrl.evaluate(SET_MASTER, ["crt", "1"]); await ctrl.wait_for_timeout(500); t1 = gray(await player.screenshot())
+    await ctrl.click("#master-bypass"); await ctrl.wait_for_timeout(500); t2 = gray(await player.screenshot())
+    await ctrl.click("#master-bypass"); await ctrl.evaluate(SET_MASTER, ["crt", "0"]); await ctrl.wait_for_timeout(500)
+    check("the master's bypass shows the output without the master effects", diff(plain, t1) > 1 and diff(plain, t2) < 0.5, [diff(plain, t1), diff(plain, t2)])
     # master TV set, on a paused clip so only the set moves the picture
     await ctrl.evaluate(SET_MASTER, ["tvHHold", "0.2"]); await ctrl.wait_for_timeout(1200)
     slid = gray(await player.screenshot())

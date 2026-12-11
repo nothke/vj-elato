@@ -19,7 +19,7 @@ const bus = createBus('controller');
 // "reset fx" on a deck puts every control back except loop and fit; on the master it
 // leaves the crossfader, blackout and render size alone.
 const KEEP_ON_RESET = new Set(['loop', 'fit', 'genA', 'genB', 'genC', 'genText']);   // a generator's sliders shape the source, they are not effects
-const KEEP_ON_MASTER_RESET = new Set(['crossfade', 'blackout', 'scale']);
+const KEEP_ON_MASTER_RESET = new Set(['crossfade', 'blackout', 'scale', 'bypass']);
 const STORE_KEY = 'vj-elato-controller';
 
 const state = {
@@ -207,6 +207,37 @@ function command(cmd, name) {
   state.decks[name].playing = cmd !== 'pause';
   persist();
 }
+// ---------- bypass and random ----------
+// Bypass: the deck (or the master) is drawn without its effects while its button is on; nothing is
+// reset, so switching it off brings the look back. Random: a few of the deck's effects are thrown
+// to strong values and the rest put to rest, for a look nobody would have dialled in.
+function paintBypass() {
+  for (const n of ['A', 'B']) $('.bypass', deckEls[n]).classList.toggle('on', !!state.decks[n].params.bypass);
+  $('#master-bypass').classList.toggle('on', !!state.master.bypass);
+}
+const RANDOM_LEFT = new Set(['opacity', 'speed', 'cropX', 'cropY', 'brightness', 'contrast', 'zoom', 'threshold', 'invert']);      // not thrown: what could leave the deck black, blank or off the screen
+function randomFx(name) {
+  const el = deckEls[name];
+  const all = $$('.params:not(.gen-params) input[type=range][data-param]', el).filter((i) => !i.disabled && !RANDOM_LEFT.has(i.dataset.param) && !i.dataset.param.startsWith('cross'));
+  const pick = new Set();
+  const count = 2 + Math.floor(Math.random() * 3);
+  while (pick.size < Math.min(count, all.length)) pick.add(all[Math.floor(Math.random() * all.length)]);
+  for (const input of all) {
+    const key = input.dataset.param, st = steps(input);
+    let v = DEFAULT_PARAMS[key];
+    if (pick.has(input)) {
+      if (st) { const others = st.filter((x) => x !== v); v = others[Math.floor(Math.random() * others.length)]; }
+      else {
+        const lo = parseFloat(input.min), hi = parseFloat(input.max), step = parseFloat(input.step) || 0.01, far = 0.3 + 0.6 * Math.random();
+        v = lo < 0 ? (Math.random() < 0.5 ? lo : hi) * far : lo + (hi - lo) * far;          // a slider that goes both ways: either way
+        v = Math.round(v / step) * step;
+      }
+    }
+    if (state.decks[name].params[key] === v) continue;
+    setInput(input, v); setParam(name, key, v);
+  }
+  log.info('fx.random', `deck ${name}: ${[...pick].map((i) => i.dataset.param).join(', ')}`);
+}
 function setParam(name, key, value) {
   state.decks[name].params[key] = value;
   bus.send('deck', { deck: name, params: { [key]: value } });
@@ -220,6 +251,12 @@ function setMaster(key, value) {
   persist();
 }
 bindInputs(document, 'data-master', setMaster);
+for (const n of ['A', 'B']) {
+  $('.bypass', deckEls[n]).addEventListener('click', () => { setParam(n, 'bypass', !state.decks[n].params.bypass); paintBypass(); });
+  $('.rand', deckEls[n]).addEventListener('click', () => randomFx(n));
+}
+$('#master-bypass').addEventListener('click', () => { setMaster('bypass', !state.master.bypass); paintBypass(); });
+window.vjFxButtons = { random: randomFx };          // for tests
 
 // ---------- tempo ----------
 // The music's tempo is tapped in by hand: the taps of a run (one that pauses for two seconds
@@ -409,6 +446,7 @@ function syncInputs() {
   }
   for (const input of $$('[data-master]')) setInput(input, state.master[input.dataset.master]);
   showTempo();
+  paintBypass();
   paintFit();
   paintMods(); preview.setMods(state.mods); $('#sound-gain').value = state.sound.gain; showOutput($('#sound-gain')); sound.setGain(state.sound.gain);
   const { scale, ...rest } = state.master; preview.setMaster(rest);
