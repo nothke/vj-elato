@@ -446,6 +446,7 @@ function syncInputs() {
   }
   for (const input of $$('[data-master]')) setInput(input, state.master[input.dataset.master]);
   showTempo();
+  paintScenes();
   paintBypass();
   paintFit();
   paintMods(); preview.setMods(state.mods); $('#sound-gain').value = state.sound.gain; showOutput($('#sound-gain')); sound.setGain(state.sound.gain);
@@ -464,7 +465,7 @@ function persist() {
       const d = state.decks[name];
       decks[name] = { clip: serializeClip(d.clip), params: d.params, playing: d.playing };
     }
-    try { localStorage.setItem(STORE_KEY, JSON.stringify({ decks, master: state.master, live: state.live, skipSegments: state.skipSegments, show: state.show, mods: state.mods, sound: state.sound, fit: { ...state.fit, grid: false }, auto: state.auto })); } catch { /* storage blocked */ }
+    try { localStorage.setItem(STORE_KEY, JSON.stringify({ decks, master: state.master, live: state.live, skipSegments: state.skipSegments, show: state.show, mods: state.mods, sound: state.sound, fit: { ...state.fit, grid: false }, auto: state.auto, scenes: state.scenes, sceneScope: state.sceneScope })); } catch { /* storage blocked */ }
   }, 300);
 }
 function loadPersisted() {
@@ -846,6 +847,136 @@ fitPad.addEventListener('keydown', (e) => {
 bus.on('fit-set', (m) => { setFit(m.fit, false); });          // a corner dragged on the output itself
 window.vjFit = { set: (change) => setFit(change), get: () => state.fit, open: openFit };          // for tests
 
+// ---------- scenes ----------
+// A scene is a look without its clips: the effects of both decks (the cross effects and the mosh
+// among them, and deck B's blend mode), the master effects, and what follows the sound. Left out
+// is what belongs to the playing, not to the look: opacity, speed, loop, fit, the crop, bypass;
+// the crossfader, blackout, the render size, the tempo. A generator's own settings are kept with
+// the generator's name and only brought back to a deck that holds that generator.
+// Bringing a scene back writes every value like a hand would, and what the scene does not hold
+// goes to rest: a scene is a whole look, not something laid over the one that is there.
+const SCENES = 12, SCENE_DECK_LEFT = new Set(['opacity', 'speed', 'loop', 'fit', 'cropX', 'cropY', 'bypass', 'genA', 'genB', 'genC', 'genText']);
+const SCENE_MASTER_LEFT = new Set(['crossfade', 'blackout', 'scale', 'bpm', 'beatAt', 'bypass']);
+state.scenes = Array(SCENES).fill(null); state.sceneScope = { A: true, B: true, M: true };
+const sceneRow = $('#scenes'), sceneSlots = $$('.slot', sceneRow), sceneMenu = $('#scene-menu');
+let sceneNow = -1, sceneArmed = false, sceneUndo = null, sceneMenuFor = -1;
+function paintScenes() {
+  sceneSlots.forEach((b, i) => { const s = state.scenes[i]; b.textContent = s && s.name ? `${i + 1} ${s.name}` : String(i + 1); b.classList.toggle('full', !!s); b.classList.toggle('now', i === sceneNow); });
+  $('#scene-store').classList.toggle('on', sceneArmed);
+  for (const c of $$('[data-scope]', sceneRow)) c.checked = !!state.sceneScope[c.dataset.scope];
+}
+function sceneSnapshot(name) {
+  const s = { name: name || '', gen: {}, mods: { ...state.mods } };
+  for (const n of ['A', 'B']) {
+    const p = state.decks[n].params, clip = state.decks[n].clip;
+    s[n] = {};
+    for (const k of Object.keys(DEFAULT_PARAMS)) if (!SCENE_DECK_LEFT.has(k)) s[n][k] = p[k] ?? DEFAULT_PARAMS[k];
+    if (clip && clip.gen) { const g = {}; for (const k of Object.keys(p)) if (k.startsWith('g_') || /^gen[ABC]$/.test(k)) g[k] = p[k]; s.gen[n] = { id: clip.gen, params: g }; }
+  }
+  s.M = {};
+  for (const k of Object.keys(DEFAULT_MASTER)) if (!SCENE_MASTER_LEFT.has(k)) s.M[k] = state.master[k] ?? DEFAULT_MASTER[k];
+  return s;
+}
+function storeScene(i) {
+  sceneUndo = { i, was: state.scenes[i] };
+  state.scenes[i] = sceneSnapshot(state.scenes[i] && state.scenes[i].name);
+  sceneNow = i; sceneArmed = false;
+  $('#scene-undo').classList.toggle('hidden', !sceneUndo.was); clearTimeout(storeScene.t); storeScene.t = setTimeout(() => $('#scene-undo').classList.add('hidden'), 8000);
+  paintScenes(); persist(); saveScenes(); log.info('scene.store', `scene ${i + 1} stored`);
+}
+// parts: which of A, B, M to change (the row's switches unless told otherwise: the autopilot asks for one deck only)
+function recallScene(i, parts = state.sceneScope) {
+  const s = state.scenes[i]; if (!s) return false;
+  for (const n of ['A', 'B']) {
+    if (!parts[n] || !s[n]) continue;
+    const el = deckEls[n], p = state.decks[n].params, clip = state.decks[n].clip;
+    const put = (k, v) => {
+      const input = $(`[data-param=${k}]`, el);
+      if (input && input.disabled) return;          // what cannot act just now (a cross effect beside a stream) is left as it is
+      if (p[k] === v) return;
+      if (input) setInput(input, v);
+      setParam(n, k, v);
+    };
+    for (const k of Object.keys(DEFAULT_PARAMS)) if (!SCENE_DECK_LEFT.has(k)) put(k, k in s[n] ? s[n][k] : DEFAULT_PARAMS[k]);
+    const g = s.gen && s.gen[n];
+    if (g && clip && clip.gen === g.id) for (const [k, v] of Object.entries(g.params)) put(k, v);
+    updateAvailability(n, state.decks[n].mode, ['A', 'B'].some((x) => state.decks[x].clip && state.decks[x].mode === 'gl'), ['A', 'B'].some((x) => state.decks[x].clip));      // "mosh by" decides which of its rows can act
+  }
+  if (parts.M && s.M) {
+    for (const k of Object.keys(DEFAULT_MASTER)) {
+      if (SCENE_MASTER_LEFT.has(k)) continue;
+      const v = k in s.M ? s.M[k] : DEFAULT_MASTER[k], input = $(`[data-master=${k}]`);
+      if ((input && input.disabled) || state.master[k] === v) continue;
+      if (input) setInput(input, v);
+      setMaster(k, v);
+    }
+    showTempo();
+  }
+  // what follows the sound, part by part
+  for (const which of ['A', 'B', 'M']) {
+    if (!parts[which]) continue;
+    for (const k of Object.keys(state.mods)) if (k.startsWith(which + '.')) delete state.mods[k];
+    for (const [k, m] of Object.entries(s.mods || {})) if (k.startsWith(which + '.') && modInput(k)) state.mods[k] = m;
+  }
+  sendMods(); paintMods();
+  sceneNow = i; paintScenes(); persist();
+  log.info('scene.recall', `scene ${i + 1}${s.name ? ' ' + s.name : ''}`);
+  return true;
+}
+const sceneTouched = () => { if (sceneNow >= 0) { sceneNow = -1; paintScenes(); } };          // the look is no longer the scene's
+document.addEventListener('input', (e) => { if (e.isTrusted && e.target.matches('[data-param], [data-master]')) sceneTouched(); }, true);
+sceneRow.addEventListener('click', (e) => {
+  const b = e.target.closest('.slot'); if (!b) return;
+  const i = Number(b.dataset.i);
+  if (e.shiftKey || sceneArmed) storeScene(i); else recallScene(i);
+});
+sceneRow.addEventListener('contextmenu', (e) => {
+  const b = e.target.closest('.slot'); if (!b) return;
+  e.preventDefault();
+  const i = Number(b.dataset.i); if (!state.scenes[i]) return;
+  sceneMenuFor = i; $('#scene-name').value = state.scenes[i].name || '';
+  sceneMenu.classList.remove('hidden');
+  sceneMenu.style.left = Math.max(6, Math.min(window.innerWidth - 260, e.clientX)) + 'px'; sceneMenu.style.top = (e.clientY + 8) + 'px';
+  $('#scene-name').focus();
+});
+const closeSceneMenu = () => { $('#scene-name').blur(); sceneMenu.classList.add('hidden'); sceneMenuFor = -1; };          // blur: a hidden field would go on taking the keys
+$('#scene-name').addEventListener('input', (e) => { if (state.scenes[sceneMenuFor]) { state.scenes[sceneMenuFor].name = e.target.value.trim(); paintScenes(); persist(); saveScenes(); } });
+$('#scene-name').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === 'Escape') closeSceneMenu(); e.stopPropagation(); });
+$('#scene-clear').addEventListener('click', () => { if (sceneMenuFor >= 0) { state.scenes[sceneMenuFor] = null; if (sceneNow === sceneMenuFor) sceneNow = -1; paintScenes(); persist(); saveScenes(); } closeSceneMenu(); });
+document.addEventListener('mousedown', (e) => { if (sceneMenuFor >= 0 && !sceneMenu.contains(e.target)) closeSceneMenu(); });
+$('#scene-store').addEventListener('click', () => { sceneArmed = !sceneArmed; paintScenes(); });
+$('#scene-undo').addEventListener('click', () => { if (sceneUndo) { state.scenes[sceneUndo.i] = sceneUndo.was; sceneUndo = null; sceneNow = -1; $('#scene-undo').classList.add('hidden'); paintScenes(); persist(); saveScenes(); } });
+for (const c of $$('[data-scope]', sceneRow)) c.addEventListener('change', () => { state.sceneScope[c.dataset.scope] = c.checked; persist(); });
+// Alt with a number key: scenes 1 to 9, and 0 for the tenth
+document.addEventListener('keydown', (e) => {
+  if (!e.altKey || e.ctrlKey || e.metaKey || !/^Digit\d$/.test(e.code) || e.target.matches('input[type=text], input[type=search], input[type=url], input[type=number]')) return;
+  const i = (Number(e.code.slice(5)) + 9) % 10;
+  if (e.shiftKey) storeScene(i); else recallScene(i);
+  e.preventDefault();
+});
+// kept in the library folder too when the local server runs (clips/vj-elato-scenes.json), and as a file to carry about
+const cleanScenes = (list) => { const out = Array(SCENES).fill(null); if (Array.isArray(list)) list.slice(0, SCENES).forEach((s, i) => { if (s && typeof s === 'object' && s.A && s.B && s.M) out[i] = s; }); return out; };
+let scenesSaving = 0;
+function saveScenes() {
+  clearTimeout(scenesSaving);
+  scenesSaving = setTimeout(() => { fetch(new URL('scenes', location.href), { method: 'POST', body: JSON.stringify({ scenes: state.scenes }) }).catch(() => {}); }, 600);
+}
+async function loadServerScenes() {          // a browser that has none yet takes the folder's: the stick carries its scenes to another laptop
+  if (state.scenes.some(Boolean)) return;
+  try { const r = await fetch(new URL('scenes', location.href), { cache: 'no-store' }); if (r.ok) { const d = await r.json(); if (!state.scenes.some(Boolean)) { state.scenes = cleanScenes(d.scenes); paintScenes(); persist(); } } } catch { /* no local server */ }
+}
+$('#scene-export').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ vjElatoScenes: 1, scenes: state.scenes }, null, 1)], { type: 'application/json' })); a.download = 'vj-elato-scenes.json'; a.click();
+});
+$('#scene-import').addEventListener('click', () => $('#scene-file').click());
+$('#scene-file').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { const d = JSON.parse(await f.text()); state.scenes = cleanScenes(d.scenes); sceneNow = -1; paintScenes(); persist(); saveScenes(); log.info('scene.import', `${state.scenes.filter(Boolean).length} scenes from ${f.name}`); }
+  catch (err) { log.warn('scene.import', 'not a scenes file: ' + err.message); }
+});
+window.vjScenes = { store: storeScene, recall: recallScene, list: () => state.scenes, now: () => sceneNow };          // for tests
+
 // ---------- autopilot ----------
 // The tool playing by itself, started and stopped by its switch only. One round: a new source is
 // loaded on the deck that is faded out; when it plays, the crossfader moves over to it; then,
@@ -913,7 +1044,11 @@ function autoTick() {
     setInput($('#crossfade'), v); setMaster('crossfade', v);
     if (t < 1) return;
     const wild = state.auto.wild;
-    if (wild > 0.05) randomFx(auto.to, { count: 1 + Math.round(wild * 3), strength: 0.45 + 0.55 * wild });
+    // a look for the deck that has come in: one of the user's scenes when there are any (its part for that deck only, never
+    // the master), more often than a throw of the dice; with the effects slider at the bottom, neither
+    const mine = state.scenes.map((s, i) => (s ? i : -1)).filter((i) => i >= 0);
+    if (wild > 0.05 && mine.length && Math.random() < 0.65) recallScene(mine[Math.floor(Math.random() * mine.length)], { [auto.to]: true });
+    else if (wild > 0.05) randomFx(auto.to, { count: 1 + Math.round(wild * 3), strength: 0.45 + 0.55 * wild });
     auto.step = 'idle'; auto.at = now;
   }
 }
@@ -1836,7 +1971,7 @@ const midiDevices = [];          // device files loaded at boot (midi/*.json)
 const midi = createMidi({
   devices: midiDevices,
   getParam: (d, k) => state.decks[d].params[k],
-  setParam: (d, k, v) => { const input = $(`[data-param=${k}]`, deckEls[d]); if (input) setInput(input, v); setParam(d, k, v); },
+  setParam: (d, k, v) => { const input = $(`[data-param=${k}]`, deckEls[d]); if (input) setInput(input, v); setParam(d, k, v); sceneTouched(); },
   paramRange, masterRange,
   fx: fxTurn, fxPress, fxTarget,
   tap: () => tapTempo(),
@@ -1845,7 +1980,8 @@ const midi = createMidi({
   unmapped: (msg, ch, num) => { log.info('midi.unmapped', `${msg} ${num} on channel ${ch}`); midiPill.textContent = `unmapped ${msg} ${num}`; },
   fxOnMaster: (d) => fx[d].on === 'master',
   getMaster: (k) => state.master[k],
-  setMaster: (k, v) => { const input = $(`[data-master=${k}]`); if (input) setInput(input, v); setMaster(k, v); },
+  setMaster: (k, v) => { const input = $(`[data-master=${k}]`); if (input) setInput(input, v); setMaster(k, v); if (k !== 'crossfade') sceneTouched(); },
+  scene: (i) => recallScene(i),
   command: (cmd, d) => command(cmd === 'playpause' ? (state.decks[d].playing ? 'pause' : 'play') : cmd, d),
   // the jog adds to where the last tick left it; the player's own report of its time is a moment old, and
   // adding to that made the picture crawl or jump back while the wheel was turning
@@ -2021,6 +2157,8 @@ function escapeHtml(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&am
     if (saved.show) state.show = { ...state.show, ...saved.show };
     if (saved.mods) state.mods = saved.mods;
     if (saved.auto) state.auto = { ...state.auto, ...saved.auto };
+    if (saved.scenes) state.scenes = cleanScenes(saved.scenes);
+    if (saved.sceneScope) state.sceneScope = { ...state.sceneScope, ...saved.sceneScope };
     if (saved.fit) state.fit = cleanFit({ ...saved.fit, grid: false });
     if (saved.sound) state.sound = { ...state.sound, ...saved.sound, on: false };          // listening starts with a click: a page may not open the microphone unasked
   }
@@ -2032,4 +2170,5 @@ function escapeHtml(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&am
     await restoreLibrary();
     if (!state.playerHasState) await loadPreviews(true);
   }, 800);
+  setTimeout(loadServerScenes, 6000);          // late and once: asked for at start-up it held the previews back after a reload
 })();

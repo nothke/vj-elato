@@ -115,6 +115,7 @@ def piece_range(rng):
     """The Range to answer for the browser's Range: an open-ended one ("from here on") is cut to one piece."""
     m = re.match(r"bytes=(\d+)-$", rng or "")
     return f"bytes={m[1]}-{int(m[1]) + PIECE - 1}" if m and PIECE else rng
+SCENES_FILE = "vj-elato-scenes.json"
 MIDI_PREFIX = "vj-elato-midi-"                 # + a controller's name: a device file from the guided setup
 PROXY_ON = "--no-proxy" not in sys.argv          # off = behave like plain static hosting (GitHub Pages)
 UA = "vj-elato local proxy"
@@ -840,6 +841,9 @@ class Handler(SimpleHTTPRequestHandler):
                 try: out[where] = sorted(f for f in os.listdir(d) if f.endswith(".jsonl"))
                 except OSError: out[where] = []
             return self.json(out)
+        if u.path == "/scenes":                        # the controller's scenes, kept in the library folder so that the stick carries them
+            try: return self.json(json.load(open(os.path.join(STICK, SCENES_FILE), encoding="utf-8")))
+            except (OSError, ValueError): return self.json({"scenes": []})
         if u.path == "/midi/user":                     # device files written by the guided setup, kept in the library folder
             out = []
             try:
@@ -906,6 +910,18 @@ class Handler(SimpleHTTPRequestHandler):
                 os.replace(tmp, os.path.join(STICK, MIDI_PREFIX + name + ".json"))
                 logev("info", "midi.setup", f"device file saved: {data['device'][:60]} ({len(data['controls'])} controls)")
                 return self.json({"saved": True, "file": MIDI_PREFIX + name + ".json"})
+            except OSError as e:
+                return self.json({"saved": False, "error": str(e)})
+        if u.path == "/scenes":
+            try: data = json.loads(body)
+            except Exception: data = None
+            if not isinstance(data, dict) or not isinstance(data.get("scenes"), list): return self.json({"saved": False, "error": "not a list of scenes"}, 400)
+            try:
+                os.makedirs(STICK, exist_ok=True)
+                tmp = os.path.join(STICK, SCENES_FILE + ".tmp")
+                json.dump({"scenes": data["scenes"][:12], "saved": time.strftime("%Y-%m-%dT%H:%M:%S")}, open(tmp, "w", encoding="utf-8"), indent=1, ensure_ascii=False)
+                os.replace(tmp, os.path.join(STICK, SCENES_FILE))
+                return self.json({"saved": True})
             except OSError as e:
                 return self.json({"saved": False, "error": str(e)})
         if u.path == "/stick/collections":

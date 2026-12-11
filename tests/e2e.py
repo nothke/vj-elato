@@ -1342,7 +1342,78 @@ async def autopilot(ctx, check, logs):
     c2 = await ctrl.evaluate("parseFloat(document.querySelector('#crossfade').value)")
     check("tapping the tempo leaves it running; a hand on a deck switches it off, and nothing moves any more", still_on and off == [False, True] and c1 == c2, [still_on, off, c1, c2])
 
-SCENARIOS = {"autopilot": autopilot, "fit": fit, "sound": sound, "catalog": catalog, "setup": setup, "scrub": scrub, "picture": picture, "camera": camera, "smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "lightshow": lightshow}
+async def scenes(ctx, check, logs):
+    """Scenes: a look is stored in a slot and brought back whole; what belongs to the playing is left alone; scope, naming, undo, and they survive a reload."""
+    player, ctrl = await open_pages(ctx, logs)
+    await load_url(ctrl, "A", BASE + "test.mp4"); await ctrl.wait_for_timeout(1200)
+    await ctrl.evaluate(CLICK_CMD, ["A", "pause"]); await ctrl.wait_for_timeout(700)
+    val = "(k) => { const i = document.querySelector('.deck[data-deck=A] [data-param=' + k + ']') || document.querySelector('[data-master=' + k + ']'); return i.dataset.steps ? i.dataset.steps.split(',')[i.value] : i.value; }"
+    vals = lambda: ctrl.evaluate("(ks) => { const f = " + val + "; return ks.map(f); }", ["hue", "kaleido", "blur", "opacity", "crt"])
+    for k, v in (("hue", "120"), ("kaleido", "3")): await ctrl.evaluate(SET_PARAM, ["A", k, v])
+    await ctrl.evaluate(SET_MASTER, ["crt", "0.8"]); await ctrl.wait_for_timeout(500)
+    early = gray(await player.screenshot()); await ctrl.wait_for_timeout(4000)
+    stored_at = await vals(); look = gray(await player.screenshot()); settle = diff(early, look); await ctrl.wait_for_timeout(700); still = diff(look, gray(await player.screenshot()))          # taken before the zoom is set to follow the tempo: after that the picture breathes
+    await ctrl.evaluate("window.vjSound.set('A', 'zoom', 'tempo', 0.3)")
+    await ctrl.click("#scenes .slot[data-i='0']", modifiers=["Shift"]); await ctrl.wait_for_timeout(300)
+    slot = await ctrl.evaluate("[document.querySelector(\"#scenes .slot[data-i='0']\").className, window.vjScenes.list().filter(Boolean).length]")
+    # the look is thrown away, something not in the scene is put on, and what belongs to the playing is changed
+    await ctrl.evaluate("document.querySelector('.deck[data-deck=A] .reset').click()"); await ctrl.click("#master-reset")
+    await ctrl.evaluate(SET_PARAM, ["A", "blur", "12"]); await ctrl.evaluate(SET_PARAM, ["A", "opacity", "0.5"]); await ctrl.wait_for_timeout(400)
+    away = await vals(); await ctrl.wait_for_timeout(300); gone = diff(look, gray(await player.screenshot()))
+    await ctrl.click("#scenes .slot[data-i='0']"); await ctrl.wait_for_timeout(600)
+    back = await vals(); mod = await ctrl.evaluate("document.querySelector('.deck[data-deck=A] [data-param=zoom]').closest('label').dataset.mod || ''")
+    st = (await ctrl.evaluate(PLAYER_STATUS))
+    check("a scene stored with Shift-click comes back whole on a click: its effects, the master's, what follows the sound; what it does not hold goes to rest, and opacity is left as it is",
+          "full" in slot[0] and "now" in slot[0] and slot[1] == 1 and away[:3] == ["0", "0", "12"] and back == [stored_at[0], stored_at[1], "0", "0.5", stored_at[4]] and mod == "tempo"
+          and st["decks"]["A"]["params"]["hue"] == 120 and st["decks"]["A"]["params"]["kaleido"] == int(stored_at[1]) and st["master"]["crt"] == 0.8,
+          [slot, stored_at, away, back, mod])
+    await ctrl.evaluate(SET_PARAM, ["A", "opacity", "1"]); await ctrl.evaluate("window.vjSound.set('A', 'zoom', '', 0)"); await ctrl.wait_for_timeout(600)
+    near = diff(look, gray(await player.screenshot()))          # the follow taken off again, so the paused picture stands still
+    check("and the picture is the stored one again, not the look that was thrown away", near < 1 and gone > 5, [near, gone, settle, still])
+    # the scope switches: without the master, the master is left alone
+    await ctrl.uncheck("#scenes [data-scope=M]"); await ctrl.evaluate(SET_MASTER, ["crt", "0"]); await ctrl.evaluate(SET_PARAM, ["A", "hue", "0"])
+    await ctrl.click("#scenes .slot[data-i='0']"); await ctrl.wait_for_timeout(400)
+    part = await vals(); await ctrl.check("#scenes [data-scope=M]")
+    check("with master switched out of the scope a scene changes the decks only", part[0] == "120" and part[4] == "0", part)
+    # one deck's part only, as the autopilot asks for it: deck B takes the scene's (resting) look, deck A and the master stay
+    await ctrl.evaluate(SET_PARAM, ["A", "hue", "40"]); await ctrl.evaluate(SET_PARAM, ["B", "hue", "200"]); await ctrl.evaluate(SET_MASTER, ["crt", "0.3"])
+    await ctrl.evaluate("window.vjScenes.recall(0, { B: true })"); await ctrl.wait_for_timeout(300)
+    one = await ctrl.evaluate("[document.querySelector('.deck[data-deck=A] [data-param=hue]').value, document.querySelector('.deck[data-deck=B] [data-param=hue]').value, document.querySelector('[data-master=crt]').value]")
+    check("a scene asked for one deck changes that deck alone", one == ["40", "0", "0.3"], one)
+    await ctrl.evaluate(SET_PARAM, ["A", "hue", "120"]); await ctrl.evaluate(SET_MASTER, ["crt", "0"])
+    # a hand on a slider: the look is no longer the scene's
+    box = await ctrl.evaluate("(() => { const r = document.querySelector('.deck[data-deck=A] [data-param=saturate]').getBoundingClientRect(); return [r.left + r.width * 0.8, r.top + r.height / 2]; })()")
+    await ctrl.mouse.click(box[0], box[1]); await ctrl.wait_for_timeout(200)
+    lit = await ctrl.evaluate("document.querySelector(\"#scenes .slot[data-i='0']\").classList.contains('now')")
+    # store over it with the store button, then undo
+    await ctrl.click("#scene-store"); await ctrl.click("#scenes .slot[data-i='0']"); await ctrl.wait_for_timeout(200)
+    over = await ctrl.evaluate("[window.vjScenes.list()[0].A.saturate, !document.querySelector('#scene-undo').classList.contains('hidden')]")
+    await ctrl.click("#scene-undo"); undone = await ctrl.evaluate("window.vjScenes.list()[0].A.saturate")
+    check("a moved slider unlights the scene; store then a slot overwrites it, and undo store puts the old one back", lit is False and over[0] != 1 and over[1] is True and undone == 1, [lit, over, undone])
+    # a name by right-click, Alt with a number, and the scenes are in the library folder and survive a reload
+    await ctrl.click("#scenes .slot[data-i='0']", button="right"); await ctrl.fill("#scene-name", "neon"); await ctrl.keyboard.press("Enter")
+    focus = await ctrl.evaluate("document.activeElement.id || document.activeElement.tagName")
+    await ctrl.keyboard.press("Alt+Shift+Digit2"); await ctrl.evaluate(SET_PARAM, ["A", "hue", "0"]); await ctrl.keyboard.press("Alt+Digit1"); await ctrl.wait_for_timeout(1200)
+    names = await ctrl.evaluate("[...document.querySelectorAll('#scenes .slot')].slice(0, 3).map((b) => b.textContent)")
+    hue = (await vals())[0]
+    served = await ctrl.evaluate("fetch('scenes').then((r) => r.json()).then((d) => d.scenes.filter(Boolean).length)")
+    await ctrl.reload(); await ctrl.wait_for_function("window.vjScenes && document.querySelector('#player-status').textContent.includes('connected')"); await ctrl.wait_for_timeout(500)
+    kept = await ctrl.evaluate("[...document.querySelectorAll('#scenes .slot')].slice(0, 3).map((b) => [b.textContent, b.classList.contains('full')])")
+    check("a scene takes a name, Alt with a number stores and brings back, the scenes are saved to the library folder and are still there after a reload",
+          names == ["1 neon", "2", "3"] and hue == "120" and served == 2 and kept == [["1 neon", True], ["2", True], ["3", False]], [names, hue, served, kept, focus])
+    await ctrl.click("#scenes .slot[data-i='1']", button="right"); await ctrl.click("#scene-clear"); await ctrl.wait_for_timeout(200)
+    check("clear empties a slot", await ctrl.evaluate("window.vjScenes.list().filter(Boolean).length") == 1, await ctrl.evaluate("window.vjScenes.list().filter(Boolean).length"))
+    # a browser that has no scenes takes the library folder's, a while after start-up
+    await ctrl.wait_for_timeout(1000)
+    await ctrl.evaluate("(() => { const d = JSON.parse(localStorage.getItem('vj-elato-controller')); delete d.scenes; localStorage.setItem('vj-elato-controller', JSON.stringify(d)); window.onbeforeunload = null; })()")
+    await ctx.add_init_script("if (location.pathname.endsWith('controller.html') && !sessionStorage.getItem('vjOnce')) { sessionStorage.setItem('vjOnce', '1'); const d = JSON.parse(localStorage.getItem('vj-elato-controller') || '{}'); delete d.scenes; localStorage.setItem('vj-elato-controller', JSON.stringify(d)); }")
+    await ctrl.evaluate("sessionStorage.removeItem('vjOnce')"); await ctrl.reload(); await ctrl.wait_for_function("window.vjScenes")
+    empty = await ctrl.evaluate("window.vjScenes.list().filter(Boolean).length")
+    await ctrl.wait_for_function("window.vjScenes.list().filter(Boolean).length === 1", timeout=15000)
+    check("a browser without scenes takes the library folder's a few seconds after start-up", empty == 0 and await ctrl.evaluate("document.querySelector(\"#scenes .slot[data-i='0']\").textContent") == "1 neon", empty)
+    await ctrl.screenshot(path=os.path.join(OUT, "scenes.png"))
+
+SCENARIOS = {"scenes": scenes, "autopilot": autopilot, "fit": fit, "sound": sound, "catalog": catalog, "setup": setup, "scrub": scrub, "picture": picture, "camera": camera, "smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "lightshow": lightshow}
 
 async def run(names, keep):
     from playwright.async_api import async_playwright

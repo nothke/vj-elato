@@ -215,6 +215,7 @@ export function createMidi(api) {
       case 'enter': if (pressed) api.browseEnter(); break;
       case 'back': if (pressed) api.browseBack(); break;
       case 'tap': if (pressed && api.tap) api.tap(); break;          // tap tempo
+      case 'scene': if (pressed && api.scene) api.scene(role.index | 0); break;      // bring a scene back
       case 'fxtarget': if (pressed) api.fxTarget(d); break;
       case 'fxpress': if (pressed) api.fxPress(d); break;
       case 'nexttab': if (pressed) api.nextTab(); break;

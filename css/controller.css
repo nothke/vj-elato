@@ -284,6 +284,19 @@ section { min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 body:not(.lights-on) #lightshow { display: none; }
 #lights-toggle.on, #fit-toggle.on { color: var(--accent); border-color: var(--accent); }
 #fit-toggle.set { border-color: var(--accent); }
+/* scenes: a row of twelve slots between the crossfader and the decks */
+#scenes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; font-size: 12px; }
+#scenes .scenes-name { color: var(--accent); font-weight: 700; margin-right: 4px; }
+#scenes button { padding: 3px 8px; }
+#scenes .slot { min-width: 30px; padding: 3px 6px; color: #666; white-space: nowrap; max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+#scenes .slot.full { color: var(--text); border-color: #555; }
+#scenes .slot.now { background: var(--accent); color: #111; border-color: var(--accent); }
+#scenes #scene-store.on { background: var(--bad); color: #fff; border-color: var(--bad); }
+#scenes .scope { display: flex; gap: 8px; margin-left: 8px; color: var(--muted); }
+#scenes .scope label { display: flex; gap: 3px; align-items: center; }
+#scenes .grow { flex: 1; }
+#scene-menu { position: fixed; z-index: 60; display: flex; gap: 6px; background: #1b1b20; border: 1px solid var(--accent); border-radius: 8px; padding: 8px; box-shadow: 0 8px 30px #000a; }
+#scene-menu input { width: 150px; font: inherit; color: var(--text); background: #18181c; border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; user-select: text; }
 #auto-toggle.on { background: var(--ok); color: #111; border-color: var(--ok); }
 #auto-panel { position: fixed; z-index: 54; top: 52px; right: 12px; width: 300px; background: #1b1b20; border: 1px solid var(--ok); border-radius: 10px; padding: 10px 12px; box-shadow: 0 8px 30px #000a; font-size: 13px; }
 #auto-panel .fit-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 8px; }

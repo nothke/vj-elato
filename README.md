@@ -72,6 +72,25 @@ contrast, crop, zoom, the cross effects); press again for another throw. **Bypas
 for as long as it is on and leaves the sliders alone, so the look is back when it goes off. The master effects have a
 bypass of their own.
 
+### Scenes
+
+A row of twelve slots above the decks holds **scenes**: saved looks. A scene is the effects of both decks, the master
+effects and what follows the sound, without the clips; it does not hold what belongs to the playing (opacity, speed,
+loop, fit, crop, bypass, the crossfader, blackout, the tempo). A generator's own settings are stored too and come back
+only onto a deck that shows the same generator.
+
+- **Bring back:** click a filled slot, or Alt with a number key (1 to 9, 0 for the tenth). The look changes at once and
+  whole: what the scene does not hold goes to rest. The slot stays lit until a slider is moved.
+- **Store:** Shift-click a slot (or **store**, then a slot; Alt-Shift with a number). Storing over a filled slot asks
+  nothing; **undo store** stays for a few seconds.
+- **Name or clear:** right-click a filled slot.
+- **A / B / master** beside the row choose what a scene changes when it is brought back.
+- **export** and **import** carry all twelve as a file. With the local server they are also kept in the library folder
+  (`vj-elato-scenes.json`), so the stick takes them to another laptop.
+
+The autopilot uses your scenes when there are any: on the deck that has just come in it more often brings one back
+(that deck's part only) than throws random effects.
+
 ### Autopilot
 
 The **autopilot** button in the top bar lets the tool play by itself, for when nobody is at it. It starts and stops by
