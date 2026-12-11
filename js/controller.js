@@ -17,7 +17,7 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const bus = createBus('controller');
 // "reset fx" on a deck puts every control back except loop and fit; on the master it
 // leaves the crossfader, blackout and render size alone.
-const KEEP_ON_RESET = new Set(['loop', 'fit', 'genA', 'genB', 'genC', 'genD', 'genE', 'genF', 'genG', 'genRes', 'genText']);   // a generator's sliders shape the source, they are not effects
+const KEEP_ON_RESET = new Set(['loop', 'fit', 'genA', 'genB', 'genC', 'genD', 'genE', 'genF', 'genG', 'genRes', 'flightReal', 'genText']);   // a generator's sliders shape the source, they are not effects
 const KEEP_ON_MASTER_RESET = new Set(['crossfade', 'blackout', 'scale']);
 const STORE_KEY = 'vj-elato-controller';
 
@@ -164,6 +164,7 @@ function showGenControls(name) {
   $$('.gen-label', el).forEach((s, i) => { s.textContent = g.params[i] || ''; if (i >= 3) s.closest('label').classList.toggle('hidden', !g.params[i]); });      // past the third only the ones it names
   $('.gen-text', el).classList.toggle('hidden', g.uses !== 'text');
   $('.gen-res', el).classList.toggle('hidden', !g.res);
+  $('.flight-only', el).classList.toggle('hidden', !g.flight);
 }
 function command(cmd, name) {
   bus.send(cmd, { deck: name });
@@ -1597,7 +1598,8 @@ window.vjMidi = midi;            // for tests and the LED self-test
 // preview where it is sixty times a second. While it is loaded the deck's pitch fader, mid and bass
 // knobs and jog wheel fly it instead of doing their own jobs (found by their jobs, so any device file
 // will do): pitch fader = the nose, like a stick (towards you, the + end: climb; middle: level),
-// mid = bank and turn, bass = throttle, jog = roll. Everything else, the treble knob, the volume
+// mid = bank and turn, bass = throttle, jog = roll. With "realistic controls" ticked the fader and
+// the mid knob are pitch and roll rates instead (see flight.js). Everything else, the treble knob, the volume
 // fader and the shift layer among it, is left as it was.
 const flights = {};          // deck -> { plane, clip }
 const flyingClip = (d) => { const c = state.decks[d].clip; return c && c.gen === 'flight' ? c : null; };
@@ -1623,6 +1625,7 @@ setInterval(() => {
     if (!clip) { if (flights[d]) { delete flights[d]; midi.disengage(d); } continue; }          // the knobs go back to their jobs, picking their values up again
     if (!flights[d] || flights[d].clip !== clip) flights[d] = { plane: createFlight(), clip };
     const f = flights[d];
+    f.plane.input.real = !!state.decks[d].params.flightReal;          // realistic or arcade controls
     f.plane.setHills(hillShape(state.decks[d].params));          // what the terrain sliders make of the hills, as the stages draw them
     if (state.decks[d].playing) f.plane.step(dt);
     const pose = f.plane.pose();

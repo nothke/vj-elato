@@ -9,6 +9,12 @@
 //   roll ticks       the jog wheel: rolls on top of all that, round and round if turned on
 // With the pitch control in the middle, the plane climbs over hills ahead by itself. Into the ground
 // all the same: a white flash and it starts again above where it fell.
+//
+// Realistic controls (input.real), like a stick in a real plane:
+//   pitch    -1..1   pitch rate: the nose keeps moving for as long as it is off centre
+//   turn     -1..1   roll rate, the same; let go and the bank stays where it is
+// Nothing levels it out or climbs for you. Lift and gravity do the rest: a bank turns it and drops
+// the nose a little unless you pull, upside down it falls out of the sky.
 
 // The hills' shape from the generator's four terrain sliders (genD..genG, 0..1, the middle being the
 // hills as first made): { height, size, gain, water }. The one place the sliders become numbers: the
@@ -62,7 +68,7 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 // Axes: x right, y up, z forward at the start. right = cross(up, forward), the shader's screen x.
 export function createFlight() {
-  const input = { throttle: 0.4, pitch: 0, turn: 0 };
+  const input = { throttle: 0.4, pitch: 0, turn: 0, real: false };
   const s = { pos: [0, 0, 0], r: [1, 0, 0], u: [0, 1, 0], f: [0, 0, 1], speed: 30, spin: 0, fade: 0, grace: 0 };
   let hills = DEFAULT_HILLS;
   const below = (x, z) => ground(x, z, hills);
@@ -88,8 +94,11 @@ export function createFlight() {
   }
   function roll(ticks) { s.spin = clamp(s.spin + ticks * 0.0175, -7, 7); }
 
-  function step(dt) {
-    dt = Math.min(dt, 0.1);
+  // rotate the plane's axes about the unit axis k by ang
+  const spinAbout = (k, ang) => { s.r = turn(s.r, k, ang); s.u = turn(s.u, k, ang); s.f = turn(s.f, k, ang); };
+  const G = 25;              // gravity, more than the real one so the turns are quick enough to watch
+
+  function steerArcade(dt) {
     const bank = Math.atan2(-s.r[1], s.u[1]);                      // right wing down: positive
     const nose = Math.asin(clamp(s.f[1], -1, 1));
     // the nose angle to hold: the knob's, or with the knob left in the middle, high enough to clear what is ahead
@@ -114,7 +123,25 @@ export function createFlight() {
     }
     // a bank turns the plane, like a wing that lifts sideways
     a = 0.9 * Math.sin(bank) * (s.u[1] > 0 ? 1 : 0.3) * dt;         // less of it upside down
-    s.r = turn(s.r, UP, a); s.u = turn(s.u, UP, a); s.f = turn(s.f, UP, a);
+    spinAbout(UP, a);
+  }
+
+  function steerReal(dt) {
+    s.spin *= Math.exp(-dt * 2.2);
+    // roll about the nose: the knob's rate and the jog's spin
+    let a = (input.turn * 2.4 + s.spin) * dt;
+    [s.r, s.u] = [add(scale(s.r, Math.cos(a)), s.u, -Math.sin(a)), add(scale(s.u, Math.cos(a)), s.r, Math.sin(a))];
+    // pitch about the wings, towards the plane's own up: the stick, whichever way up it is
+    a = input.pitch * 1.3 * dt;
+    s.f = norm(add(scale(s.f, Math.cos(a)), s.u, Math.sin(a))); s.u = cross(s.f, s.r);
+    // the flight path bends with what pushes across it: one g of lift along the plane's up, gravity down
+    const push = add(scale(s.u, G), UP, -G), across = add(push, s.f, -dot(push, s.f)), n = Math.hypot(...across);
+    if (n > 1e-6) spinAbout(norm(cross(s.f, across)), n / Math.max(s.speed, 8) * dt);
+  }
+
+  function step(dt) {
+    dt = Math.min(dt, 0.1);
+    if (input.real) steerReal(dt); else steerArcade(dt);
     // keep the axes square
     s.f = norm(s.f); s.r = norm(cross(s.u, s.f)); s.u = cross(s.f, s.r);
     // speed: towards the throttle's, lost climbing and won diving

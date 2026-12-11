@@ -1150,6 +1150,19 @@ async def flight(ctx, check, logs):
     await ctrl.wait_for_timeout(1200)
     g1 = gray(await player.screenshot())
     check("the plane climbs with the pitch fader pulled towards you (the player is shown it)", (await ctrl.evaluate(plane))["f"][1] > 0.3 and max(g1) > 30, await ctrl.evaluate(plane))
+    # realistic controls: the mid knob held off centre rolls the plane round and round instead of holding a bank
+    bank = "(() => { const s = window.vjFlight.A.plane.state; return Math.atan2(-s.r[1], s.u[1]); })()"
+    shown = await ctrl.evaluate("!document.querySelector('.deck[data-deck=A] .flight-only').classList.contains('hidden')")
+    await send("A.pitch", 64); await send("A.mid", 0)
+    await ctrl.wait_for_timeout(1500)
+    arcade = [abs(await ctrl.evaluate(bank)) for _ in range(5)]
+    await ctrl.click(".deck[data-deck=A] .flight-only input"); await ctrl.wait_for_timeout(100)
+    real = await ctrl.evaluate("window.vjFlight.A.plane.input.real")
+    banks = []
+    for _ in range(20): banks.append(abs(await ctrl.evaluate(bank))); await ctrl.wait_for_timeout(100)
+    await ctrl.click(".deck[data-deck=A] .flight-only input"); await send("A.mid", 64)
+    check("the realistic-controls toggle is there for flight, and with it the mid knob rolls the plane round instead of holding a bank",
+          shown and real is True and max(arcade) < 1.5 and max(banks) > 2.5, [shown, real, arcade, banks])
     # flight off the deck: the knobs pick their values up again (soft takeover) and then move them
     await ctrl.evaluate("document.querySelector(\"#results .card[data-key='gen:plasma'] button[data-deck=A]\").click()"); await ctrl.wait_for_timeout(600)
     await send("A.mid", 30); await ctrl.wait_for_timeout(600); await send("A.mid", 20); await ctrl.wait_for_timeout(200)
