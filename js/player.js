@@ -13,6 +13,7 @@ const overlay = document.getElementById('overlay');
 const stage = new Stage({
   videos: { A: document.getElementById('deckA'), B: document.getElementById('deckB') },
   canvas,
+  milk: true,          // MilkDrop is drawn here, and only here
   onEvent: (e) => {
     if (e.type === 'loadfail') log.error('deck.loadfail', `deck ${e.deck}: ${e.why}`, { title: e.meta && e.meta.title, url: e.meta && e.meta.url });
     else if (e.type === 'error') log.error('deck.error', `deck ${e.deck}: ${e.why}`);
@@ -82,7 +83,7 @@ bus.on('restart', (m) => stage.restart(m.deck));
 bus.on('seek', (m) => stage.seek(m.deck, m.time));
 bus.on('deck', (m) => stage.setParams(m.deck, m.params));
 bus.on('master', (m) => { stage.setMaster(m.params); applyBlackout(); });
-bus.on('audio', (m) => stage.setAudio(m.levels));          // what the controller hears, thirty times a second
+bus.on('audio', (m) => stage.setAudio(m.levels, m.wave));          // what the controller hears, thirty times a second
 bus.on('mods', (m) => stage.setMods(m.mods));
 bus.on('fit', (m) => setFit(m.fit));
 bus.on('sync', (m) => {
@@ -153,6 +154,7 @@ function toggleFullscreen() {
 // a click anywhere in the window goes full screen; it never leaves it (Esc or F does), so a stray click mid-show does nothing
 document.addEventListener('click', () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); });
 window.vjFit = { get: () => fit };          // for tests
+import('./milk.js').then((m) => { window.vjMilk = { live: m.milkLive }; });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'f' || e.key === 'F') toggleFullscreen();
   if (e.key === 'h' || e.key === 'H') overlay.classList.toggle('hidden');

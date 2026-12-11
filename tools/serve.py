@@ -1014,6 +1014,10 @@ if __name__ == "__main__":
     # the next free one of the following ten (the pages only use relative addresses).
     class Server(ThreadingHTTPServer):
         allow_reuse_address = os.name != "nt"      # on Windows that option lets two servers share a port unnoticed
+        # How many connections may wait to be taken up. Python's five is for a toy: two pages loading their scripts at once,
+        # or a tab of thumbnails, ask for more than that in one instant, and Windows refuses the ones over (measured
+        # 2026-12-11: of bursts of sixty at once, one connection in five was lost with five, none with 128). The browser then shows a broken picture or a page that never starts.
+        request_queue_size = 128
     srv = None
     for port in range(PORT, PORT + 11):
         try: srv = Server(("127.0.0.1", port), Handler); PORT = port; break

@@ -226,11 +226,11 @@ async def smoke(ctx, check, logs):
     await ctrl.evaluate(SET_MASTER, ["crossfade", "0"])
     await ctrl.click(".tabs button[data-tab=gen]")
     try:
-        await ctrl.wait_for_function("document.querySelectorAll('#results .card').length === 29 && [...document.querySelectorAll('#results .card img')].every(i => i.src.startsWith('data:'))", timeout=60000)
+        await ctrl.wait_for_function("document.querySelectorAll('#results .card').length === 58 && [...document.querySelectorAll('#results .card img')].every(i => i.src.startsWith('data:') || (i.src.includes('/vendor/butterchurn/thumbs/') && (i.loading === 'lazy' || i.naturalWidth > 0)))", timeout=60000)
         listed = True
     except Exception:
         listed = False
-    check("generators tab lists the sixteen generators and the thirteen from ISF shaders, all with drawn thumbnails", listed, await ctrl.evaluate("[...document.querySelectorAll('#results .card')].filter(c => !c.querySelector('img').src.startsWith('data:')).map(c => c.dataset.key)"))
+    check("generators tab lists the sixteen generators, MilkDrop's 29 presets and the thirteen from ISF shaders, all with pictures", listed, await ctrl.evaluate("[...document.querySelectorAll('#results .card')].filter(c => !c.querySelector('img').src).map(c => c.dataset.key)"))
     await ctrl.screenshot(path=os.path.join(OUT, "generators.png"))
     # the ones made from ISF shaders: each compiles and draws something (many are still pictures), and its first slider changes it
     isf = {}
@@ -364,6 +364,33 @@ async def smoke(ctx, check, logs):
     await ctrl.evaluate("document.querySelector('.deck[data-deck=A] .reset').click()"); await ctrl.wait_for_timeout(300)
     by = await ctrl.evaluate("document.querySelector('.deck[data-deck=A] [data-param=crossMoshBy]').value")
     check("reset fx puts the mosh back to the other deck's movement", by == "other", by)
+    # MilkDrop: drawn by its own library on the player only, fetched when first used; the preview shows a card
+    asked = []
+    ctx.on("request", lambda r: asked.append(r.url.rsplit("/", 1)[-1]) if "/vendor/" in r.url and r.url.endswith(".js") else None)          # the library itself; the cards' pictures are plain files
+    await ctrl.click(".tabs button[data-tab=gen]"); await ctrl.wait_for_selector("#results .card[data-key='gen:milkdrop:5']")          # the melt check above left the URL tab open
+    early = await player.evaluate("[!!window.butterchurn, window.vjMilk.live()]")
+    # the filter in Generators: built in, MilkDrop, ISF
+    counts = []
+    for v in ("own", "milk", "isf", "all"):
+        await ctrl.evaluate("(v) => { const f = document.querySelector('#filter'); f.value = v; f.dispatchEvent(new Event('change', { bubbles: true })); }", v); await ctrl.wait_for_timeout(300)
+        counts.append(await ctrl.evaluate("document.querySelectorAll('#results .card').length"))
+    thumb = await ctrl.evaluate("fetch(document.querySelector(\"#results .card[data-key='gen:milkdrop:5'] img\").src).then((r) => r.ok && r.headers.get('content-type'))")
+    check("the Generators tab filters to built in, MilkDrop and ISF, and a MilkDrop card's picture is a file drawn ahead of time", counts == [16, 29, 13, 58] and thumb == "image/jpeg", [counts, thumb])
+    await pick("milkdrop:5")
+    await player.wait_for_function("window.vjMilk.live() === 1 && !!window.butterchurn", timeout=40000); await ctrl.wait_for_timeout(2500)
+    k1 = gray(await player.screenshot()); await ctrl.wait_for_timeout(800); k2shot = await player.screenshot(); k2 = gray(k2shot)
+    open(os.path.join(OUT, "milkdrop.png"), "wb").write(k2shot)
+    rows_m = await ctrl.evaluate(rows)
+    await ctrl.evaluate("(() => { const i = document.querySelector('.deck[data-deck=A] [data-param=g_mBlend]'); i.value = 0; i.dispatchEvent(new Event('input', { bubbles: true })); })()")
+    await pick("milkdrop:11"); await ctrl.wait_for_timeout(1500)          # another preset's card on a deck that shows MilkDrop: the preset changes, nothing is loaded anew
+    k3 = gray(await player.screenshot())
+    same = await ctrl.evaluate("[document.querySelector('.deck[data-deck=A] [data-param=g_mPreset]').value, document.querySelector('.deck[data-deck=A] .title').textContent]") + [await player.evaluate("window.vjMilk.live()")]
+    here = await ctrl.evaluate("[!!window.butterchurn, document.querySelector('.pane[data-pane=A] .badge').textContent]")
+    check("MilkDrop loads its library only when picked, draws a moving picture on the player, and another preset is another picture; the controller's page does not load it",
+          early == [False, 0] and max(k1) > 40 and diff(k1, k2) > 0.3 and diff(k2, k3) > 2 and same == ["11", "MilkDrop", 1] and [k for k, t in rows_m] == ["g_mPreset", "g_mBlend", "g_mEvery"] and here[0] is False and sorted(set(asked)) == ["butterchurn.min.js", "butterchurnPresetsMinimal.min.js"],
+          [early, max(k1), diff(k1, k2), diff(k2, k3), same, rows_m, here, sorted(set(asked))])
+    await pick("plasma"); await ctrl.wait_for_timeout(1200)
+    check("a deck that loads something else lets its MilkDrop go", await player.evaluate("window.vjMilk.live()") == 0, await player.evaluate("window.vjMilk.live()"))
     await ctrl.screenshot(path=os.path.join(OUT, "smoke_controller.png"))
     await player.screenshot(path=os.path.join(OUT, "smoke_player.png"))
     # a video shown by CSS (not readable by WebGL) is cut off at the output pane, however it is turned or zoomed
@@ -799,12 +826,12 @@ async def midi(ctx, check, logs):
     await note("back", True); await note("back", False); b1 = await tab()
     await note("back", True); await note("back", False); b2 = await tab()
     check("BACK closes the clip, then leaves the tab, and stops at the tabs", b0[1] == "cards" and b0[3] == 0 and b1[1] == "tabs" and b1[3] == -1 and b2[1] == "tabs" and b2[0] == "destockd", [b0, b1, b2])
-    for _ in range(3): await send("browse.turn", 1)                        # mia, generators: a tab without collections
+    for _ in range(3): await send("browse.turn", 1)                        # mia, generators: a tab whose only row items are the search box and its filter
     g0 = await tab()
     await note("browse.press", True); await note("browse.press", False); g1 = [await tab(), await ctrl.evaluate(kf)]
     await send("browse.turn", 127); g2 = [await tab(), await ctrl.evaluate(kf)]
     await send("browse.turn", 1); g3 = [await tab(), await ctrl.evaluate(kf)]
-    check("a tab without collections: first entry, the search box to its left, and back", g0[0] == "gen" and g1[0][1] == "cards" and g1[0][3] == 0 and g2[0][3] == -1 and g2[1][:2] == ["search", "search"] and g3[0][3] == 0 and g3[1][:2] == ["", ""], [g0, g1, g2, g3])
+    check("the generators tab: first entry, its filter to the left of it, and back", g0[0] == "gen" and g1[0][1] == "cards" and g1[0][3] == 0 and g2[0][3] == -1 and g2[1][0] == "filter" and g3[0][3] == 0 and g3[1][:2] == ["", ""], [g0, g1, g2, g3])
     await note("back", True); await note("back", False)
     for _ in range(3): await send("browse.turn", 127)
     m = await tab()

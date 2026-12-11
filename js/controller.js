@@ -9,6 +9,7 @@ import { createLog } from './log.js';
 import { createMidi } from './midi.js';
 import { createLightShow } from './lightshow.js';
 import { GENERATORS, GEN_BY_ID, genExtraDefaults } from './generators.js';
+import { MILK_PRESETS } from './milkdrop-presets.js';
 
 const log = createLog('controller');
 
@@ -292,6 +293,18 @@ setInterval(() => {
   const b = beatsNow(state.master), on = state.master.beatAt > 0 && ((b % 1) + 1) % 1 < 0.2;
   tapBtn.classList.toggle('beat', on); tapBtn.classList.toggle('bar', on && ((Math.floor(b) % 4) + 4) % 4 === 0);
 }, 30);
+// MilkDrop's "change every": this page picks another preset when the time is up and sets it like a hand would, so the player follows
+setInterval(() => {
+  for (const n of ['A', 'B']) {
+    const d = state.decks[n], every = milkOn(n) ? Number(d.params.g_mEvery) || 0 : 0;
+    if (!every || !d.playing) { d.milkAt = Date.now(); continue; }
+    if (Date.now() - (d.milkAt || 0) < every * 1000) continue;
+    d.milkAt = Date.now();
+    const input = $('[data-param=g_mPreset]', deckEls[n]); if (!input) continue;
+    let next = Math.floor(Math.random() * (input.options.length - 1)); if (next >= input.selectedIndex) next++;
+    input.selectedIndex = next; input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+}, 500);
 window.vjGen = { px: (id, x) => preview.renderer.genThumb({ id, time: 4.2, a: 0.5, b: 0.5, c: 0.5, x }, 96, 54) };          // for tests/isf_order.py: one small still of a generator with settings x
 window.vjTempo = { tap: tapTempo, set: setTempo, follow: setFollow, heard: heardBeat, state: follow };          // for tests
 window.vjStateBeatAt = () => state.master.beatAt;
@@ -303,8 +316,10 @@ window.vjStateBeatAt = () => state.master.beatAt;
 state.mods = {}; state.sound = { on: false, device: '', gain: 1 };
 const soundBtn = $('#sound-on'), soundIn = $('#sound-in'), soundNote = $('#sound-note'), meters = Object.fromEntries($$('.sound .meter').map((m) => [m.dataset.src, $('i', m)]));
 const SOUND_HINT = 'right-click a slider to make it follow the sound';
-const sound = createSound((levels) => {
-  bus.send('audio', { levels }); preview.setAudio(levels);
+const milkOn = (n) => !!(state.decks[n].clip && state.decks[n].clip.gen === 'milkdrop');
+const sound = createSound((levels, wave) => {
+  bus.send('audio', wave ? { levels, wave } : { levels }); preview.setAudio(levels);
+  sound.state.wantWave = milkOn('A') || milkOn('B');          // the sound itself goes along only while a deck shows MilkDrop
   for (const k in meters) meters[k].style.width = Math.round((levels[k] || 0) * 100) + '%';
 }, (at) => heardBeat(at));
 function sendMods() { bus.send('mods', { mods: state.mods }); preview.setMods(state.mods); }
@@ -650,6 +665,13 @@ const proxyUrl = (u) => new URL('proxy?url=' + encodeURIComponent(u), location.h
 
 async function loadClip(name, clip) {
   const d = state.decks[name];
+  // A MilkDrop preset's card: the deck holds "MilkDrop" whichever preset shows. On a deck that already does, the card only
+  // changes the preset, which blends over; a fresh load would start the whole thing anew.
+  let milkPreset = null;
+  if (clip.gen === 'milkdrop' && clip.preset != null) {
+    milkPreset = clip.preset; clip = genClip(GEN_BY_ID.milkdrop);
+    if (d.clip && d.clip.gen === 'milkdrop' && !d.pendingClip) { setMilkPreset(name, milkPreset); log.info('clip.preset', `deck ${name}: MilkDrop preset ${MILK_PRESETS[milkPreset]}`); return; }
+  }
   // the same clip asked for again while it is still on its way: the first request stands (starting over only makes a slow source slower)
   if (d.pendingClip && d.pendingClip.key && d.pendingClip.key === clip.key && Date.now() - (d.pendingAt || 0) < 45000) return;
   d.pendingAt = Date.now(); d.askLogged = false;
@@ -658,6 +680,7 @@ async function loadClip(name, clip) {
   if (clip.gen && !(d.clip && d.clip.gen === clip.gen)) {          // another generator: its further settings start at rest, the last one's are let go
     for (const k of Object.keys(d.params)) if (k.startsWith('g_')) delete d.params[k];
     const fresh = genExtraDefaults(clip.gen);
+    if (milkPreset != null) fresh.g_mPreset = milkPreset;
     Object.assign(d.params, fresh);
     bus.send('deck', { deck: name, params: fresh }); preview.setParams(name, fresh);
     for (const k of Object.keys(state.mods)) if (k.startsWith(name + '.g_')) delete state.mods[k];
@@ -860,8 +883,12 @@ function fillFilter() {
     for (const [name, paths] of lib.collections) add('tag:' + name, `Destockd · ${name} (${paths.length})`);
   } else if (state.tab === 'stick') {
     add('all', 'All files');
+  } else if (state.tab === 'gen') {
+    const own = GENERATORS.filter((g) => !g.source && g.uses !== 'milk').length, isf = GENERATORS.filter((g) => g.source).length;
+    add('all', `All generators (${own + MILK_PRESETS.length + isf})`);
+    add('own', `Built in (${own})`); add('milk', `MilkDrop (${MILK_PRESETS.length})`); add('isf', `ISF shaders (${isf})`);
   }
-  filter.classList.toggle('hidden', state.tab === 'url' || state.tab === 'youtube' || state.tab === 'gen' || state.tab === 'cam');
+  filter.classList.toggle('hidden', state.tab === 'url' || state.tab === 'youtube' || state.tab === 'cam');
   if (was && [...filter.options].some((o) => o.value === was)) filter.value = was;
 }
 search.addEventListener('input', debounce(render, 120));
@@ -911,7 +938,13 @@ function currentClips() {
   } else if (state.tab === 'cam') {
     for (const c of state.cameras || []) if (!terms.length || match(c.title.toLowerCase())) out.push(c);
   } else if (state.tab === 'gen') {
-    for (const g of GENERATORS) if (!terms.length || match(`${g.title} ${g.sub}`.toLowerCase())) out.push(genClip(g));
+    // built in, then MilkDrop's presets (a card each, though on a deck they are one generator with the preset as a setting), then the ISF ones
+    for (const g of GENERATORS) {
+      const kind = g.uses === 'milk' ? 'milk' : g.source ? 'isf' : 'own';
+      if (f !== 'all' && f && f !== kind) continue;
+      if (kind === 'milk') { MILK_PRESETS.forEach((n, i) => { if (!terms.length || match(`milkdrop ${n}`.toLowerCase())) out.push(milkClip(i)); }); continue; }
+      if (!terms.length || match(`${g.title} ${g.sub}`.toLowerCase())) out.push(genClip(g));
+    }
   } else if (state.tab === 'stick' && state.library) {
     const lib = state.library;
     let paths = null;
@@ -930,6 +963,13 @@ function currentClips() {
 // one per turn of the event loop so the first visit to the tab does not stall on ten shaders.
 const genThumbs = {};
 const genClip = (g) => ({ key: 'gen:' + g.id, source: 'gen', gen: g.id, title: g.title, sub: g.sub, thumb: '' });
+// A MilkDrop preset as a library card: its picture was drawn ahead of time (tests/milk_thumbs.py), since drawing it here would take the whole library
+const milkClip = (i) => ({ key: 'gen:milkdrop:' + i, source: 'gen', gen: 'milkdrop', preset: i, title: MILK_PRESETS[i], sub: 'MilkDrop preset', thumb: new URL(`vendor/butterchurn/thumbs/${i}.jpg`, location.href).href });
+function setMilkPreset(name, i) {
+  const input = $('[data-param=g_mPreset]', deckEls[name]);
+  if (input) setInput(input, i);
+  setParam(name, 'g_mPreset', i); state.decks[name].milkAt = Date.now();
+}
 function genThumb(id) {
   if (!(id in genThumbs)) { try { genThumbs[id] = preview.genThumb(id); } catch (e) { console.warn('generator thumbnail failed', id, e); genThumbs[id] = ''; } }
   return genThumbs[id];
@@ -1058,7 +1098,7 @@ function card(c) {
   const canKeep = !c.blocked && !!(state.proxy && state.proxy.keep && !state.serverLost && !c.gen && /^https?:/.test(c.url || '') && (!local || local.cached));
   const keepBtn = canKeep ? `<button class="keep" title="${local ? 'In the cache for now. Keep: move it into the clips folder for good' : 'Keep: download it into the clips folder for good'}">${ICON_KEEP}</button>` : '';
   el.innerHTML = `
-    <img loading="lazy" src="${local ? '' : ((c.gen ? genThumbs[c.gen] : c.thumb) || '')}" alt="">
+    <img loading="lazy" src="${local ? '' : ((c.gen && !c.thumb ? genThumbs[c.gen] : c.thumb) || '')}" alt="">
     ${local ? '<span class="local">stick</span>' : ''}${c.blocked ? `<span class="blocked-note">${escapeHtml(c.blocked)} · cannot play</span>` : ''}
     <div class="actions"><div class="decks"><button data-deck="A" ${off || 'title="Load to deck A"'}>A</button><button data-deck="B" ${off || 'title="Load to deck B"'}>B</button></div><div class="extra">${local ? `<button class="star${starred ? ' on' : ''}" title="Starred collection on the stick">${ICON_STAR}</button>` : ''}${keepBtn}</div></div>
     <div class="meta"><div class="name">${escapeHtml(c.source === 'destockd' ? c.film : c.title)}</div><div class="sub">${escapeHtml(sub)}</div></div>`;

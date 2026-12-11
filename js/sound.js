@@ -28,6 +28,7 @@ export function createSound(onLevels, onBeat) {
   function read() {
     const now = performance.now(), dt = Math.min(0.2, (now - (s.last || now)) / 1000); s.last = now;
     s.analyser.getByteFrequencyData(s.bins);
+    if (s.wantWave) s.analyser.getByteTimeDomainData(s.waveAll);          // the sound itself, for MilkDrop: only read while something wants it
     const out = s.levels;
     let bass = 0;
     for (const name of ['low', 'mid', 'high']) {
@@ -44,7 +45,7 @@ export function createSound(onLevels, onBeat) {
     const avg = s.recent.reduce((a, b) => a + b, 0) / s.recent.length;
     out.beat *= Math.exp(-dt * 7);
     if (s.recent.length > 8 && bass > avg * 1.3 + 0.02 && bass - s.floor.low > (s.peak.low - s.floor.low) * 0.45 && now - s.lastBeat > 250) { s.lastBeat = now; out.beat = 1; if (onBeat) onBeat(Date.now()); }
-    onLevels(out);
+    onLevels(out, s.wantWave ? s.wave : null);
   }
 
   async function start(device) {
@@ -62,6 +63,7 @@ export function createSound(onLevels, onBeat) {
     s.analyser = s.ctx.createAnalyser(); s.analyser.fftSize = 2048; s.analyser.smoothingTimeConstant = 0.3;
     s.ctx.createMediaStreamSource(s.stream).connect(s.analyser);          // to the analyser only: nothing is played back
     s.bins = new Uint8Array(s.analyser.frequencyBinCount);
+    s.waveAll = new Uint8Array(s.analyser.fftSize); s.wave = s.waveAll.subarray(0, 1024);
     s.recent = []; s.last = 0; s.error = null; s.on = true;
     if (s.ctx.state === 'suspended') s.ctx.resume().catch(() => {});
     s.timer = setInterval(read, TICK);

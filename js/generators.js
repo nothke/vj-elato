@@ -19,6 +19,7 @@
 // first and colour after, and the third of the three sliders, always the colour, heads that part.
 
 import { ISF_GENERATORS } from './generators-isf.js';
+import { MILK_PRESETS } from './milkdrop-presets.js';
 
 export const GEN_DEFAULTS = { genA: 0.5, genB: 0.5, genC: 0.5, genText: 'VJ ELATO' };
 
@@ -380,6 +381,17 @@ vec3 gen(vec2 uv, vec2 p) {
 
 // Generators made from ISF shaders (tools/import_isf.py) come with their whole shader (`source`)
 // and take the same three sliders; they follow the tool's own in the list.
+// MilkDrop (js/milk.js): not a shader of ours but a whole program per preset, drawn by Butterchurn on
+// a canvas of its own. Here it is a generator that shows that canvas, with the preset as a setting.
+GENERATORS.push({
+  id: 'milkdrop', title: 'MilkDrop', sub: `the Winamp visualiser, ${MILK_PRESETS.length} presets that move to the sound (Butterchurn)`, params: [], uses: 'milk',
+  extra: [
+    { key: 'mPreset', label: 'preset', type: 'long', values: MILK_PRESETS.map((_, i) => i), labels: MILK_PRESETS.map((n) => n.toLowerCase()), default: 5 },
+    { key: 'mBlend', label: 'blend seconds', type: 'float', min: 0, max: 6, default: 2 },
+    { key: 'mEvery', label: 'change every', type: 'float', min: 0, max: 120, default: 0 },          // seconds; 0 = stay on the chosen preset
+  ],
+  body: `vec3 gen(vec2 uv, vec2 p) { return hasImg > 0.5 ? texture(img, uv).rgb : vec3(0.0); }`,
+});
 GENERATORS.push(...ISF_GENERATORS);
 export const GEN_BY_ID = Object.fromEntries(GENERATORS.map((g) => [g.id, g]));
 const GLSL_TYPE = { float: 'float', bool: 'bool', long: 'int', color: 'vec4', point: 'vec2' };

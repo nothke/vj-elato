@@ -17,6 +17,7 @@
 import { createRenderer, crossfadeWeights, rotateFill, strobeLit, beatsNow } from './gl.js';
 import { TV_DEFAULTS } from './tv.js';
 import { GEN_DEFAULTS, GEN_BY_ID, drawText, drawLogo, genExtraValues } from './generators.js';
+import { createMilk, milkCard } from './milk.js';
 
 export const DEFAULT_PARAMS = {
   opacity: 1, speed: 1, loop: true, fit: 'contain', blend: 'normal',
@@ -64,8 +65,10 @@ const ANIMATED_RE = /^[^?#]*\.(gif|webp|png|apng|avif)([?#]|$)/i;      // the pi
 const LOAD_TIMEOUT = { file: 15000, url: 45000, cam: 30000 };
 
 export class Stage {
-  // opts: { videos: {A, B}, canvas, layout: (stage) => ({ canvas: [w, h], fbo: [w, h], panes: {out, A?, B?} }), onEvent? }
+  // opts: { videos: {A, B}, canvas, layout: (stage) => ({ canvas: [w, h], fbo: [w, h], panes: {out, A?, B?} }), onEvent?, milk? }
+  // milk: this stage draws MilkDrop itself (the player); without it a card stands in (the controller's preview)
   constructor(opts) {
+    this.milkOn = !!opts.milk;
     this.videos = opts.videos;                      // the active element per deck
     this.standby = {};                              // the element the next clip loads into
     this.canvas = opts.canvas;
@@ -243,6 +246,7 @@ export class Stage {
       if (!d.pending || d.pending.token !== token) return;
       clearTimeout(timer); d.pending = null;
       this._release(this.videos[name]);
+      this._dropMilk(name);
       d.meta = meta; d.error = null; d.source = source; d.in = 0; d.out = null; d.skips = []; d.mode = 'gl'; d.gen = null;
       this._dropStill(name);
       d.still = { el: img, paused: !!(meta && meta.paused), drawn: false, anim: null };
@@ -305,7 +309,9 @@ export class Stage {
     }
     this._release(this.videos[name]);
     d.meta = meta; d.error = null; d.source = source; d.in = 0; d.out = null; d.skips = []; d.mode = 'gl'; this._dropStill(name);
+    this._dropMilk(name);
     d.gen = { id: source.gen, t: (meta && meta.time) || 0, at: Date.now(), paused: !this.enabled || !!(meta && meta.paused) };
+    if (GEN_BY_ID[source.gen].uses === 'milk' && this.milkOn) d.gen.milk = createMilk(640, 360);          // sized to the picture at its first frame
     this.applyCss(name);
     if (this.onEvent) this.onEvent({ deck: name, type: 'loaded', meta });
   }
@@ -321,6 +327,8 @@ export class Stage {
     g.t = Math.max(0, t); g.at = Date.now();
     if (paused !== undefined) g.paused = paused;
   }
+  // A deck that showed MilkDrop lets its instance go: each holds about 100 MB and a WebGL context of its own.
+  _dropMilk(name) { const g = this.decks[name].gen; if (g && g.milk) { g.milk.dispose(); g.milk = null; } }
   // What the renderer needs to draw this frame of a deck's generator.
   _genFrame(name, p) {          // p: the deck's params as the sound has moved them for this frame
     const d = this.decks[name], g = GEN_BY_ID[d.gen.id];
@@ -333,6 +341,20 @@ export class Stage {
       if (d.gen.text !== text) { d.gen.text = text; d.gen.canvas = drawText(d.gen.cv || (d.gen.cv = document.createElement('canvas')), text); }
       if (d.gen.canvas) image = { el: d.gen.canvas, w: d.gen.canvas.width, h: d.gen.canvas.height, stamp: 'text:' + text };
     }
+    if (g.uses === 'milk') {
+      const idx = p.g_mPreset ?? 5, m = d.gen.milk;
+      if (m) {          // drawn here: at the size of the picture, on to the next frame unless paused, fed what the controller hears
+        const [fw, fh] = this._layout.fbo, now = performance.now();
+        m.size(Math.max(160, Math.min(1280, Math.round(fw))), Math.max(90, Math.min(720, Math.round(fh))));
+        m.preset(idx, p.g_mBlend ?? 2);
+        if (!d.gen.paused || !m.frames) m.draw(this.wave && now - this.audioAt < 500 ? this.wave : null, (now - (d.gen.milkAt || now)) / 1000 * (p.speed || 1));
+        d.gen.milkAt = now;
+        if (m.frames) image = { el: m.canvas, w: m.canvas.width, h: m.canvas.height, stamp: 'milk:' + m.frames };
+      } else {          // not drawn on this stage: a card with the preset's name
+        if (d.gen.cardFor !== idx) { d.gen.canvas = milkCard(d.gen.cv || (d.gen.cv = document.createElement('canvas')), idx); d.gen.cardFor = idx; }
+        image = { el: d.gen.canvas, w: 640, h: 360, stamp: 'milkcard:' + idx };
+      }
+    }
     return { id: d.gen.id, time: this._genTime(name), a: p.genA, b: p.genB, c: p.genC, x: genExtraValues(d.gen.id, p), image };
   }
   // A still of a generator for its library card, as a data URL ('' without WebGL).
@@ -342,6 +364,7 @@ export class Stage {
     let image = null;
     if (g.uses === 'text') { const cv = drawText(document.createElement('canvas'), GEN_DEFAULTS.genText); image = { el: cv, w: cv.width, h: cv.height, stamp: 'thumb-text' }; }
     if (g.uses === 'logo') { const cv = drawLogo(document.createElement('canvas')); image = { el: cv, w: cv.width, h: cv.height, stamp: 'logo' }; }
+    if (g.uses === 'milk') { const cv = milkCard(document.createElement('canvas'), 5); image = { el: cv, w: 640, h: 360, stamp: 'milkcard:thumb' }; }
     const px = this.renderer.genThumb({ id, time: 4.2, a: 0.5, b: 0.5, c: 0.5, image }, w, h);
     if (!px) return '';
     const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
@@ -368,6 +391,7 @@ export class Stage {
     d.meta = p.meta; d.error = null; d.source = p.source;
     d.in = (p.meta && p.meta.in) || 0; d.out = (p.meta && p.meta.out) || null;
     d.skips = (p.meta && p.meta.skips) || [];
+    this._dropMilk(name);
     d.mode = p.wantGl ? 'gl' : 'css'; d.gen = null; this._dropStill(name);
     this._release(old);
     this._watchActive(name, nv);
@@ -419,7 +443,7 @@ export class Stage {
   // "A.zoom" or "M.feedback" -> { src, amt, min, max, wrap }). The slider's own value stays what it
   // is; each frame is drawn with the value moved by amt of the slider's range times the level.
   // "tempo" needs no sound: a pulse on every tapped beat. Sound that stops arriving counts as silence.
-  setAudio(levels) { this.audio = levels; this.audioAt = performance.now(); }
+  setAudio(levels, wave) { this.audio = levels; this.wave = wave || null; this.audioAt = performance.now(); }          // wave: 1024 bytes of the sound itself, for MilkDrop
   setMods(mods) {
     this.mods = { A: [], B: [], M: [] };
     for (const [key, m] of Object.entries(mods || {})) {

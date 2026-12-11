@@ -16,6 +16,7 @@ on:
       - js/**
       - catalog/**
       - midi/**
+      - vendor/**
       - tools/make_portable.py
       - tools/serve.*
       - README.md

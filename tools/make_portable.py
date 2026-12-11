@@ -22,7 +22,7 @@ import io, os, shutil, sys, urllib.request, zipfile
 
 SRC = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGES = ["index.html", "player.html", "controller.html", "midi-setup.html"]
-DIRS = ["css", "js", "catalog", "midi"]
+DIRS = ["css", "js", "catalog", "midi", "vendor"]
 SERVE = ["serve.py", "serve.cmd", "serve.sh", "serve.command"]
 EXECUTABLE = {"serve.sh", "serve.command", "yt-dlp"}      # get the executable bit in the zip
 KEPT = ("clips", "logs")                                   # the user's: never written into a zip, never cleared
