@@ -1130,7 +1130,7 @@ async def flight(ctx, check, logs):
     tall = gray(await player.screenshot()); fade = await ctrl.evaluate("window.vjFlight.A.plane.state.fade")
     await ctrl.evaluate(SET_PARAM, ["A", "genD", "0.5"]); await ctrl.wait_for_timeout(300)
     check("the terrain sliders are there and reshape the hills, without wrecking the plane",
-          names == ["haze", "sun", "colour", "height", "frequency", "roughness", "water", "resolution"] and diff(full, tall) > 1 and fade == 0, [names, diff(full, tall), fade])
+          names == ["haze", "sun", "colour", "height", "frequency", "roughness", "water", "resolution", "controls"] and diff(full, tall) > 1 and fade == 0, [names, diff(full, tall), fade])
     before = await ctrl.evaluate(params)
     plane = "(() => { const p = window.vjFlight.A.plane; return { inp: { ...p.input }, spin: p.state.spin, f: p.state.f }; })()"
     await send("A.pitch", 0); await send("A.mid", 0); await send("A.bass", 127)      # the pitch fader is inverted on this unit: 0 is its + end, nose up
@@ -1156,12 +1156,12 @@ async def flight(ctx, check, logs):
     await send("A.pitch", 64); await send("A.mid", 0)
     await ctrl.wait_for_timeout(1500)
     arcade = [abs(await ctrl.evaluate(bank)) for _ in range(5)]
-    await ctrl.click(".deck[data-deck=A] .flight-only input"); await ctrl.wait_for_timeout(100)
+    await ctrl.evaluate("(() => { const i = document.querySelector('.deck[data-deck=A] .flight-only input'); i.value = 1; i.dispatchEvent(new Event('input')); })()"); await ctrl.wait_for_timeout(100)
     real = await ctrl.evaluate("window.vjFlight.A.plane.input.real")
     banks = []
     for _ in range(20): banks.append(abs(await ctrl.evaluate(bank))); await ctrl.wait_for_timeout(100)
-    await ctrl.click(".deck[data-deck=A] .flight-only input"); await send("A.mid", 64)
-    check("the realistic-controls toggle is there for flight, and with it the mid knob rolls the plane round instead of holding a bank",
+    await ctrl.evaluate("(() => { const i = document.querySelector('.deck[data-deck=A] .flight-only input'); i.value = 0; i.dispatchEvent(new Event('input')); })()"); await send("A.mid", 64)
+    check("the controls slider is there for flight, and set to realistic the mid knob rolls the plane round instead of holding a bank",
           shown and real is True and max(arcade) < 1.5 and max(banks) > 2.5, [shown, real, arcade, banks])
     # flight off the deck: the knobs pick their values up again (soft takeover) and then move them
     await ctrl.evaluate("document.querySelector(\"#results .card[data-key='gen:plasma'] button[data-deck=A]\").click()"); await ctrl.wait_for_timeout(600)

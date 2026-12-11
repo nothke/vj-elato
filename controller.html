@@ -177,7 +177,7 @@
         <label class="hidden"><span class="gen-label">f</span> <input type="range" data-param="genF" min="0" max="1" step="0.01" value="0.5"><output></output></label>
         <label class="hidden"><span class="gen-label">g</span> <input type="range" data-param="genG" min="0" max="1" step="0.01" value="0.5"><output></output></label>
         <label class="gen-res hidden" title="The share of the output size this generator is drawn at, then scaled up: lower is lighter on the graphics card"><span>resolution</span> <input type="range" data-param="genRes" min="0.1" max="1" step="0.05" value="0.25"><output></output></label>
-        <label class="flight-only hidden" title="Realistic: the pitch fader and the mid knob turn the plane for as long as they are off centre, like a stick, and it holds whatever attitude it is left in; no autopilot. Off (arcade): they set the angle to hold and the plane levels out and climbs over hills by itself."><input type="checkbox" data-param="flightReal"> realistic controls</label>
+        <label class="flight-only hidden" title="Realistic: the pitch fader and the mid knob turn the plane for as long as they are off centre, like a stick, and it holds whatever attitude it is left in; no autopilot. Off (arcade): they set the angle to hold and the plane levels out and climbs over hills by itself."><span>controls</span> <input type="range" data-param="flightReal" data-steps="0,1" data-labels="arcade,realistic" min="0" max="1" step="1" value="0"><output></output></label>
         <label class="gen-text">text <input type="text" data-param="genText" maxlength="80" value="VJ ELATO" autocomplete="off"></label>
       </div>
       <div class="params">

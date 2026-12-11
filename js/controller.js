@@ -1598,7 +1598,7 @@ window.vjMidi = midi;            // for tests and the LED self-test
 // preview where it is sixty times a second. While it is loaded the deck's pitch fader, mid and bass
 // knobs and jog wheel fly it instead of doing their own jobs (found by their jobs, so any device file
 // will do): pitch fader = the nose, like a stick (towards you, the + end: climb; middle: level),
-// mid = bank and turn, bass = throttle, jog = roll. With "realistic controls" ticked the fader and
+// mid = bank and turn, bass = throttle, jog = roll. With its "controls" slider on realistic the fader and
 // the mid knob are pitch and roll rates instead (see flight.js). Everything else, the treble knob, the volume
 // fader and the shift layer among it, is left as it was.
 const flights = {};          // deck -> { plane, clip }
