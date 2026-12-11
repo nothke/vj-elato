@@ -304,3 +304,17 @@ header .toggle:has(#blackout):hover { border-color: #555; }
 header .toggle:has(#blackout) input { position: absolute; opacity: 0; width: 0; height: 0; pointer-events: none; }
 header .toggle:has(#blackout:checked), body.bar-off header > .toggle:has(#blackout:checked) { background: var(--bad); border-color: var(--bad); color: #000; }
 header .toggle:has(#blackout:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Every row of a .params list is one shape, whatever it sets: a bar with the name on its left and
+   the value on its right. A slider's bar is lit up to its value (above); a colour's bar is the
+   colour itself; a dropdown's bar holds the chosen option, and the whole bar opens it. */
+.params label:has(> input[type=color]), .params label:has(> select) { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: 0; height: 22px; border-radius: 11px; color: var(--text); }
+.params label:has(> input[type=color]) > *, .params label:has(> select) > * { grid-area: 1 / 1; }
+.params label:has(> select) > span:first-child, .params label:has(> input[type=color]) > span:first-child { justify-self: start; max-width: 62%; padding-left: 10px; overflow: hidden; text-overflow: ellipsis; pointer-events: none; z-index: 1; text-shadow: 0 0 3px #000, 0 0 2px #000; }
+.params label:has(> input[type=color]) > output { justify-self: end; padding-right: 10px; pointer-events: none; z-index: 1; color: var(--text); text-shadow: 0 0 3px #000, 0 0 2px #000; }
+.params label > input[type=color] { appearance: none; -webkit-appearance: none; width: 100%; height: 22px; padding: 0; border: 0; border-radius: 11px; background: none; cursor: pointer; overflow: hidden; }
+.params label > input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+.params label > input[type=color]::-webkit-color-swatch { border: 0; border-radius: 11px; }
+.params label > input[type=color]::-moz-color-swatch { border: 0; border-radius: 11px; }
+.params label > select { grid-area: 1 / 1; appearance: none; -webkit-appearance: none; width: 100%; height: 22px; padding: 0 10px 0 45%; border: 0; border-radius: 11px; background: linear-gradient(rgba(24, 24, 28, 0.86), rgba(24, 24, 28, 0.86)), var(--panel2);          /* a slider's bar with nothing lit */ color: var(--text); font: inherit; font-size: 11px; text-align: right; text-align-last: right; cursor: pointer; }
+.params label > select:hover { background: #2a2a31; }

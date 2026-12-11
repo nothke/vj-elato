@@ -1108,6 +1108,16 @@ export function createRenderer(canvas) {
     // the same under the names an ISF generator's wrapper uses (a shader from elsewhere may well have a "size" or an "a" of its own)
     gl.uniform2f(u.vjSize, fbo.w, fbo.h); gl.uniform1f(u.vjTime, g.time);
     gl.uniform1f(u.vjA, g.a ?? 0.5); gl.uniform1f(u.vjB, g.b ?? 0.5); gl.uniform1f(u.vjC, g.c ?? 0.5);
+    // the generator's further settings (generators.js `extra`), each a uniform of its own name: g.x holds the values, its rest otherwise
+    for (const e of GEN_BY_ID[g.id].extra || []) {
+      const v = g.x && g.x[e.key] !== undefined ? g.x[e.key] : e.default, at = u[e.key];
+      if (at == null) continue;
+      if (e.type === 'float') gl.uniform1f(at, Number(v) || 0);
+      else if (e.type === 'bool') gl.uniform1i(at, v ? 1 : 0);
+      else if (e.type === 'long') gl.uniform1i(at, Number(v) | 0);
+      else if (e.type === 'point') gl.uniform2f(at, Number(v[0]) || 0, Number(v[1]) || 0);
+      else if (e.type === 'color') { const n = parseInt(String(v).slice(1), 16) || 0; gl.uniform4f(at, (n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255, 1); }
+    }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     return true;
   }

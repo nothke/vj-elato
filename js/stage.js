@@ -16,7 +16,7 @@
 
 import { createRenderer, crossfadeWeights, rotateFill, strobeLit, beatsNow } from './gl.js';
 import { TV_DEFAULTS } from './tv.js';
-import { GEN_DEFAULTS, GEN_BY_ID, drawText, drawLogo } from './generators.js';
+import { GEN_DEFAULTS, GEN_BY_ID, drawText, drawLogo, genExtraValues } from './generators.js';
 
 export const DEFAULT_PARAMS = {
   opacity: 1, speed: 1, loop: true, fit: 'contain', blend: 'normal',
@@ -319,8 +319,8 @@ export class Stage {
     if (paused !== undefined) g.paused = paused;
   }
   // What the renderer needs to draw this frame of a deck's generator.
-  _genFrame(name) {
-    const d = this.decks[name], g = GEN_BY_ID[d.gen.id], p = d.params;
+  _genFrame(name, p) {          // p: the deck's params as the sound has moved them for this frame
+    const d = this.decks[name], g = GEN_BY_ID[d.gen.id];
     let image = null;
     if (g.uses === 'logo') {
       const cv = d.gen.canvas || (d.gen.canvas = drawLogo(document.createElement('canvas')));
@@ -330,7 +330,7 @@ export class Stage {
       if (d.gen.text !== text) { d.gen.text = text; d.gen.canvas = drawText(d.gen.cv || (d.gen.cv = document.createElement('canvas')), text); }
       if (d.gen.canvas) image = { el: d.gen.canvas, w: d.gen.canvas.width, h: d.gen.canvas.height, stamp: 'text:' + text };
     }
-    return { id: d.gen.id, time: this._genTime(name), a: p.genA, b: p.genB, c: p.genC, image };
+    return { id: d.gen.id, time: this._genTime(name), a: p.genA, b: p.genB, c: p.genC, x: genExtraValues(d.gen.id, p), image };
   }
   // A still of a generator for its library card, as a data URL ('' without WebGL).
   genThumb(id, w = 160, h = 90) {
@@ -530,7 +530,7 @@ export class Stage {
       const seen = !!this._layout.panes[name] || mixW[name === 'A' ? 0 : 1] * (params.opacity ?? 1) > 0;
       if (!seen) { /* skipped */ }
       else if (d.gen) {                                      // a generator: its own clock, at the deck's speed
-        gen = this._genFrame(name); active = true;
+        gen = this._genFrame(name, params); active = true;
       } else if (d.still) {                                  // a still: read into the deck's texture once
         if (!d.still.drawn && !this.renderer.upload(name, d.still.el)) { d.error = 'the picture cannot be read by WebGL'; d.still = null; d.meta = null; }
         else { d.still.drawn = true; active = true; if (d.still.anim) this._stepAnim(name, now); }

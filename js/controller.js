@@ -8,7 +8,7 @@ import { FLAT, cleanFit, isFlat } from './fit.js';
 import { createLog } from './log.js';
 import { createMidi } from './midi.js';
 import { createLightShow } from './lightshow.js';
-import { GENERATORS, GEN_BY_ID } from './generators.js';
+import { GENERATORS, GEN_BY_ID, genExtraDefaults } from './generators.js';
 
 const log = createLog('controller');
 
@@ -82,12 +82,14 @@ const steps = (input) => input.dataset.steps ? input.dataset.steps.split(',').ma
 function readInput(input) {
   if (input.type === 'checkbox') return input.checked;
   if (input.tagName === 'SELECT') return isNaN(Number(input.value)) ? input.value : Number(input.value);
+  if (input.type === 'color') return input.value;
   if (input.type === 'text') return input.value;
   const st = steps(input);
   if (st) return st[Math.min(st.length - 1, Math.max(0, Math.round(parseFloat(input.value))))];
   return parseFloat(input.value);
 }
 function showOutput(input) {
+  if (input.type === 'color') { const out = input.parentElement.querySelector('output'); if (out) out.textContent = input.value; return; }
   // A slider is drawn as a bar, lit from its resting value to where it stands (--lo to --hi): from the
   // left end for most, from the middle for one that rests there, so a bar at rest is dark.
   if (input.type === 'range') {
@@ -124,7 +126,7 @@ function setInput(input, value) {
 
 // A slider's name and value are written on its bar: the name's bare text gets an element to place.
 for (const label of $$('.params label')) {
-  const input = $('input[type=range]', label);
+  const input = $('input[type=range], select, input[type=color]', label);          // a dropdown and a colour are bars too
   if (!input) continue;
   const name = document.createElement('span'); name.className = 'pname';
   while (label.firstChild && label.firstChild !== input) name.appendChild(label.firstChild);
@@ -138,7 +140,7 @@ for (const name of ['A', 'B']) {
   $('.reset', el).addEventListener('click', () => {
     for (const input of $$('[data-param]', el)) {
       const key = input.dataset.param;
-      if (KEEP_ON_RESET.has(key)) continue;
+      if (KEEP_ON_RESET.has(key) || key.startsWith('g_')) continue;          // a generator's settings shape the source, they are not effects
       setInput(input, DEFAULT_PARAMS[key]);
       setParam(name, key, DEFAULT_PARAMS[key]);
     }
@@ -161,8 +163,42 @@ function showGenControls(name) {
   const g = clip && clip.gen ? GEN_BY_ID[clip.gen] : null;
   $('.gen-params', el).classList.toggle('hidden', !g);
   if (!g) return;
-  $$('.gen-label', el).forEach((s, i) => { s.textContent = g.params[i]; });
+  // the three fixed sliders are for the generators written here; one made from an ISF shader has only its own settings
+  $$('.gen-label', el).forEach((s, i) => { s.textContent = g.params[i] || ''; s.closest('label').classList.toggle('hidden', !g.params[i]); });
   $('.gen-text', el).classList.toggle('hidden', g.uses !== 'text');
+  // the generator's further settings: a row each under the three sliders, made when the generator changes
+  const box = $('.gen-params', el);
+  // Every generator is laid out alike: what shapes and moves it first, then what colours it. For
+  // the ones written here that is the first two sliders, their further shape settings, then the
+  // third slider (always the colour) and further colour settings.
+  if (box.dataset.gen !== g.id) {
+    for (const row of $$('.gen-x', box)) row.remove();
+    box.dataset.gen = g.id;
+    const third = $('[data-param=genC]', box).closest('label'), text = $('.gen-text', box);
+    for (const e of g.extra || []) for (const row of genRows(name, e)) box.insertBefore(row, e.group === 'colour' ? text : third);
+  }
+  for (const input of $$('.gen-x [data-param]', box)) { const v = state.decks[name].params[input.dataset.param]; if (v !== undefined) setInput(input, v); else showOutput(input); }
+}
+// One further setting of a generator as rows of the deck's list: a slider, a two-position slider
+// for a switch, a dropdown for a choice, a colour well, two sliders for a point. They carry
+// data-param like every other row, so the knobs' cursor, the sound and the saved state take them as they are.
+function genRows(name, e) {
+  const key = 'g_' + e.key, esc = escapeHtml;
+  const slider = (k, label, lo, hi, d, more = '') => `<label class="gen-x"><span class="pname">${esc(label)}</span><input type="range" data-param="${k}" min="${lo}" max="${hi}" step="${+((hi - lo) / 200).toPrecision(2) || 0.01}" value="${d}"${more}><output></output></label>`;
+  const html = e.type === 'float' ? slider(key, e.label, e.min, e.max, e.default)
+    : e.type === 'bool' ? `<label class="gen-x"><span class="pname">${esc(e.label)}</span><input type="range" data-param="${key}" min="0" max="1" step="1" value="${e.default ? 1 : 0}" data-steps="0,1" data-labels="off,on"><output></output></label>`
+    : e.type === 'long' ? `<label class="gen-x"><span class="pname">${esc(e.label)}</span><select data-param="${key}">${e.values.map((v, i) => `<option value="${v}"${v === e.default ? ' selected' : ''}>${esc(e.labels[i])}</option>`).join('')}</select></label>`
+    : e.type === 'color' ? `<label class="gen-x"><span class="pname">${esc(e.label)}</span><input type="color" data-param="${key}" value="${esc(e.default)}"><output></output></label>`
+    : slider(key + 'X', e.label + ' x', e.min[0], e.max[0], e.default[0]) + slider(key + 'Y', e.label + ' y', e.min[1], e.max[1], e.default[1]);
+  const tmp = document.createElement('div'); tmp.innerHTML = html;
+  const rows = [...tmp.children];
+  for (const row of rows) {
+    const input = $('[data-param]', row);
+    const fire = () => { showOutput(input); setParam(name, input.dataset.param, readInput(input)); };
+    input.addEventListener('input', fire); input.addEventListener('change', fire);
+    showOutput(input);
+  }
+  return rows;
 }
 function command(cmd, name) {
   bus.send(cmd, { deck: name });
@@ -256,6 +292,7 @@ setInterval(() => {
   const b = beatsNow(state.master), on = state.master.beatAt > 0 && ((b % 1) + 1) % 1 < 0.2;
   tapBtn.classList.toggle('beat', on); tapBtn.classList.toggle('bar', on && ((Math.floor(b) % 4) + 4) % 4 === 0);
 }, 30);
+window.vjGen = { px: (id, x) => preview.renderer.genThumb({ id, time: 4.2, a: 0.5, b: 0.5, c: 0.5, x }, 96, 54) };          // for tests/isf_order.py: one small still of a generator with settings x
 window.vjTempo = { tap: tapTempo, set: setTempo, follow: setFollow, heard: heardBeat, state: follow };          // for tests
 window.vjStateBeatAt = () => state.master.beatAt;
 
@@ -348,7 +385,7 @@ $('#master-reset').addEventListener('click', () => {
 // Push the whole state object into the inputs (after a restore).
 function syncInputs() {
   for (const name of ['A', 'B']) {
-    for (const input of $$('[data-param]', deckEls[name])) setInput(input, state.decks[name].params[input.dataset.param]);
+    for (const input of $$('[data-param]', deckEls[name])) if (!input.dataset.param.startsWith('g_')) setInput(input, state.decks[name].params[input.dataset.param]);
     preview.setParams(name, state.decks[name].params);
     const d = state.decks[name];
     $('.title', deckEls[name]).textContent = d.clip ? d.clip.title : 'empty';
@@ -614,6 +651,14 @@ async function loadClip(name, clip) {
   d.pendingAt = Date.now(); d.askLogged = false;
   const source = await resolveSource(clip);
   if (!source) { alert('This clip is not on the stick (or the folder is not connected) and has no URL.'); return; }
+  if (clip.gen && !(d.clip && d.clip.gen === clip.gen)) {          // another generator: its further settings start at rest, the last one's are let go
+    for (const k of Object.keys(d.params)) if (k.startsWith('g_')) delete d.params[k];
+    const fresh = genExtraDefaults(clip.gen);
+    Object.assign(d.params, fresh);
+    bus.send('deck', { deck: name, params: fresh }); preview.setParams(name, fresh);
+    for (const k of Object.keys(state.mods)) if (k.startsWith(name + '.g_')) delete state.mods[k];
+    sendMods();
+  }
   if (!d.pendingClip) { d.prevClip = d.clip; d.prevSource = d.source; }     // what the player keeps showing meanwhile
   d.pendingClip = clip;
   d.clip = clip; d.source = source; d.playing = true; d.duration = 0; d.noSeek = false; d.seekAt = 0;
@@ -1464,7 +1509,7 @@ const fx = { shown: false, open: null, A: { on: 'deck', at: { deck: 0, master: 0
 function fxList(side) {
   // deck B's list starts with how it is laid over A: the blend dropdown above its sliders
   const all = fx[side].on === 'master' ? $$('.master-params [data-master]') : [...$$('.transport [data-param=blend]', deckEls[side]), ...$$('.params [data-param]', deckEls[side])];
-  return all.filter((el) => (el.type === 'range' || el.tagName === 'SELECT') && el.dataset.master !== 'scale' && !el.disabled && el.offsetParent && !el.closest('label.off'));
+  return all.filter((el) => (el.type === 'range' || el.type === 'color' || el.tagName === 'SELECT') && el.dataset.master !== 'scale' && !el.disabled && el.offsetParent && !el.closest('label.off'));
 }
 const FX_MARKS = ['fx1-A', 'fx2-A', 'fx1-B', 'fx2-B'];
 function paintFx(scroll) {
@@ -1493,7 +1538,18 @@ function fxSteps(el, ticks) {
   g.n -= steps * FX_CLICKS; fxGather.set(el, g);
   return steps;
 }
+// A colour under the knob: the knob turns its hue, three degrees a tick (a grey is given colour first, or there is nothing to turn).
+function turnHue(hex, deg) {
+  const n = parseInt(hex.slice(1), 16) || 0, r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let h = d === 0 ? 0 : mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4, s = mx ? d / mx : 0, v = mx;
+  if (s < 0.08) { s = 0.8; v = Math.max(v, 0.6); }
+  h = ((h * 60 + deg) % 360 + 360) % 360 / 60;
+  const f = (k) => { const t = (k + h) % 6; return Math.round(255 * (v - v * s * Math.max(0, Math.min(t, 4 - t, 1)))); };
+  return '#' + [f(5), f(3), f(1)].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
 function fxNudge(el, ticks, gain = 1, fine = false) {
+  if (el.type === 'color') { el.value = turnHue(el.value, ticks * (fine ? 0.6 : 3 * gain)); el.dispatchEvent(new Event('input', { bubbles: true })); return; }
   if (el.tagName === 'SELECT') {
     const i = Math.max(0, Math.min(el.options.length - 1, el.selectedIndex + fxSteps(el, ticks)));
     if (i === el.selectedIndex) return;
@@ -1602,13 +1658,14 @@ function fxPress(side) {
   const f = fx[side], el = fxList(side)[f.at[f.on]];
   if (!el) return;
   if (el.tagName === 'SELECT') { fxOpen(side, el); return; }
+  if (el.dataset.steps === '0,1') { el.value = el.value === '1' ? '0' : '1'; el.dispatchEvent(new Event('input', { bubbles: true })); paintFx(side); return; }      // a switch: the press flips it
   const rest = el.defaultValue !== '' ? el.defaultValue : String((parseFloat(el.min || 0) + parseFloat(el.max || 100)) / 2);
   if (el.value !== rest) { el.value = rest; el.dispatchEvent(new Event('input', { bubbles: true })); }
   paintFx(side);
 }
 function fxTarget(side) { fxClose(); fx.shown = true; fx[side].on = fx[side].on === 'master' ? 'deck' : 'master'; paintFx(side); }
 setInterval(() => { if (fx.shown) paintFx(); }, 700);          // sliders come and go (a generator loaded, a look greyed out)
-window.vjFx = { state: fx, list: (side) => fxList(side).map((el) => el.dataset.param || el.dataset.master) };      // for tests
+window.vjFx = { state: fx, list: (side) => fxList(side).map((el) => el.dataset.param || el.dataset.master), nudge: (side, key, ticks) => fxNudge(fxList(side).find((el) => el.dataset.param === key), ticks), turnHue };      // for tests
 
 const midiDevices = [];          // device files loaded at boot (midi/*.json)
 const midi = createMidi({

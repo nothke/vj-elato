@@ -237,9 +237,9 @@ async def smoke(ctx, check, logs):
     for key in await ctrl.evaluate("[...document.querySelectorAll('#results .card')].map(c => c.dataset.key).filter(k => k.startsWith('gen:isf-'))"):
         await ctrl.evaluate(f"document.querySelector(\"#results .card[data-key='{key}'] button[data-deck=A]\").click()"); await ctrl.wait_for_timeout(600)
         a = gray(await player.screenshot())
-        await ctrl.evaluate(SET_PARAM, ["A", "genA", "0.9"]); await ctrl.wait_for_timeout(350)
+        # its first slider, moved well away from where it rests (not to an end: a turn or a shift comes round to the same picture there)
+        await ctrl.evaluate("(() => { const i = document.querySelector('.deck[data-deck=A] .gen-x input[type=range]'); const lo = parseFloat(i.min), span = parseFloat(i.max) - lo, at = (parseFloat(i.value) - lo) / span; i.value = lo + span * (Math.abs(at - 0.37) > Math.abs(at - 0.71) ? 0.37 : 0.71); i.dispatchEvent(new Event('input', { bubbles: true })); })()"); await ctrl.wait_for_timeout(350)
         b = gray(await player.screenshot())
-        await ctrl.evaluate(SET_PARAM, ["A", "genA", "0.5"])
         isf[key[8:]] = [max(a), round(diff(a, b), 2)]
     check("every ISF generator draws a picture on the player and answers its first slider", all(m > 40 and d > 0.05 for m, d in isf.values()) and len(isf) == 13, isf)
     gens = {}
@@ -268,6 +268,46 @@ async def smoke(ctx, check, logs):
     st = await ctrl.evaluate(PLAYER_STATUS)
     shown = await ctrl.evaluate("!document.querySelector('.deck[data-deck=A] .gen-text').classList.contains('hidden')")
     check("the text generator shows its text box and draws what is typed", diff(t1, t2) > 0.5 and shown and st["decks"]["A"]["params"]["genText"] == "HELLO WORLD 123", [diff(t1, t2), shown])
+    # a generator's further settings: rows under its three sliders, each kind its own control, all reaching the player
+    pick = lambda g: ctrl.evaluate(f"document.querySelector(\"#results .card[data-key='gen:{g}'] button[data-deck=A]\").click()")
+    rows = "[...document.querySelectorAll('.deck[data-deck=A] .gen-x [data-param]')].map((i) => [i.dataset.param, i.tagName === 'SELECT' ? 'select' : i.type])"
+    setv = "([k, v]) => { const i = document.querySelector('.deck[data-deck=A] [data-param=' + k + ']'); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); }"
+    await pick("isf-truchet-tile"); await ctrl.wait_for_timeout(900)
+    r1 = await ctrl.evaluate(rows); g0 = gray(await player.screenshot())
+    three = "document.querySelector('.deck[data-deck=A] [data-param=genA]').closest('label').classList.contains('hidden')"
+    no3 = await ctrl.evaluate(three)
+    await ctrl.evaluate(setv, ["g_color1", "#ff0000"]); await ctrl.wait_for_timeout(400); g1 = gray(await player.screenshot())
+    await ctrl.evaluate(setv, ["g_lineMode", "1"]); await ctrl.wait_for_timeout(400); g2 = gray(await player.screenshot())
+    lst = await ctrl.evaluate("window.vjFx.list('A')")
+    await ctrl.evaluate("window.vjFx.nudge('A', 'g_color1', 40)"); await ctrl.wait_for_timeout(400)
+    hue = await ctrl.evaluate("document.querySelector('.deck[data-deck=A] [data-param=g_color1]').value"); g3 = gray(await player.screenshot())
+    await ctrl.screenshot(path=os.path.join(OUT, "gen_settings.png"))
+    check("an ISF generator shows all its settings as one list, shape and motion first and colours after, without the three fixed sliders; each changes the picture, and the knobs' list is the same list",
+          r1 == [["g_tSize", "range"], ["g_nSeed", "range"], ["g_lineMode", "range"], ["g_color2", "color"], ["g_color1", "color"]] and no3 and diff(g0, g1) > 1 and diff(g1, g2) > 1
+          and lst[:6] == ["g_tSize", "g_nSeed", "g_lineMode", "g_color2", "g_color1", "opacity"],
+          [r1, no3, diff(g0, g1), diff(g1, g2), lst[:7]])
+    check("a knob on a colour turns its hue (red, 120 degrees on, is green) and the picture follows", hue == "#00ff00" and diff(g2, g3) > 1, [hue, diff(g2, g3)])
+    await pick("isf-grid-warp"); await ctrl.wait_for_timeout(900)
+    r2 = await ctrl.evaluate(rows); stale = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]["params"]
+    w0 = gray(await player.screenshot())
+    await ctrl.evaluate(setv, ["g_centerX", "0.2"]); await ctrl.evaluate("(() => { const i = document.querySelector('.deck[data-deck=A] [data-param=g_majorDivisions]'); i.value = '12'; i.dispatchEvent(new Event('change', { bubbles: true })); })()"); await ctrl.wait_for_timeout(500)
+    w1 = gray(await player.screenshot())
+    check("another generator brings its own settings (a point as two sliders, choices as dropdowns) and lets the last one's go",
+          [k for k, t in r2] == ["g_radius", "g_majorDivisions", "g_majorDivisionLineWidth", "g_square", "g_minorHDivisions", "g_minorVDivisions", "g_level", "g_centerX", "g_centerY", "g_bgColor", "g_lineColor"] and dict(r2)["g_majorDivisions"] == "select"
+          and "g_color1" not in await ctrl.evaluate("Object.keys(JSON.parse(localStorage.getItem('vj-elato-controller') || '{}').decks?.A?.params || {})") and diff(w0, w1) > 0.5, [r2, diff(w0, w1)])
+    await pick("houndstooth"); await ctrl.wait_for_timeout(900)
+    r3 = await ctrl.evaluate(rows); h0 = gray(await player.screenshot())
+    await ctrl.evaluate(setv, ["g_xCloth", "#2030ff"]); await ctrl.wait_for_timeout(400); h1 = gray(await player.screenshot())
+    has3 = not await ctrl.evaluate(three)
+    await pick("tunnel"); await ctrl.wait_for_timeout(700)
+    order = await ctrl.evaluate("[...document.querySelectorAll('.deck[data-deck=A] .gen-params [data-param]')].filter((i) => i.offsetParent).map((i) => i.dataset.param)")
+    looks_ = await ctrl.evaluate("[...document.querySelectorAll('.deck[data-deck=A] .gen-params label, .master-params label')].filter((l) => l.offsetParent && l.querySelector('input[type=range], select, input[type=color]')).map((l) => [Math.round(l.getBoundingClientRect().height), getComputedStyle(l).borderRadius, !!l.querySelector('.pname')])")
+    await pick("isf-worley-cells"); await ctrl.wait_for_timeout(900); await ctrl.screenshot(path=os.path.join(OUT, "gen_rows.png"))
+    looks_ += await ctrl.evaluate("[...document.querySelectorAll('.deck[data-deck=A] .gen-params label')].filter((l) => l.offsetParent).map((l) => [Math.round(l.getBoundingClientRect().height), getComputedStyle(l).borderRadius, !!l.querySelector('.pname')])")
+    check("every generator is laid out alike (shape, then its colour slider and colour settings), and every row is the same bar whatever it sets",
+          order == ["genA", "genB", "g_xRings", "genC"] and len(looks_) > 20 and all(r == [22, "11px", True] for r in looks_), [order, sorted(set(map(str, looks_)))])
+    await pick("houndstooth"); await ctrl.wait_for_timeout(700)
+    check("our own generators keep their three sliders and have further settings too: houndstooth's cloth colour", r3 == [["g_xCloth", "color"]] and has3 and diff(h0, h1) > 1, [r3, has3, diff(h0, h1)])
     await ctrl.screenshot(path=os.path.join(OUT, "smoke_controller.png"))
     await player.screenshot(path=os.path.join(OUT, "smoke_player.png"))
     # a video shown by CSS (not readable by WebGL) is cut off at the output pane, however it is turned or zoomed
