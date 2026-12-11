@@ -12,7 +12,9 @@
 
 import { ISF_GENERATORS } from './generators-isf.js';
 
-export const GEN_DEFAULTS = { genA: 0.5, genB: 0.5, genC: 0.5, genText: 'VJ ELATO' };
+// genRes: the share of the render size a generator that asks for it (`res: true`) is drawn at, then
+// scaled up: a heavy one (flight) starts low, for old graphics hardware.
+export const GEN_DEFAULTS = { genA: 0.5, genB: 0.5, genC: 0.5, genRes: 0.25, genText: 'VJ ELATO' };
 
 const HEAD = `#version 300 es
 precision highp float;
@@ -364,7 +366,7 @@ vec3 gen(vec2 uv, vec2 p) {
 // comes from the controller, where the plane is flown; terrain() here and in flight.js are one
 // function, so the plane hits the hills it is shown. The sliders only change the look.
 GENERATORS.push({
-  id: 'flight', title: 'Flight', sub: 'fly over hills and water: the deck\'s pitch fader, EQ knobs and jog wheel fly the plane', params: ['haze', 'sun', 'colour'], flight: true,
+  id: 'flight', title: 'Flight', sub: 'fly over hills and water: the deck\'s pitch fader, EQ knobs and jog wheel fly the plane', params: ['haze', 'sun', 'colour'], flight: true, res: true,
   body: `const float WATER = 18.0;
 // the hills' own noise, on an integer hash: the same bits here as in flight.js (hash() of HEAD rounds
 // differently on the GPU than in JavaScript, by tens of metres of hill)

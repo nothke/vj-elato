@@ -1071,8 +1071,16 @@ export function createRenderer(canvas) {
     return fullDeck.prog || lastDeck;
   }
 
+  // A generator may be drawn smaller than the render size (gen.res, a share of it) and scaled up by
+  // the deck pass: the deck's looks and the master still work at full size.
+  function genTarget(name, res) {
+    const w = Math.max(16, Math.round(W * (res || 1))), h = Math.max(9, Math.round(H * (res || 1)));
+    const old = genFbo[name];
+    if (old.w !== w || old.h !== h) { gl.deleteTexture(old.t); gl.deleteFramebuffer(old.fb); genFbo[name] = target(w, h); }
+    return genFbo[name];
+  }
   function drawDeck(name, params, has, time, gen) {
-    if (has && gen) has = drawGen(genFbo[name], name, gen);
+    if (has && gen) has = drawGen(genTarget(name, gen.res), name, gen);
     const fbo = deckFbo[name];
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo.fb);
     gl.viewport(0, 0, W, H);

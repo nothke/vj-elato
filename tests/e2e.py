@@ -1120,6 +1120,11 @@ async def flight(ctx, check, logs):
     await player.screenshot(path=os.path.join(OUT, "flight.png"))
     st = await ctrl.evaluate(PLAYER_STATUS)
     check("the flight generator draws hills that move by on the player", max(a) > 60 and diff(a, b) > 0.3 and not st["decks"]["A"]["error"], [max(a), diff(a, b), st["decks"]["A"]["error"]])
+    res = await ctrl.evaluate("(() => { const r = document.querySelector('.deck[data-deck=A] .gen-res'); return [!r.classList.contains('hidden'), parseFloat(r.querySelector('input').value)]; })()")
+    await ctrl.evaluate(SET_PARAM, ["A", "genRes", "1"]); await ctrl.wait_for_timeout(500)
+    full = gray(await player.screenshot())
+    await ctrl.evaluate(SET_PARAM, ["A", "genRes", "0.25"])
+    check("the flight generator starts drawn at a quarter size, and its resolution slider draws it full size", res == [True, 0.25] and max(full) > 60, [res, max(full)])
     before = await ctrl.evaluate(params)
     plane = "(() => { const p = window.vjFlight.A.plane; return { inp: { ...p.input }, spin: p.state.spin, f: p.state.f }; })()"
     await send("A.pitch", 0); await send("A.mid", 0); await send("A.bass", 127)      # the pitch fader is inverted on this unit: 0 is its + end, nose up

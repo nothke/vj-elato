@@ -26,7 +26,7 @@ export const DEFAULT_PARAMS = {
   cropX: 0, cropY: 0,
   palette: 0, edges: 0, halftone: 0, dither: 0, ledWall: 0, ripple: 0, spiral: 0, glitch: 0,
   ascii: 0, riso: 0, warp: 0, radialBlur: 0, stretch: 0, stretchGrid: 0, interference: 0, grain: 0, lumalines: 0, scanMod: 0, fisheye: 0, photocopy: 0, glow: 0, rays: 0, glass: 0, rim: 0, colorCast: 0, relief: 0,
-  ...GEN_DEFAULTS,     // a generator's three sliders and its text: genA, genB, genC, genText
+  ...GEN_DEFAULTS,     // a generator's three sliders, its resolution and its text: genA, genB, genC, genRes, genText
 };
 export const DEFAULT_MASTER = {
   crossfade: 0, blackout: false, feedback: 0, fbZoom: 1, fbRotate: 0, fbHue: 0, strobe: 0, scale: 0.75,
@@ -332,7 +332,8 @@ export class Stage {
     let cam = null;
     const fc = d.gen.cam;
     if (fc) { const k = Math.min(0.25, (performance.now() - fc.at) / 1000); cam = { pos: fc.pos.map((v, i) => v + fc.vel[i] * k), rot: fc.rot, fade: fc.fade }; }
-    return { id: d.gen.id, time: this._genTime(name), a: p.genA, b: p.genB, c: p.genC, image, cam };
+    const res = g.res ? Math.min(1, Math.max(0.1, p.genRes ?? GEN_DEFAULTS.genRes)) : 1;
+    return { id: d.gen.id, time: this._genTime(name), a: p.genA, b: p.genB, c: p.genC, image, cam, res };
   }
   // A pose of the plane of a deck's flight generator (flight.js): { pos, rot, vel, fade }.
   setFlight(name, m) {
