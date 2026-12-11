@@ -1,11 +1,13 @@
-# Pushing a version tag (v0.2.0, v0.2.1, ...) builds the portable zip and publishes it as a
-# GitHub release: tools/make_portable.py --zip, the same command as on a laptop, so the zip
-# carries the Windows Python and yt-dlp for all three systems. The notes are
+# Pushing a version tag (v0.2.0, v0.2.1, ...) builds the portable zips and publishes them as a
+# GitHub release: tools/make_portable.py --zips, the same command as on a laptop. vj-elato.zip
+# carries the Windows Python and yt-dlp for all three systems (the one for a USB stick, and the
+# stable link releases/latest/download/vj-elato.zip); vj-elato-windows.zip, -linux.zip and
+# -macos.zip carry only what that system uses. The notes are
 # .github/release-notes.md (how to run it) followed by GitHub's list of what changed.
 #
 #   git tag v0.2.0 && git push origin v0.2.0
 #
-# If a release for the tag already exists, only its zip is replaced.
+# If a release for the tag already exists, only its zips are replaced.
 name: release
 
 on:
@@ -27,18 +29,26 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Build the zip
+      - name: Build the zips
         env:
           VJ_ELATO_VERSION: ${{ github.ref_name }}
         run: |
-          python tools/make_portable.py dist --zip
+          python tools/make_portable.py dist --zips
           python - <<'EOF'
           import sys, zipfile
-          names = zipfile.ZipFile("dist/vj-elato.zip").namelist()
-          need = ["serve.cmd", "serve.sh", "serve.command", "serve.py", "controller.html", "python/python.exe", "yt-dlp.exe", "yt-dlp"]
-          missing = [n for n in need if "vj-elato/" + n not in names]
-          if missing: sys.exit(f"the zip is incomplete, missing: {missing}")
-          print(len(names), "files in the zip")
+          every = ["serve.cmd", "serve.sh", "serve.command", "python/python.exe", "yt-dlp.exe", "yt-dlp"]
+          want = {"vj-elato": every,
+                  "vj-elato-windows": ["serve.cmd", "python/python.exe", "yt-dlp.exe"],
+                  "vj-elato-linux": ["serve.sh", "yt-dlp"],
+                  "vj-elato-macos": ["serve.command", "serve.sh", "yt-dlp"]}
+          bad = []
+          for name, own in want.items():
+              names = set(zipfile.ZipFile(f"dist/{name}.zip").namelist())
+              missing = [n for n in own + ["serve.py", "controller.html", "player.html", "START-HERE.txt"] if "vj-elato/" + n not in names]
+              extra = [n for n in every if n not in own and "vj-elato/" + n in names]
+              print(name, len(names), "files")
+              if missing or extra: bad.append(f"{name}.zip: missing {missing}, not its own {extra}")
+          if bad: sys.exit("; ".join(bad))
           EOF
       - name: Publish
         env:
@@ -46,7 +56,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/vj-elato.zip --clobber
+            gh release upload "$TAG" dist/vj-elato.zip dist/vj-elato-windows.zip dist/vj-elato-linux.zip dist/vj-elato-macos.zip --clobber
           else
-            gh release create "$TAG" dist/vj-elato.zip --verify-tag --title "VJ Elato ${TAG#v}" --notes-file .github/release-notes.md --generate-notes
+            gh release create "$TAG" dist/vj-elato.zip dist/vj-elato-windows.zip dist/vj-elato-linux.zip dist/vj-elato-macos.zip --verify-tag --title "VJ Elato ${TAG#v}" --notes-file .github/release-notes.md --generate-notes
           fi

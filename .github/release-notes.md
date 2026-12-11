@@ -2,6 +2,13 @@ This is an early version. The tool is changing quickly, and things such as the f
 
 ## What's new
 
+**In 0.6**
+
+- **Scenes**: twelve slots of saved looks above the decks. A scene holds the effects of both decks, the master effects and what follows the sound, not the clips. Click to bring one back, Shift-click to store, right-click to name or clear; export and import as a file.
+- **Autopilot**: a switch that lets the tool play by itself from the clips in the library folder and the generators. It changes sources, fades between the decks and puts on effects or your scenes, never the strobe, until it is switched off or a hand touches the mixer.
+- **Random fx** and **bypass** on each deck, and a bypass for the master effects.
+- **A download for each system**: the Linux and macOS zips are about 4 MB, without the Windows Python. `vj-elato.zip` still holds everything.
+
 **In 0.5**
 
 - **MilkDrop**, the Winamp music visualiser, as a generator: 29 presets, each a card with its picture in the Generators tab, moving to the music once Listen is on.
@@ -27,11 +34,14 @@ Most of this has been tried only on the developer's machine, with test pictures 
 
 ## Run it
 
-Download `vj-elato.zip` below and unpack it anywhere: a disk, a USB stick, the stick's root.
+Download the zip for your system below and unpack it anywhere: a disk, a USB stick, the stick's root.
 
-- **Windows:** double-click `serve.cmd`. If Windows warns about a downloaded file: More info, then Run anyway. Nothing else is needed; a Python comes in the folder.
-- **Linux:** in a terminal, in the unpacked folder: `sh serve.sh`. Needs Python 3.
-- **macOS:** double-click `serve.command` (the first time: right-click it, Open, then Open again). Needs Python 3.
+| Download | For | Start it |
+|---|---|---|
+| `vj-elato-windows.zip` | Windows | Double-click `serve.cmd`. If Windows warns about a downloaded file: More info, then Run anyway. Nothing else is needed; a Python comes in the folder. |
+| `vj-elato-linux.zip` | Linux | In a terminal, in the unpacked folder: `sh serve.sh`. Needs Python 3. |
+| `vj-elato-macos.zip` | macOS | Double-click `serve.command` (the first time: right-click it, Open, then Open again). Needs Python 3. |
+| `vj-elato.zip` | all three | Everything above in one folder. Take this one for a USB stick that goes from laptop to laptop. |
 
 The browser opens `http://localhost:8765/`. Use Chrome or Edge. Open the player, put it on the projector, and work in the controller. Your own clips go in the folder's `clips` folder; `START-HERE.txt` in the zip says the rest.
 
@@ -39,9 +49,9 @@ Updating: unpack the new zip and move your `clips` folder into it.
 
 Linux and macOS have not been tested on real machines yet. If it does not start there, please open an issue with what the terminal printed.
 
-## What the zip contains besides the tool
+## What the zips contain besides the tool
 
-- The official embeddable Python 3.13 for Windows, from python.org
+- The official embeddable Python 3.13 for Windows, from python.org (Windows and all-in-one zips)
 - yt-dlp (`yt-dlp.exe` for Windows, `yt-dlp` for Linux and macOS), from its GitHub releases
 - Butterchurn, the WebGL version of MilkDrop, with a pack of 29 presets (MIT), and thirteen shaders from the ISF collection (MIT)
 
