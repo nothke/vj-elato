@@ -1,0 +1,118 @@
+{
+ "Brick Pattern.fs": [
+  "fillSize",
+  "brickColor",
+  "brickSize",
+  "brickOffset",
+  "fillColor"
+ ],
+ "Color Bars.fs": [
+  "colorShift"
+ ],
+ "Grid Warp.fs": [
+  "bgColor",
+  "lineColor",
+  "radius",
+  "majorDivisions",
+  "majorDivisionLineWidth",
+  "square",
+  "minorHDivisions",
+  "minorVDivisions",
+  "level",
+  "center"
+ ],
+ "Lines.fs": [
+  "color2",
+  "line_width",
+  "shift",
+  "angle",
+  "spacing",
+  "color1"
+ ],
+ "Noise.fs": [
+  "threshold",
+  "color_mode",
+  "cell_size",
+  "seed",
+  "use_time"
+ ],
+ "Poly Star.fs": [
+  "pointRadiusInside",
+  "pointRadiusOutside",
+  "buldge",
+  "starColor",
+  "pointRotation",
+  "pointCount"
+ ],
+ "Random Checkerboard.fs": [
+  "brightness",
+  "hue",
+  "randAlpha",
+  "randBright",
+  "offset",
+  "randHue",
+  "rSeed",
+  "saturation",
+  "width",
+  "randSaturation"
+ ],
+ "Random Lines.fs": [
+  "lineCount",
+  "randomSeed",
+  "lineWidth",
+  "colorSaturation",
+  "randomizeAllPoints",
+  "hueRange",
+  "randomizeBrightness",
+  "wobbleAmount",
+  "randomizeAlpha",
+  "randomizeWidth"
+ ],
+ "Simplex Noise.fs": [
+  "colorHigh",
+  "colorLow",
+  "contrast",
+  "speed",
+  "scale",
+  "seed",
+  "octaves",
+  "persistence",
+  "lacunarity"
+ ],
+ "Sine Warp Gradient.fs": [
+  "ycolor",
+  "rotation",
+  "angle",
+  "background",
+  "shift",
+  "xcolor",
+  "size"
+ ],
+ "Spiral.fs": [
+  "color1",
+  "rotation",
+  "count",
+  "width",
+  "color2",
+  "softness"
+ ],
+ "Truchet Tile.fs": [
+  "color2",
+  "tSize",
+  "color1",
+  "nSeed",
+  "lineMode"
+ ],
+ "Worley Cells.fs": [
+  "cellColor1",
+  "borderWidth",
+  "cellColor2",
+  "density",
+  "seed",
+  "colorMode",
+  "speed",
+  "jitter",
+  "borderColor",
+  "metric"
+ ]
+}

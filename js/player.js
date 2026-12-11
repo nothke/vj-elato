@@ -1,6 +1,7 @@
 import { createBus } from './bus.js';
 import { Stage } from './stage.js';
 import { createLog } from './log.js';
+import { FLAT, cleanFit, applyFit, GRID_SVG } from './fit.js';
 
 const log = createLog('player');
 
@@ -12,6 +13,7 @@ const overlay = document.getElementById('overlay');
 const stage = new Stage({
   videos: { A: document.getElementById('deckA'), B: document.getElementById('deckB') },
   canvas,
+  milk: true,          // MilkDrop is drawn here, and only here
   onEvent: (e) => {
     if (e.type === 'loadfail') log.error('deck.loadfail', `deck ${e.deck}: ${e.why}`, { title: e.meta && e.meta.title, url: e.meta && e.meta.url });
     else if (e.type === 'error') log.error('deck.error', `deck ${e.deck}: ${e.why}`);
@@ -28,6 +30,31 @@ const stage = new Stage({
 window.addEventListener('resize', () => stage.relayout());
 if (!stage.renderer) { console.warn('WebGL2 unavailable; running CSS-only'); log.warn('player.webgl', 'WebGL2 unavailable, CSS only'); }
 else log.info('player.gpu', stage.info || 'webgl2');
+
+// ---------- the fit to the wall ----------
+// Corners, trim and mask come from the controller (fit.js). While the lining-up grid shows, a
+// corner can also be dragged right here, on the wall, where it is easiest to judge: the nearest
+// corner follows the pointer, and the controller is told.
+const stageEl = document.getElementById('stage'), gridEl = document.getElementById('grid');
+gridEl.innerHTML = GRID_SVG;
+let fit = FLAT(), dragging = -1, lastTold = 0;
+function layFit() { applyFit(stageEl, gridEl, fit, window.innerWidth, window.innerHeight); document.body.classList.toggle('fitting', fit.grid); }
+function setFit(f) { fit = cleanFit(f); layFit(); }
+window.addEventListener('resize', layFit);
+const tell = (now) => { if (now || Date.now() - lastTold > 60) { lastTold = Date.now(); bus.send('fit-set', { fit }); } };
+function dragTo(e) {
+  fit.corners[dragging] = [e.clientX / window.innerWidth, e.clientY / window.innerHeight];
+  fit = cleanFit(fit); layFit(); tell(false);
+}
+document.addEventListener('pointerdown', (e) => {
+  if (!fit.grid || e.button !== 0) return;
+  const p = [e.clientX / window.innerWidth, e.clientY / window.innerHeight];
+  let best = 0;
+  fit.corners.forEach((c, i) => { if (Math.hypot(c[0] - p[0], c[1] - p[1]) < Math.hypot(fit.corners[best][0] - p[0], fit.corners[best][1] - p[1])) best = i; });
+  dragging = best; dragTo(e); e.preventDefault();
+});
+document.addEventListener('pointermove', (e) => { if (dragging >= 0) dragTo(e); });
+document.addEventListener('pointerup', () => { if (dragging >= 0) { dragging = -1; tell(true); } });
 
 let controllerSeen = 0;
 function applyBlackout() { black.style.opacity = stage.master.blackout ? 1 : 0; }
@@ -56,9 +83,10 @@ bus.on('restart', (m) => stage.restart(m.deck));
 bus.on('seek', (m) => stage.seek(m.deck, m.time));
 bus.on('deck', (m) => stage.setParams(m.deck, m.params));
 bus.on('master', (m) => { stage.setMaster(m.params); applyBlackout(); });
-bus.on('audio', (m) => stage.setAudio(m.levels));          // what the controller hears, thirty times a second
+bus.on('audio', (m) => stage.setAudio(m.levels, m.wave));          // what the controller hears, thirty times a second
 bus.on('mods', (m) => stage.setMods(m.mods));
 bus.on('flight', (m) => stage.setFlight(m.deck, m));          // the plane of a flight generator, flown in the controller
+bus.on('fit', (m) => setFit(m.fit));
 bus.on('sync', (m) => {
   for (const name of ['A', 'B']) {
     const s = m.decks[name];
@@ -68,6 +96,7 @@ bus.on('sync', (m) => {
   }
   stage.setMaster(m.master || {});
   stage.setMods(m.mods || {});
+  setFit(m.fit);
   applyBlackout();
 });
 bus.on('ping', () => status());
@@ -125,6 +154,8 @@ function toggleFullscreen() {
 }
 // a click anywhere in the window goes full screen; it never leaves it (Esc or F does), so a stray click mid-show does nothing
 document.addEventListener('click', () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); });
+window.vjFit = { get: () => fit };          // for tests
+import('./milk.js').then((m) => { window.vjMilk = { live: m.milkLive }; });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'f' || e.key === 'F') toggleFullscreen();
   if (e.key === 'h' || e.key === 'H') overlay.classList.toggle('hidden');

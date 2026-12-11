@@ -4,10 +4,12 @@ import { supportsFolders, pickFolder, restoreFolder, requestAccess, scanFolder, 
 import { Stage, DEFAULT_PARAMS, DEFAULT_MASTER } from './stage.js';
 import { beatsNow } from './gl.js';
 import { createSound } from './sound.js';
+import { FLAT, cleanFit, isFlat } from './fit.js';
 import { createLog } from './log.js';
 import { createMidi } from './midi.js';
 import { createLightShow } from './lightshow.js';
-import { GENERATORS, GEN_BY_ID } from './generators.js';
+import { GENERATORS, GEN_BY_ID, genExtraDefaults } from './generators.js';
+import { MILK_PRESETS } from './milkdrop-presets.js';
 import { createFlight, hillShape } from './flight.js';
 
 const log = createLog('controller');
@@ -18,7 +20,7 @@ const bus = createBus('controller');
 // "reset fx" on a deck puts every control back except loop and fit; on the master it
 // leaves the crossfader, blackout and render size alone.
 const KEEP_ON_RESET = new Set(['loop', 'fit', 'genA', 'genB', 'genC', 'genD', 'genE', 'genF', 'genG', 'genRes', 'flightReal', 'hudLight', 'hudHue', 'genText']);   // a generator's sliders shape the source, they are not effects
-const KEEP_ON_MASTER_RESET = new Set(['crossfade', 'blackout', 'scale']);
+const KEEP_ON_MASTER_RESET = new Set(['crossfade', 'blackout', 'scale', 'bypass']);
 const STORE_KEY = 'vj-elato-controller';
 
 const state = {
@@ -82,12 +84,14 @@ const steps = (input) => input.dataset.steps ? input.dataset.steps.split(',').ma
 function readInput(input) {
   if (input.type === 'checkbox') return input.checked;
   if (input.tagName === 'SELECT') return isNaN(Number(input.value)) ? input.value : Number(input.value);
+  if (input.type === 'color') return input.value;
   if (input.type === 'text') return input.value;
   const st = steps(input);
   if (st) return st[Math.min(st.length - 1, Math.max(0, Math.round(parseFloat(input.value))))];
   return parseFloat(input.value);
 }
 function showOutput(input) {
+  if (input.type === 'color') { const out = input.parentElement.querySelector('output'); if (out) out.textContent = input.value; return; }
   // A slider is drawn as a bar, lit from its resting value to where it stands (--lo to --hi): from the
   // left end for most, from the middle for one that rests there, so a bar at rest is dark.
   if (input.type === 'range') {
@@ -124,7 +128,7 @@ function setInput(input, value) {
 
 // A slider's name and value are written on its bar: the name's bare text gets an element to place.
 for (const label of $$('.params label')) {
-  const input = $('input[type=range]', label);
+  const input = $('input[type=range], select, input[type=color]', label);          // a dropdown and a colour are bars too
   if (!input) continue;
   const name = document.createElement('span'); name.className = 'pname';
   while (label.firstChild && label.firstChild !== input) name.appendChild(label.firstChild);
@@ -138,7 +142,7 @@ for (const name of ['A', 'B']) {
   $('.reset', el).addEventListener('click', () => {
     for (const input of $$('[data-param]', el)) {
       const key = input.dataset.param;
-      if (KEEP_ON_RESET.has(key)) continue;
+      if (KEEP_ON_RESET.has(key) || key.startsWith('g_')) continue;          // a generator's settings shape the source, they are not effects
       setInput(input, DEFAULT_PARAMS[key]);
       setParam(name, key, DEFAULT_PARAMS[key]);
     }
@@ -161,16 +165,81 @@ function showGenControls(name) {
   const g = clip && clip.gen ? GEN_BY_ID[clip.gen] : null;
   $('.gen-params', el).classList.toggle('hidden', !g);
   if (!g) return;
-  $$('.gen-label', el).forEach((s, i) => { s.textContent = g.params[i] || ''; if (i >= 3) s.closest('label').classList.toggle('hidden', !g.params[i]); });      // past the third only the ones it names
+  // the fixed sliders (three, up to seven) are for the generators written here, each shown when the generator names it; one made from an ISF shader has only its own settings
+  $$('.gen-label', el).forEach((s, i) => { s.textContent = g.params[i] || ''; s.closest('label').classList.toggle('hidden', !g.params[i]); });
   $('.gen-text', el).classList.toggle('hidden', g.uses !== 'text');
   $('.gen-res', el).classList.toggle('hidden', !g.res);
   $$('.flight-only', el).forEach((l) => l.classList.toggle('hidden', !g.flight));
+  // the generator's further settings: a row each under the three sliders, made when the generator changes
+  const box = $('.gen-params', el);
+  // Every generator is laid out alike: what shapes and moves it first, then what colours it. For
+  // the ones written here that is the first two sliders, their further shape settings, then the
+  // third slider (always the colour) and further colour settings.
+  if (box.dataset.gen !== g.id) {
+    for (const row of $$('.gen-x', box)) row.remove();
+    box.dataset.gen = g.id;
+    const third = $('[data-param=genC]', box).closest('label'), text = $('.gen-text', box);
+    for (const e of g.extra || []) for (const row of genRows(name, e)) box.insertBefore(row, e.group === 'colour' ? text : third);
+  }
+  for (const input of $$('.gen-x [data-param]', box)) { const v = state.decks[name].params[input.dataset.param]; if (v !== undefined) setInput(input, v); else showOutput(input); }
+}
+// One further setting of a generator as rows of the deck's list: a slider, a two-position slider
+// for a switch, a dropdown for a choice, a colour well, two sliders for a point. They carry
+// data-param like every other row, so the knobs' cursor, the sound and the saved state take them as they are.
+function genRows(name, e) {
+  const key = 'g_' + e.key, esc = escapeHtml;
+  const slider = (k, label, lo, hi, d, more = '') => `<label class="gen-x"><span class="pname">${esc(label)}</span><input type="range" data-param="${k}" min="${lo}" max="${hi}" step="${+((hi - lo) / 200).toPrecision(2) || 0.01}" value="${d}"${more}><output></output></label>`;
+  const html = e.type === 'float' ? slider(key, e.label, e.min, e.max, e.default)
+    : e.type === 'bool' ? `<label class="gen-x"><span class="pname">${esc(e.label)}</span><input type="range" data-param="${key}" min="0" max="1" step="1" value="${e.default ? 1 : 0}" data-steps="0,1" data-labels="off,on"><output></output></label>`
+    : e.type === 'long' ? `<label class="gen-x"><span class="pname">${esc(e.label)}</span><select data-param="${key}">${e.values.map((v, i) => `<option value="${v}"${v === e.default ? ' selected' : ''}>${esc(e.labels[i])}</option>`).join('')}</select></label>`
+    : e.type === 'color' ? `<label class="gen-x"><span class="pname">${esc(e.label)}</span><input type="color" data-param="${key}" value="${esc(e.default)}"><output></output></label>`
+    : slider(key + 'X', e.label + ' x', e.min[0], e.max[0], e.default[0]) + slider(key + 'Y', e.label + ' y', e.min[1], e.max[1], e.default[1]);
+  const tmp = document.createElement('div'); tmp.innerHTML = html;
+  const rows = [...tmp.children];
+  for (const row of rows) {
+    const input = $('[data-param]', row);
+    const fire = () => { showOutput(input); setParam(name, input.dataset.param, readInput(input)); };
+    input.addEventListener('input', fire); input.addEventListener('change', fire);
+    showOutput(input);
+  }
+  return rows;
 }
 function command(cmd, name) {
   bus.send(cmd, { deck: name });
   if (cmd === 'play') preview.play(name); else if (cmd === 'pause') preview.pause(name); else if (cmd === 'restart') preview.restart(name);
   state.decks[name].playing = cmd !== 'pause';
   persist();
+}
+// ---------- bypass and random ----------
+// Bypass: the deck (or the master) is drawn without its effects while its button is on; nothing is
+// reset, so switching it off brings the look back. Random: a few of the deck's effects are thrown
+// to strong values and the rest put to rest, for a look nobody would have dialled in.
+function paintBypass() {
+  for (const n of ['A', 'B']) $('.bypass', deckEls[n]).classList.toggle('on', !!state.decks[n].params.bypass);
+  $('#master-bypass').classList.toggle('on', !!state.master.bypass);
+}
+const RANDOM_LEFT = new Set(['opacity', 'speed', 'cropX', 'cropY', 'brightness', 'contrast', 'zoom', 'threshold', 'invert']);      // not thrown: what could leave the deck black, blank or off the screen
+function randomFx(name, how = {}) {          // how: { count, strength } from the autopilot; by hand two to four effects at strong values
+  const el = deckEls[name];
+  const all = $$('.params:not(.gen-params) input[type=range][data-param]', el).filter((i) => !i.disabled && !RANDOM_LEFT.has(i.dataset.param) && !i.dataset.param.startsWith('cross'));
+  const pick = new Set();
+  const count = how.count ?? 2 + Math.floor(Math.random() * 3), strength = how.strength ?? 1;
+  while (pick.size < Math.min(count, all.length)) pick.add(all[Math.floor(Math.random() * all.length)]);
+  for (const input of all) {
+    const key = input.dataset.param, st = steps(input);
+    let v = DEFAULT_PARAMS[key];
+    if (pick.has(input)) {
+      if (st) { const others = st.filter((x) => x !== v); v = others[Math.floor(Math.random() * others.length)]; }
+      else {
+        const lo = parseFloat(input.min), hi = parseFloat(input.max), step = parseFloat(input.step) || 0.01, far = (0.3 + 0.6 * Math.random()) * strength;
+        v = lo < 0 ? (Math.random() < 0.5 ? lo : hi) * far : lo + (hi - lo) * far;          // a slider that goes both ways: either way
+        v = Math.round(v / step) * step;
+      }
+    }
+    if (state.decks[name].params[key] === v) continue;
+    setInput(input, v); setParam(name, key, v);
+  }
+  log.info('fx.random', `deck ${name}: ${[...pick].map((i) => i.dataset.param).join(', ')}`);
 }
 function setParam(name, key, value) {
   state.decks[name].params[key] = value;
@@ -185,6 +254,12 @@ function setMaster(key, value) {
   persist();
 }
 bindInputs(document, 'data-master', setMaster);
+for (const n of ['A', 'B']) {
+  $('.bypass', deckEls[n]).addEventListener('click', () => { setParam(n, 'bypass', !state.decks[n].params.bypass); paintBypass(); });
+  $('.rand', deckEls[n]).addEventListener('click', () => randomFx(n));
+}
+$('#master-bypass').addEventListener('click', () => { setMaster('bypass', !state.master.bypass); paintBypass(); });
+window.vjFxButtons = { random: randomFx };          // for tests
 
 // ---------- tempo ----------
 // The music's tempo is tapped in by hand: the taps of a run (one that pauses for two seconds
@@ -258,6 +333,19 @@ setInterval(() => {
   const b = beatsNow(state.master), on = state.master.beatAt > 0 && ((b % 1) + 1) % 1 < 0.2;
   tapBtn.classList.toggle('beat', on); tapBtn.classList.toggle('bar', on && ((Math.floor(b) % 4) + 4) % 4 === 0);
 }, 30);
+// MilkDrop's "change every": this page picks another preset when the time is up and sets it like a hand would, so the player follows
+setInterval(() => {
+  for (const n of ['A', 'B']) {
+    const d = state.decks[n], every = milkOn(n) ? Number(d.params.g_mEvery) || 0 : 0;
+    if (!every || !d.playing) { d.milkAt = Date.now(); continue; }
+    if (Date.now() - (d.milkAt || 0) < every * 1000) continue;
+    d.milkAt = Date.now();
+    const input = $('[data-param=g_mPreset]', deckEls[n]); if (!input) continue;
+    let next = Math.floor(Math.random() * (input.options.length - 1)); if (next >= input.selectedIndex) next++;
+    input.selectedIndex = next; input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+}, 500);
+window.vjGen = { px: (id, x) => preview.renderer.genThumb({ id, time: 4.2, a: 0.5, b: 0.5, c: 0.5, x }, 96, 54) };          // for tests/isf_order.py: one small still of a generator with settings x
 window.vjTempo = { tap: tapTempo, set: setTempo, follow: setFollow, heard: heardBeat, state: follow };          // for tests
 window.vjStateBeatAt = () => state.master.beatAt;
 
@@ -268,8 +356,10 @@ window.vjStateBeatAt = () => state.master.beatAt;
 state.mods = {}; state.sound = { on: false, device: '', gain: 1 };
 const soundBtn = $('#sound-on'), soundIn = $('#sound-in'), soundNote = $('#sound-note'), meters = Object.fromEntries($$('.sound .meter').map((m) => [m.dataset.src, $('i', m)]));
 const SOUND_HINT = 'right-click a slider to make it follow the sound';
-const sound = createSound((levels) => {
-  bus.send('audio', { levels }); preview.setAudio(levels);
+const milkOn = (n) => !!(state.decks[n].clip && state.decks[n].clip.gen === 'milkdrop');
+const sound = createSound((levels, wave) => {
+  bus.send('audio', wave ? { levels, wave } : { levels }); preview.setAudio(levels);
+  sound.state.wantWave = milkOn('A') || milkOn('B');          // the sound itself goes along only while a deck shows MilkDrop
   for (const k in meters) meters[k].style.width = Math.round((levels[k] || 0) * 100) + '%';
 }, (at) => heardBeat(at));
 function sendMods() { bus.send('mods', { mods: state.mods }); preview.setMods(state.mods); }
@@ -350,7 +440,7 @@ $('#master-reset').addEventListener('click', () => {
 // Push the whole state object into the inputs (after a restore).
 function syncInputs() {
   for (const name of ['A', 'B']) {
-    for (const input of $$('[data-param]', deckEls[name])) setInput(input, state.decks[name].params[input.dataset.param]);
+    for (const input of $$('[data-param]', deckEls[name])) if (!input.dataset.param.startsWith('g_')) setInput(input, state.decks[name].params[input.dataset.param]);
     preview.setParams(name, state.decks[name].params);
     const d = state.decks[name];
     $('.title', deckEls[name]).textContent = d.clip ? d.clip.title : 'empty';
@@ -359,6 +449,9 @@ function syncInputs() {
   }
   for (const input of $$('[data-master]')) setInput(input, state.master[input.dataset.master]);
   showTempo();
+  paintScenes();
+  paintBypass();
+  paintFit();
   paintMods(); preview.setMods(state.mods); $('#sound-gain').value = state.sound.gain; showOutput($('#sound-gain')); sound.setGain(state.sound.gain);
   const { scale, ...rest } = state.master; preview.setMaster(rest);
   $('#live-preview').checked = state.live; preview.setEnabled(state.live);
@@ -375,7 +468,7 @@ function persist() {
       const d = state.decks[name];
       decks[name] = { clip: serializeClip(d.clip), params: d.params, playing: d.playing };
     }
-    try { localStorage.setItem(STORE_KEY, JSON.stringify({ decks, master: state.master, live: state.live, skipSegments: state.skipSegments, show: state.show, mods: state.mods, sound: state.sound })); } catch { /* storage blocked */ }
+    try { localStorage.setItem(STORE_KEY, JSON.stringify({ decks, master: state.master, live: state.live, skipSegments: state.skipSegments, show: state.show, mods: state.mods, sound: state.sound, fit: { ...state.fit, grid: false }, auto: state.auto, scenes: state.scenes, sceneScope: state.sceneScope })); } catch { /* storage blocked */ }
   }, 300);
 }
 function loadPersisted() {
@@ -498,8 +591,8 @@ function updateDeckStatus(name, s) {
 // live so a deck can be preset before a clip is loaded. Everything the CSS path has
 // (blur included) also exists in the shader, so nothing is disabled on a WebGL deck.
 const GL_ONLY = new Set(['pixelate', 'rgbShift', 'posterize', 'threshold', 'mirror', 'kaleido', 'palette', 'edges', 'halftone', 'dither', 'ledWall', 'ripple', 'spiral', 'glitch',
-  'ascii', 'riso', 'warp', 'radialBlur', 'stretch', 'stretchGrid', 'interference', 'grain', 'lumalines', 'scanMod', 'fisheye', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast', 'relief']);
-const GL_MASTER = new Set(['feedback', 'fbZoom', 'fbRotate', 'fbHue', 'fbKey', 'fbX', 'fbY', 'fbTilt', 'fbBlur', 'vhs', 'vhsTrack', 'crt', 'crtCurve', 'crtType', 'crtConv', 'tvSignal', 'tvVHold', 'tvHHold', 'tvGhost', 'tvDelay', 'tvHum', 'tvBright']);
+  'ascii', 'riso', 'warp', 'radialBlur', 'stretch', 'stretchGrid', 'interference', 'grain', 'lumalines', 'scanMod', 'fisheye', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast', 'relief', 'drift', 'bump', 'hatch', 'tiles', 'lens', 'displace', 'crossPush', 'crossKey', 'crossTint', 'crossMosh', 'crossMoshBlock', 'crossMoshBy', 'crossMoshBloom']);
+const GL_MASTER = new Set(['feedback', 'fbZoom', 'fbRotate', 'fbHue', 'fbKey', 'fbX', 'fbY', 'fbTilt', 'fbBlur', 'camSmear', 'vhs', 'vhsTrack', 'vhsDetail', 'crt', 'crtCurve', 'crtType', 'crtConv', 'tvSignal', 'tvVHold', 'tvHHold', 'tvGhost', 'tvDelay', 'tvHum', 'tvBright']);
 function setAvailable(input, on, why) {
   input.disabled = !on;
   const label = input.closest('label') || input;
@@ -511,11 +604,15 @@ function updateAvailability(name, mode, anyGl, anyClip) {
   const el = deckEls[name], loaded = !!state.decks[name].clip;
   for (const input of $$('[data-param]', el)) {
     const k = input.dataset.param;
-    if (GL_ONLY.has(k)) setAvailable(input, !loaded || mode === 'gl', 'Needs WebGL: this deck plays a stream the browser cannot read. Use a stick clip or the local server.');
+    const o = state.decks[name === 'A' ? 'B' : 'A'];
+    // the mosh going by this deck's own movement needs no other deck; the choice of whose movement is always there
+    if (k === 'crossMoshBy' || (k.startsWith('crossMosh') && state.decks[name].params.crossMoshBy === 'self')) setAvailable(input, !loaded || mode === 'gl', 'Needs WebGL: this deck plays a stream the browser cannot read. Use a stick clip or the local server.');
+    else if (k.startsWith('cross')) setAvailable(input, (!loaded || mode === 'gl') && !!o.clip && o.mode === 'gl', 'The other deck acting on this one: both decks have to be drawn by WebGL (a stream the browser cannot read cannot act or be acted on), and the other deck needs a clip.');
+    else if (GL_ONLY.has(k)) setAvailable(input, !loaded || mode === 'gl', 'Needs WebGL: this deck plays a stream the browser cannot read. Use a stick clip or the local server.');
   }
   for (const b of $$('[data-cmd], .scrub', el)) b.disabled = !loaded;
   if (loaded && (state.decks[name].clip.gen || state.decks[name].clip.cam || state.decks[name].clip.image)) $('.scrub', el).disabled = true;      // a generator, a camera or a still has no length to scrub
-  for (const input of $$('[data-master]')) if (GL_MASTER.has(input.dataset.master)) setAvailable(input, !anyClip || anyGl, 'Feedback, VHS, TV and CRT need a deck on WebGL.');
+  for (const input of $$('[data-master]')) if (GL_MASTER.has(input.dataset.master)) setAvailable(input, !anyClip || anyGl, 'Feedback, camera, VHS, TV and CRT need a deck on WebGL.');
 }
 
 // Keep the preview in step with the player: nudge it when it drifts, but only
@@ -577,7 +674,7 @@ function sendSync() {
     const d = state.decks[name];
     decks[name] = { params: d.params, source: d.source, meta: d.clip ? clipMeta(d.clip) : null, playing: d.playing, time: d.lastTime || preview.videos[name].currentTime || 0 };
   }
-  bus.send('sync', { decks, master: state.master, mods: state.mods });
+  bus.send('sync', { decks, master: state.master, mods: state.mods, fit: state.fit });
   state.playerHasState = true;
   state.playerNeedsSync = ['A', 'B'].some((n) => state.decks[n].clip && !state.decks[n].source);
 }
@@ -610,11 +707,27 @@ const proxyUrl = (u) => new URL('proxy?url=' + encodeURIComponent(u), location.h
 
 async function loadClip(name, clip) {
   const d = state.decks[name];
+  // A MilkDrop preset's card: the deck holds "MilkDrop" whichever preset shows. On a deck that already does, the card only
+  // changes the preset, which blends over; a fresh load would start the whole thing anew.
+  let milkPreset = null;
+  if (clip.gen === 'milkdrop' && clip.preset != null) {
+    milkPreset = clip.preset; clip = genClip(GEN_BY_ID.milkdrop);
+    if (d.clip && d.clip.gen === 'milkdrop' && !d.pendingClip) { setMilkPreset(name, milkPreset); log.info('clip.preset', `deck ${name}: MilkDrop preset ${MILK_PRESETS[milkPreset]}`); return; }
+  }
   // the same clip asked for again while it is still on its way: the first request stands (starting over only makes a slow source slower)
   if (d.pendingClip && d.pendingClip.key && d.pendingClip.key === clip.key && Date.now() - (d.pendingAt || 0) < 45000) return;
   d.pendingAt = Date.now(); d.askLogged = false;
   const source = await resolveSource(clip);
   if (!source) { alert('This clip is not on the stick (or the folder is not connected) and has no URL.'); return; }
+  if (clip.gen && !(d.clip && d.clip.gen === clip.gen)) {          // another generator: its further settings start at rest, the last one's are let go
+    for (const k of Object.keys(d.params)) if (k.startsWith('g_')) delete d.params[k];
+    const fresh = genExtraDefaults(clip.gen);
+    if (milkPreset != null) fresh.g_mPreset = milkPreset;
+    Object.assign(d.params, fresh);
+    bus.send('deck', { deck: name, params: fresh }); preview.setParams(name, fresh);
+    for (const k of Object.keys(state.mods)) if (k.startsWith(name + '.g_')) delete state.mods[k];
+    sendMods();
+  }
   if (!d.pendingClip) { d.prevClip = d.clip; d.prevSource = d.source; }     // what the player keeps showing meanwhile
   d.pendingClip = clip;
   d.clip = clip; d.source = source; d.playing = true; d.duration = 0; d.noSeek = false; d.seekAt = 0;
@@ -683,6 +796,310 @@ document.addEventListener('keydown', (e) => {
   }
 });
 // The top bar is setup and status; during a show it is hidden and only warnings float in the corner.
+// ---------- the fit to the wall ----------
+// Where the output's four corners sit, the trim and the mask (fit.js) are kept here and sent to
+// the player, which does the warping; the preview stays square. The pad shows the projector's
+// whole picture with a margin round it, since a corner may be pulled a little outside.
+state.fit = FLAT();
+const fitPanel = $('#fit-panel'), fitPad = $('#fit-pad'), fitPins = $$('.pin', fitPad);
+let fitSel = 0;
+const PAD_LO = -0.15, PAD_SPAN = 1.3;          // the pad runs from -15 % to 115 % of the screen
+function paintFit() {
+  const f = state.fit;
+  fitPins.forEach((p, i) => { p.style.left = (f.corners[i][0] - PAD_LO) / PAD_SPAN * 100 + '%'; p.style.top = (f.corners[i][1] - PAD_LO) / PAD_SPAN * 100 + '%'; p.classList.toggle('sel', i === fitSel); });
+  $('#fit-quad').setAttribute('points', f.corners.map((c) => `${c[0] * 100},${c[1] * 100}`).join(' '));
+  $('#fit-grid').checked = f.grid; $('#fit-mask').value = f.mask;
+  $('#fit-trim').value = f.trim; $('#fit-trim').nextElementSibling.textContent = Math.round(f.trim * 100) + '%';
+  $('#fit-toggle').classList.toggle('set', !isFlat(f) || f.trim > 0 || f.mask !== 'none');
+}
+function setFit(change, tell = true) {
+  state.fit = cleanFit({ ...state.fit, ...change });
+  paintFit(); persist();
+  if (tell) bus.send('fit', { fit: state.fit });
+}
+function openFit(on) {
+  fitPanel.classList.toggle('hidden', !on); $('#fit-toggle').classList.toggle('on', on);
+  if (!on && state.fit.grid) setFit({ grid: false });          // the grid never stays up behind a closed panel
+  if (on) { paintFit(); fitPad.focus(); }
+}
+$('#fit-toggle').addEventListener('click', () => openFit(fitPanel.classList.contains('hidden')));
+$('#fit-close').addEventListener('click', () => openFit(false));
+$('#fit-grid').addEventListener('change', (e) => setFit({ grid: e.target.checked }));
+$('#fit-mask').addEventListener('change', (e) => setFit({ mask: e.target.value }));
+$('#fit-trim').addEventListener('input', (e) => setFit({ trim: parseFloat(e.target.value) }));
+$('#fit-reset').addEventListener('click', () => { setFit({ ...FLAT(), grid: state.fit.grid }); log.info('fit.reset', 'output fit reset'); });
+const moveCorner = (i, x, y) => { const corners = state.fit.corners.map((c) => [...c]); corners[i] = [x, y]; setFit({ corners }); };
+fitPad.addEventListener('pointerdown', (e) => {
+  const r = fitPad.getBoundingClientRect(), at = (ev) => [PAD_LO + (ev.clientX - r.left) / r.width * PAD_SPAN, PAD_LO + (ev.clientY - r.top) / r.height * PAD_SPAN];
+  const p = at(e);
+  fitSel = state.fit.corners.reduce((best, c, i) => (Math.hypot(c[0] - p[0], c[1] - p[1]) < Math.hypot(state.fit.corners[best][0] - p[0], state.fit.corners[best][1] - p[1]) ? i : best), 0);
+  fitPad.setPointerCapture(e.pointerId); fitPad.focus(); moveCorner(fitSel, ...p);
+  const move = (ev) => moveCorner(fitSel, ...at(ev));
+  const up = () => { fitPad.removeEventListener('pointermove', move); fitPad.removeEventListener('pointerup', up); log.info('fit.corner', `corner ${fitSel + 1} at ${state.fit.corners[fitSel].map((v) => v.toFixed(3)).join(', ')}`); };
+  fitPad.addEventListener('pointermove', move); fitPad.addEventListener('pointerup', up);
+  e.preventDefault();
+});
+fitPad.addEventListener('keydown', (e) => {
+  const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (e.key === 'Tab') { fitSel = (fitSel + (e.shiftKey ? 3 : 1)) % 4; paintFit(); e.preventDefault(); return; }
+  if (!d) return;
+  const step = e.shiftKey ? 0.01 : 0.001, c = state.fit.corners[fitSel];
+  moveCorner(fitSel, c[0] + d[0] * step, c[1] + d[1] * step);
+  e.preventDefault(); e.stopPropagation();          // not the crossfader's arrows
+});
+bus.on('fit-set', (m) => { setFit(m.fit, false); });          // a corner dragged on the output itself
+window.vjFit = { set: (change) => setFit(change), get: () => state.fit, open: openFit };          // for tests
+
+// ---------- scenes ----------
+// A scene is a look without its clips: the effects of both decks (the cross effects and the mosh
+// among them, and deck B's blend mode), the master effects, and what follows the sound. Left out
+// is what belongs to the playing, not to the look: opacity, speed, loop, fit, the crop, bypass;
+// the crossfader, blackout, the render size, the tempo. A generator's own settings are kept with
+// the generator's name and only brought back to a deck that holds that generator.
+// Bringing a scene back writes every value like a hand would, and what the scene does not hold
+// goes to rest: a scene is a whole look, not something laid over the one that is there.
+const SCENES = 12, SCENE_DECK_LEFT = new Set(['opacity', 'speed', 'loop', 'fit', 'cropX', 'cropY', 'bypass', 'genA', 'genB', 'genC', 'genText']);
+const SCENE_MASTER_LEFT = new Set(['crossfade', 'blackout', 'scale', 'bpm', 'beatAt', 'bypass']);
+state.scenes = Array(SCENES).fill(null); state.sceneScope = { A: true, B: true, M: true };
+const sceneRow = $('#scenes'), sceneSlots = $$('.slot', sceneRow), sceneMenu = $('#scene-menu');
+let sceneNow = -1, sceneArmed = false, sceneUndo = null, sceneMenuFor = -1;
+function paintScenes() {
+  sceneSlots.forEach((b, i) => { const s = state.scenes[i]; b.textContent = s && s.name ? `${i + 1} ${s.name}` : String(i + 1); b.classList.toggle('full', !!s); b.classList.toggle('now', i === sceneNow); });
+  $('#scene-store').classList.toggle('on', sceneArmed);
+  for (const c of $$('[data-scope]', sceneRow)) c.checked = !!state.sceneScope[c.dataset.scope];
+}
+function sceneSnapshot(name) {
+  const s = { name: name || '', gen: {}, mods: { ...state.mods } };
+  for (const n of ['A', 'B']) {
+    const p = state.decks[n].params, clip = state.decks[n].clip;
+    s[n] = {};
+    for (const k of Object.keys(DEFAULT_PARAMS)) if (!SCENE_DECK_LEFT.has(k)) s[n][k] = p[k] ?? DEFAULT_PARAMS[k];
+    if (clip && clip.gen) { const g = {}; for (const k of Object.keys(p)) if (k.startsWith('g_') || /^gen[ABC]$/.test(k)) g[k] = p[k]; s.gen[n] = { id: clip.gen, params: g }; }
+  }
+  s.M = {};
+  for (const k of Object.keys(DEFAULT_MASTER)) if (!SCENE_MASTER_LEFT.has(k)) s.M[k] = state.master[k] ?? DEFAULT_MASTER[k];
+  return s;
+}
+function storeScene(i) {
+  sceneUndo = { i, was: state.scenes[i] };
+  state.scenes[i] = sceneSnapshot(state.scenes[i] && state.scenes[i].name);
+  sceneNow = i; sceneArmed = false;
+  $('#scene-undo').classList.toggle('hidden', !sceneUndo.was); clearTimeout(storeScene.t); storeScene.t = setTimeout(() => $('#scene-undo').classList.add('hidden'), 8000);
+  paintScenes(); persist(); saveScenes(); log.info('scene.store', `scene ${i + 1} stored`);
+}
+// parts: which of A, B, M to change (the row's switches unless told otherwise: the autopilot asks for one deck only)
+function recallScene(i, parts = state.sceneScope) {
+  const s = state.scenes[i]; if (!s) return false;
+  for (const n of ['A', 'B']) {
+    if (!parts[n] || !s[n]) continue;
+    const el = deckEls[n], p = state.decks[n].params, clip = state.decks[n].clip;
+    const put = (k, v) => {
+      const input = $(`[data-param=${k}]`, el);
+      if (input && input.disabled) return;          // what cannot act just now (a cross effect beside a stream) is left as it is
+      if (p[k] === v) return;
+      if (input) setInput(input, v);
+      setParam(n, k, v);
+    };
+    for (const k of Object.keys(DEFAULT_PARAMS)) if (!SCENE_DECK_LEFT.has(k)) put(k, k in s[n] ? s[n][k] : DEFAULT_PARAMS[k]);
+    const g = s.gen && s.gen[n];
+    if (g && clip && clip.gen === g.id) for (const [k, v] of Object.entries(g.params)) put(k, v);
+    updateAvailability(n, state.decks[n].mode, ['A', 'B'].some((x) => state.decks[x].clip && state.decks[x].mode === 'gl'), ['A', 'B'].some((x) => state.decks[x].clip));      // "mosh by" decides which of its rows can act
+  }
+  if (parts.M && s.M) {
+    for (const k of Object.keys(DEFAULT_MASTER)) {
+      if (SCENE_MASTER_LEFT.has(k)) continue;
+      const v = k in s.M ? s.M[k] : DEFAULT_MASTER[k], input = $(`[data-master=${k}]`);
+      if ((input && input.disabled) || state.master[k] === v) continue;
+      if (input) setInput(input, v);
+      setMaster(k, v);
+    }
+    showTempo();
+  }
+  // what follows the sound, part by part
+  for (const which of ['A', 'B', 'M']) {
+    if (!parts[which]) continue;
+    for (const k of Object.keys(state.mods)) if (k.startsWith(which + '.')) delete state.mods[k];
+    for (const [k, m] of Object.entries(s.mods || {})) if (k.startsWith(which + '.') && modInput(k)) state.mods[k] = m;
+  }
+  sendMods(); paintMods();
+  sceneNow = i; paintScenes(); persist();
+  log.info('scene.recall', `scene ${i + 1}${s.name ? ' ' + s.name : ''}`);
+  return true;
+}
+const sceneTouched = () => { if (sceneNow >= 0) { sceneNow = -1; paintScenes(); } };          // the look is no longer the scene's
+document.addEventListener('input', (e) => { if (e.isTrusted && e.target.matches('[data-param], [data-master]')) sceneTouched(); }, true);
+sceneRow.addEventListener('click', (e) => {
+  const b = e.target.closest('.slot'); if (!b) return;
+  const i = Number(b.dataset.i);
+  if (e.shiftKey || sceneArmed) storeScene(i); else recallScene(i);
+});
+sceneRow.addEventListener('contextmenu', (e) => {
+  const b = e.target.closest('.slot'); if (!b) return;
+  e.preventDefault();
+  const i = Number(b.dataset.i); if (!state.scenes[i]) return;
+  sceneMenuFor = i; $('#scene-name').value = state.scenes[i].name || '';
+  sceneMenu.classList.remove('hidden');
+  sceneMenu.style.left = Math.max(6, Math.min(window.innerWidth - 260, e.clientX)) + 'px'; sceneMenu.style.top = (e.clientY + 8) + 'px';
+  $('#scene-name').focus();
+});
+const closeSceneMenu = () => { $('#scene-name').blur(); sceneMenu.classList.add('hidden'); sceneMenuFor = -1; };          // blur: a hidden field would go on taking the keys
+$('#scene-name').addEventListener('input', (e) => { if (state.scenes[sceneMenuFor]) { state.scenes[sceneMenuFor].name = e.target.value.trim(); paintScenes(); persist(); saveScenes(); } });
+$('#scene-name').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === 'Escape') closeSceneMenu(); e.stopPropagation(); });
+$('#scene-clear').addEventListener('click', () => { if (sceneMenuFor >= 0) { state.scenes[sceneMenuFor] = null; if (sceneNow === sceneMenuFor) sceneNow = -1; paintScenes(); persist(); saveScenes(); } closeSceneMenu(); });
+document.addEventListener('mousedown', (e) => { if (sceneMenuFor >= 0 && !sceneMenu.contains(e.target)) closeSceneMenu(); });
+$('#scene-store').addEventListener('click', () => { sceneArmed = !sceneArmed; paintScenes(); });
+$('#scene-undo').addEventListener('click', () => { if (sceneUndo) { state.scenes[sceneUndo.i] = sceneUndo.was; sceneUndo = null; sceneNow = -1; $('#scene-undo').classList.add('hidden'); paintScenes(); persist(); saveScenes(); } });
+for (const c of $$('[data-scope]', sceneRow)) c.addEventListener('change', () => { state.sceneScope[c.dataset.scope] = c.checked; persist(); });
+// Alt with a number key: scenes 1 to 9, and 0 for the tenth
+document.addEventListener('keydown', (e) => {
+  if (!e.altKey || e.ctrlKey || e.metaKey || !/^Digit\d$/.test(e.code) || e.target.matches('input[type=text], input[type=search], input[type=url], input[type=number]')) return;
+  const i = (Number(e.code.slice(5)) + 9) % 10;
+  if (e.shiftKey) storeScene(i); else recallScene(i);
+  e.preventDefault();
+});
+// kept in the library folder too when the local server runs (clips/vj-elato-scenes.json), and as a file to carry about
+const cleanScenes = (list) => { const out = Array(SCENES).fill(null); if (Array.isArray(list)) list.slice(0, SCENES).forEach((s, i) => { if (s && typeof s === 'object' && s.A && s.B && s.M) out[i] = s; }); return out; };
+let scenesSaving = 0;
+function saveScenes() {
+  clearTimeout(scenesSaving);
+  scenesSaving = setTimeout(() => { fetch(new URL('scenes', location.href), { method: 'POST', body: JSON.stringify({ scenes: state.scenes }) }).catch(() => {}); }, 600);
+}
+async function loadServerScenes() {          // a browser that has none yet takes the folder's: the stick carries its scenes to another laptop
+  if (state.scenes.some(Boolean)) return;
+  try { const r = await fetch(new URL('scenes', location.href), { cache: 'no-store' }); if (r.ok) { const d = await r.json(); if (!state.scenes.some(Boolean)) { state.scenes = cleanScenes(d.scenes); paintScenes(); persist(); } } } catch { /* no local server */ }
+}
+$('#scene-export').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ vjElatoScenes: 1, scenes: state.scenes }, null, 1)], { type: 'application/json' })); a.download = 'vj-elato-scenes.json'; a.click();
+});
+$('#scene-import').addEventListener('click', () => $('#scene-file').click());
+$('#scene-file').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { const d = JSON.parse(await f.text()); state.scenes = cleanScenes(d.scenes); sceneNow = -1; paintScenes(); persist(); saveScenes(); log.info('scene.import', `${state.scenes.filter(Boolean).length} scenes from ${f.name}`); }
+  catch (err) { log.warn('scene.import', 'not a scenes file: ' + err.message); }
+});
+window.vjScenes = { store: storeScene, recall: recallScene, list: () => state.scenes, now: () => sceneNow };          // for tests
+
+// ---------- autopilot ----------
+// The tool playing by itself, started and stopped by its switch only. One round: a new source is
+// loaded on the deck that is faded out; when it plays, the crossfader moves over to it; then,
+// as the effects slider allows, some of that deck's effects are thrown, and the deck left behind
+// is put back to rest for its next turn. Sources are what needs no network: the clips of the
+// library folder (disk or stick, the cache and the kept clips among them) and the generators.
+// It never touches the master effects, so never the strobe. A hand on a deck, the crossfader or
+// the MIDI controller switches it off; the tempo, the sound and its own panel may be used meanwhile.
+state.auto = { pace: 0.4, wild: 0.5 };
+const auto = { on: false, step: 'idle', at: 0, to: null, tries: 0, recent: [], since: 0, fadeFrom: 0, fadeAt: 0, test: null };
+const autoBtn = $('#auto-toggle'), autoPanel = $('#auto-panel'), autoStatus = $('#auto-status');
+const lerp = (a, b, t) => a + (b - a) * t;
+function autoPool() {
+  const lib = state.library, clips = lib ? lib.files.map(localClip) : [];
+  const own = GENERATORS.filter((g) => !g.source && g.uses !== 'milk' && g.id !== 'bars' && g.id !== 'text').map(genClip);      // not the test card, not the text with its placeholder words
+  const isf = GENERATORS.filter((g) => g.source && g.id !== 'isf-color-bars').map(genClip);
+  const milk = MILK_PRESETS.map((_, i) => milkClip(i));
+  // a kind first, then one of that kind: or 29 presets would crowd sixteen generators out, and a big library everything
+  const kinds = [[clips, clips.length ? 5 : 0], [own, 3], [milk, 2], [isf, 1]].filter(([list, w]) => list.length && w);
+  let r = Math.random() * kinds.reduce((s, [, w]) => s + w, 0);
+  const list = (kinds.find(([, w]) => (r -= w) < 0) || kinds[0])[0];
+  for (let i = 0; i < 8; i++) { const c = list[Math.floor(Math.random() * list.length)]; if (!auto.recent.includes(c.key)) return c; }
+  return list[Math.floor(Math.random() * list.length)];
+}
+const autoTimes = () => auto.test || { round: lerp(40, 10, state.auto.pace), fade: lerp(6, 1.5, state.auto.pace), wait: 20 };      // seconds: a whole round, the fade in it, how long a load may take
+function setAuto(on, why) {
+  if (auto.on === on) return;
+  auto.on = on; auto.step = 'idle'; auto.at = Date.now(); auto.since = Date.now(); auto.tries = 0;
+  autoBtn.classList.toggle('on', on); autoPanel.classList.toggle('hidden', !on);
+  if (on) { openFit(false); $('#auto-pace').value = state.auto.pace; $('#auto-wild').value = state.auto.wild; }
+  log.info('auto', on ? 'autopilot on' : `autopilot off${why ? ': ' + why : ''}`);
+}
+function autoLoad(name) {
+  const c = autoPool();
+  auto.recent.push(c.key); if (auto.recent.length > 6) auto.recent.shift();
+  auto.want = c.gen === 'milkdrop' ? 'gen:milkdrop' : c.key; auto.wantAt = Date.now();
+  loadClip(name, c);
+  return c;
+}
+// Blend modes that show deck B alone unchanged when A has gone (over black they leave the picture as it is), so that the
+// mode can be put on at one end of the fader and taken off at the other without a jump. Multiply or darken would go black.
+const AUTO_BLENDS = ['screen', 'lighten', 'add', 'difference', 'exclusion'];
+const autoCan = (name, key) => { const input = $(`[data-param=${key}]`, deckEls[name]); return !!input && !input.disabled && !input.closest('.hidden') && state.decks.A.mode !== 'css' && state.decks.B.mode !== 'css'; };
+function autoPut(name, key, v) { const input = $(`[data-param=${key}]`, deckEls[name]); if (!input || input.disabled) return; setInput(input, v); setParam(name, key, v); }
+// the beat, when there is one to go by: a tempo that was tapped, typed or is followed (beatAt is 0 until then)
+const autoBeat = () => (state.master.beatAt > 0 && state.master.bpm > 0 ? { ms: 60000 / state.master.bpm, at: state.master.beatAt } : null);
+const autoHas = (name) => { const d = state.decks[name]; return !!d.clip && !d.pendingClip; };
+function autoTick() {
+  if (!auto.on) return;
+  const now = Date.now(), T = autoTimes(), cf = state.master.crossfade, live = cf < 0.5 ? 'A' : 'B', other = live === 'A' ? 'B' : 'A';
+  if (now - state.lastStatus > 2000) { autoStatus.textContent = 'waiting for a player'; return; }
+  if (auto.step === 'idle') {          // a new round: something on the live deck if it is empty, then a new source on the other
+    if (!state.decks[live].clip && !state.decks[live].pendingClip) { autoLoad(live); autoStatus.textContent = 'filling deck ' + live; return; }
+    if (!autoHas(live)) return;
+    if (now - auto.at < Math.max(0, T.round - T.fade - 4) * 1000 && state.decks[other].clip) { autoStatus.textContent = `next change in ${Math.ceil((Math.max(0, T.round - T.fade - 4) * 1000 - (now - auto.at)) / 1000)} s`; return; }
+    $('.reset', deckEls[other]).click();          // the deck coming in starts clean
+    const c = autoLoad(other); auto.to = other; auto.step = 'loading'; auto.tries++;
+    autoStatus.textContent = `loading ${c.title.slice(0, 26)} on ${other}`;
+  } else if (auto.step === 'loading') {
+    const d = state.decks[auto.to];
+    if (!d.pendingClip && d.clip && d.clip.key === auto.want) { auto.step = 'ready'; auto.at = now; auto.tries = 0; }
+    else if ((!d.pendingClip && (!d.clip || d.clip.key !== auto.want)) || now - auto.wantAt > T.wait * 1000) {          // it failed, or takes too long: another one (a few times, then the round starts over)
+      if (auto.tries >= 4) { auto.step = 'idle'; auto.at = now; auto.tries = 0; return; }
+      const c = autoLoad(auto.to); auto.tries++; autoStatus.textContent = `loading ${c.title.slice(0, 26)} on ${auto.to}`;
+    }
+  } else if (auto.step === 'ready') {          // let it play a moment unseen, then fade
+    if (now - auto.at < 1500) return;
+    // How it goes over. A plain fade most of the time; with the effects slider up also: a fade through a blend mode (both
+    // pictures at full in the middle, laid over each other), a mosh (the picture going out stops being renewed and is
+    // carried off by the movement of the one coming in), or a cut. With a tempo (tapped, typed or followed) the change
+    // starts on a bar line and lasts a whole number of beats, and a cut falls on the beat.
+    const from = auto.to === 'A' ? 'B' : 'A', wild = state.auto.wild, beat = autoBeat();
+    const can = { fade: 5, blend: wild > 0.05 && autoCan('B', 'blend') ? 2 : 0, mosh: wild > 0.05 && autoCan(from, 'crossMosh') ? 1.5 : 0, cut: wild > 0.05 && beat ? 1.5 : wild > 0.05 ? 0.7 : 0 };
+    let r = Math.random() * Object.values(can).reduce((a, b) => a + b, 0);
+    auto.kind = (T.kind && can[T.kind] ? T.kind : 0) || Object.keys(can).find((k) => (r -= can[k]) < 0) || 'fade';
+    auto.fadeMs = T.fade * 1000; auto.fadeAt = now;
+    if (beat) {          // onto the bar line; the length from the pace: sixteen, eight or four beats
+      const beats = state.auto.pace < 0.34 ? 16 : state.auto.pace < 0.67 ? 8 : 4;
+      auto.fadeMs = auto.test ? Math.round(T.fade * 1000 / beat.ms) * beat.ms || beat.ms : beats * beat.ms;
+      auto.fadeAt = beat.at + Math.ceil((now + 60 - beat.at) / (4 * beat.ms)) * 4 * beat.ms;
+    }
+    if (auto.kind === 'cut') auto.fadeMs = 0;
+    auto.step = 'fading'; auto.fadeFrom = cf; auto.begun = false;
+    autoStatus.textContent = `${auto.kind === 'fade' ? 'fading' : auto.kind === 'cut' ? 'cutting' : auto.kind + ' fade'} to ${auto.to}${beat ? ' on the beat' : ''}`;
+    if (auto.fadeAt > now) setTimeout(autoTick, auto.fadeAt - now);          // exactly then, not at the next tenth of a second
+  } else if (auto.step === 'fading') {
+    if (now < auto.fadeAt) return;
+    const from = auto.to === 'A' ? 'B' : 'A';
+    if (!auto.begun) {
+      auto.begun = true;
+      if (auto.kind === 'blend') autoPut('B', 'blend', AUTO_BLENDS[Math.floor(Math.random() * AUTO_BLENDS.length)]);
+      if (auto.kind === 'mosh') { autoPut(from, 'crossMoshBy', 'other'); autoPut(from, 'crossMoshBloom', 0); autoPut(from, 'crossMosh', 0.9); }
+    }
+    const t = auto.fadeMs > 0 ? Math.min(1, (now - auto.fadeAt) / auto.fadeMs) : 1, k = t * t * (3 - 2 * t), goal = auto.to === 'A' ? 0 : 1;
+    const v = Math.round(lerp(auto.fadeFrom, goal, k) * 200) / 200;
+    setInput($('#crossfade'), v); setMaster('crossfade', v);
+    if (t < 1) return;
+    if (auto.kind === 'blend') autoPut('B', 'blend', 'normal');          // at either end of the fader these modes show the same as normal: nothing jumps
+    if (auto.kind === 'mosh') autoPut(from, 'crossMosh', 0);
+    const wild = state.auto.wild;
+    // a look for the deck that has come in: one of the user's scenes when there are any (its part for that deck only, never
+    // the master), more often than a throw of the dice; with the effects slider at the bottom, neither
+    const mine = state.scenes.map((s, i) => (s ? i : -1)).filter((i) => i >= 0);
+    if (wild > 0.05 && mine.length && Math.random() < 0.65) recallScene(mine[Math.floor(Math.random() * mine.length)], { [auto.to]: true });
+    else if (wild > 0.05) randomFx(auto.to, { count: 1 + Math.round(wild * 3), strength: 0.45 + 0.55 * wild });
+    auto.step = 'idle'; auto.at = now;
+  }
+}
+setInterval(autoTick, 100);
+autoBtn.addEventListener('click', () => setAuto(!auto.on, 'switched off'));
+$('#auto-pace').addEventListener('input', (e) => { state.auto.pace = parseFloat(e.target.value); persist(); });
+$('#auto-wild').addEventListener('input', (e) => { state.auto.wild = parseFloat(e.target.value); persist(); });
+// a hand takes over: a press anywhere on the mixer or the library, or anything from the MIDI controller
+document.addEventListener('pointerdown', (e) => {
+  if (!auto.on || !e.isTrusted || e.target.closest('header, #auto-panel, .tempo, .sound, #fit-panel, #mod-pop, #lightshow')) return;
+  setAuto(false, 'a hand on the controls');
+}, true);
+setInterval(() => { if (auto.on && (midi.state.lastInput || 0) > auto.since) setAuto(false, 'the MIDI controller was touched'); }, 250);
+window.vjAuto = { set: setAuto, state: auto, pool: autoPool, beat: autoBeat };          // for tests
+
 // the lights panel (the idle show's settings and preview) is out of the way until asked for
 const LIGHTS_KEY = 'vj-elato-lights';
 function setLights(on) {
@@ -758,8 +1175,12 @@ function fillFilter() {
     for (const [name, paths] of lib.collections) add('tag:' + name, `Destockd · ${name} (${paths.length})`);
   } else if (state.tab === 'stick') {
     add('all', 'All files');
+  } else if (state.tab === 'gen') {
+    const own = GENERATORS.filter((g) => !g.source && g.uses !== 'milk').length, isf = GENERATORS.filter((g) => g.source).length;
+    add('all', `All generators (${own + MILK_PRESETS.length + isf})`);
+    add('own', `Built in (${own})`); add('milk', `MilkDrop (${MILK_PRESETS.length})`); add('isf', `ISF shaders (${isf})`);
   }
-  filter.classList.toggle('hidden', state.tab === 'url' || state.tab === 'youtube' || state.tab === 'gen' || state.tab === 'cam');
+  filter.classList.toggle('hidden', state.tab === 'url' || state.tab === 'youtube' || state.tab === 'cam');
   if (was && [...filter.options].some((o) => o.value === was)) filter.value = was;
 }
 search.addEventListener('input', debounce(render, 120));
@@ -809,7 +1230,13 @@ function currentClips() {
   } else if (state.tab === 'cam') {
     for (const c of state.cameras || []) if (!terms.length || match(c.title.toLowerCase())) out.push(c);
   } else if (state.tab === 'gen') {
-    for (const g of GENERATORS) if (!terms.length || match(`${g.title} ${g.sub}`.toLowerCase())) out.push(genClip(g));
+    // built in, then MilkDrop's presets (a card each, though on a deck they are one generator with the preset as a setting), then the ISF ones
+    for (const g of GENERATORS) {
+      const kind = g.uses === 'milk' ? 'milk' : g.source ? 'isf' : 'own';
+      if (f !== 'all' && f && f !== kind) continue;
+      if (kind === 'milk') { MILK_PRESETS.forEach((n, i) => { if (!terms.length || match(`milkdrop ${n}`.toLowerCase())) out.push(milkClip(i)); }); continue; }
+      if (!terms.length || match(`${g.title} ${g.sub}`.toLowerCase())) out.push(genClip(g));
+    }
   } else if (state.tab === 'stick' && state.library) {
     const lib = state.library;
     let paths = null;
@@ -828,6 +1255,13 @@ function currentClips() {
 // one per turn of the event loop so the first visit to the tab does not stall on ten shaders.
 const genThumbs = {};
 const genClip = (g) => ({ key: 'gen:' + g.id, source: 'gen', gen: g.id, title: g.title, sub: g.sub, thumb: '' });
+// A MilkDrop preset as a library card: its picture was drawn ahead of time (tests/milk_thumbs.py), since drawing it here would take the whole library
+const milkClip = (i) => ({ key: 'gen:milkdrop:' + i, source: 'gen', gen: 'milkdrop', preset: i, title: MILK_PRESETS[i], sub: 'MilkDrop preset', thumb: new URL(`vendor/butterchurn/thumbs/${i}.jpg`, location.href).href });
+function setMilkPreset(name, i) {
+  const input = $('[data-param=g_mPreset]', deckEls[name]);
+  if (input) setInput(input, i);
+  setParam(name, 'g_mPreset', i); state.decks[name].milkAt = Date.now();
+}
 function genThumb(id) {
   if (!(id in genThumbs)) { try { genThumbs[id] = preview.genThumb(id); } catch (e) { console.warn('generator thumbnail failed', id, e); genThumbs[id] = ''; } }
   return genThumbs[id];
@@ -956,7 +1390,7 @@ function card(c) {
   const canKeep = !c.blocked && !!(state.proxy && state.proxy.keep && !state.serverLost && !c.gen && /^https?:/.test(c.url || '') && (!local || local.cached));
   const keepBtn = canKeep ? `<button class="keep" title="${local ? 'In the cache for now. Keep: move it into the clips folder for good' : 'Keep: download it into the clips folder for good'}">${ICON_KEEP}</button>` : '';
   el.innerHTML = `
-    <img loading="lazy" src="${local ? '' : ((c.gen ? genThumbs[c.gen] : c.thumb) || '')}" alt="">
+    <img loading="lazy" src="${local ? '' : ((c.gen && !c.thumb ? genThumbs[c.gen] : c.thumb) || '')}" alt="">
     ${local ? '<span class="local">stick</span>' : ''}${c.blocked ? `<span class="blocked-note">${escapeHtml(c.blocked)} · cannot play</span>` : ''}
     <div class="actions"><div class="decks"><button data-deck="A" ${off || 'title="Load to deck A"'}>A</button><button data-deck="B" ${off || 'title="Load to deck B"'}>B</button></div><div class="extra">${local ? `<button class="star${starred ? ' on' : ''}" title="Starred collection on the stick">${ICON_STAR}</button>` : ''}${keepBtn}</div></div>
     <div class="meta"><div class="name">${escapeHtml(c.source === 'destockd' ? c.film : c.title)}</div><div class="sub">${escapeHtml(sub)}</div></div>`;
@@ -1411,7 +1845,7 @@ const fx = { shown: false, open: null, A: { on: 'deck', at: { deck: 0, master: 0
 function fxList(side) {
   // deck B's list starts with how it is laid over A: the blend dropdown above its sliders
   const all = fx[side].on === 'master' ? $$('.master-params [data-master]') : [...$$('.transport [data-param=blend]', deckEls[side]), ...$$('.params [data-param]', deckEls[side])];
-  return all.filter((el) => (el.type === 'range' || el.tagName === 'SELECT') && el.dataset.master !== 'scale' && !el.disabled && el.offsetParent && !el.closest('label.off'));
+  return all.filter((el) => (el.type === 'range' || el.type === 'color' || el.tagName === 'SELECT') && el.dataset.master !== 'scale' && !el.disabled && el.offsetParent && !el.closest('label.off'));
 }
 const FX_MARKS = ['fx1-A', 'fx2-A', 'fx1-B', 'fx2-B'];
 function paintFx(scroll) {
@@ -1440,7 +1874,18 @@ function fxSteps(el, ticks) {
   g.n -= steps * FX_CLICKS; fxGather.set(el, g);
   return steps;
 }
+// A colour under the knob: the knob turns its hue, three degrees a tick (a grey is given colour first, or there is nothing to turn).
+function turnHue(hex, deg) {
+  const n = parseInt(hex.slice(1), 16) || 0, r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let h = d === 0 ? 0 : mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4, s = mx ? d / mx : 0, v = mx;
+  if (s < 0.08) { s = 0.8; v = Math.max(v, 0.6); }
+  h = ((h * 60 + deg) % 360 + 360) % 360 / 60;
+  const f = (k) => { const t = (k + h) % 6; return Math.round(255 * (v - v * s * Math.max(0, Math.min(t, 4 - t, 1)))); };
+  return '#' + [f(5), f(3), f(1)].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
 function fxNudge(el, ticks, gain = 1, fine = false) {
+  if (el.type === 'color') { el.value = turnHue(el.value, ticks * (fine ? 0.6 : 3 * gain)); el.dispatchEvent(new Event('input', { bubbles: true })); return; }
   if (el.tagName === 'SELECT') {
     const i = Math.max(0, Math.min(el.options.length - 1, el.selectedIndex + fxSteps(el, ticks)));
     if (i === el.selectedIndex) return;
@@ -1549,19 +1994,20 @@ function fxPress(side) {
   const f = fx[side], el = fxList(side)[f.at[f.on]];
   if (!el) return;
   if (el.tagName === 'SELECT') { fxOpen(side, el); return; }
+  if (el.dataset.steps === '0,1') { el.value = el.value === '1' ? '0' : '1'; el.dispatchEvent(new Event('input', { bubbles: true })); paintFx(side); return; }      // a switch: the press flips it
   const rest = el.defaultValue !== '' ? el.defaultValue : String((parseFloat(el.min || 0) + parseFloat(el.max || 100)) / 2);
   if (el.value !== rest) { el.value = rest; el.dispatchEvent(new Event('input', { bubbles: true })); }
   paintFx(side);
 }
 function fxTarget(side) { fxClose(); fx.shown = true; fx[side].on = fx[side].on === 'master' ? 'deck' : 'master'; paintFx(side); }
 setInterval(() => { if (fx.shown) paintFx(); }, 700);          // sliders come and go (a generator loaded, a look greyed out)
-window.vjFx = { state: fx, list: (side) => fxList(side).map((el) => el.dataset.param || el.dataset.master) };      // for tests
+window.vjFx = { state: fx, list: (side) => fxList(side).map((el) => el.dataset.param || el.dataset.master), nudge: (side, key, ticks) => fxNudge(fxList(side).find((el) => el.dataset.param === key), ticks), turnHue };      // for tests
 
 const midiDevices = [];          // device files loaded at boot (midi/*.json)
 const midi = createMidi({
   devices: midiDevices,
   getParam: (d, k) => state.decks[d].params[k],
-  setParam: (d, k, v) => { const input = $(`[data-param=${k}]`, deckEls[d]); if (input) setInput(input, v); setParam(d, k, v); },
+  setParam: (d, k, v) => { const input = $(`[data-param=${k}]`, deckEls[d]); if (input) setInput(input, v); setParam(d, k, v); sceneTouched(); },
   paramRange, masterRange,
   fx: fxTurn, fxPress, fxTarget,
   tap: () => tapTempo(),
@@ -1570,7 +2016,8 @@ const midi = createMidi({
   unmapped: (msg, ch, num) => { log.info('midi.unmapped', `${msg} ${num} on channel ${ch}`); midiPill.textContent = `unmapped ${msg} ${num}`; },
   fxOnMaster: (d) => fx[d].on === 'master',
   getMaster: (k) => state.master[k],
-  setMaster: (k, v) => { const input = $(`[data-master=${k}]`); if (input) setInput(input, v); setMaster(k, v); },
+  setMaster: (k, v) => { const input = $(`[data-master=${k}]`); if (input) setInput(input, v); setMaster(k, v); if (k !== 'crossfade') sceneTouched(); },
+  scene: (i) => recallScene(i),
   command: (cmd, d) => command(cmd === 'playpause' ? (state.decks[d].playing ? 'pause' : 'play') : cmd, d),
   // the jog adds to where the last tick left it; the player's own report of its time is a moment old, and
   // adding to that made the picture crawl or jump back while the wheel was turning
@@ -1787,6 +2234,10 @@ function escapeHtml(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&am
     state.skipSegments = saved.skipSegments !== false;
     if (saved.show) state.show = { ...state.show, ...saved.show };
     if (saved.mods) state.mods = saved.mods;
+    if (saved.auto) state.auto = { ...state.auto, ...saved.auto };
+    if (saved.scenes) state.scenes = cleanScenes(saved.scenes);
+    if (saved.sceneScope) state.sceneScope = { ...state.sceneScope, ...saved.sceneScope };
+    if (saved.fit) state.fit = cleanFit({ ...saved.fit, grid: false });
     if (saved.sound) state.sound = { ...state.sound, ...saved.sound, on: false };          // listening starts with a click: a page may not open the microphone unasked
   }
   $('#show-enabled').checked = state.show.enabled; $('#show-idle').value = state.show.idle; $('#show-preview').checked = state.show.preview;
@@ -1797,4 +2248,5 @@ function escapeHtml(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&am
     await restoreLibrary();
     if (!state.playerHasState) await loadPreviews(true);
   }, 800);
+  setTimeout(loadServerScenes, 6000);          // late and once: asked for at start-up it held the previews back after a reload
 })();

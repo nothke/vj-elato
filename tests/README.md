@@ -16,15 +16,16 @@ Scenarios:
 - **smoke** – cards render without overlapping, the tabs find each other, a local clip
   plays on WebGL, a Destockd stream falls back to the CSS layer, deck and master effects
   change the picture, the TV set slides, rolls and breaks up a paused picture, the VHS
-  tape, the CRT tube with its tube types and colour fringes, and the feedback blur, vanishing point and key each change it, and a
-  reset leaves it untouched, each of the 26 deck looks (palette, edges, halftone … colour cast)
+  tape, its detail rim on its own, the camera smear on a brightened picture, the CRT tube with its tube types and colour fringes, and the feedback blur, vanishing point and key each change it, and a
+  reset leaves it untouched, each of the 32 deck looks (palette, edges, halftone … displace), the three cross effects (the other deck pushes, cuts and tints this one, with its own effects on; greyed out while the other deck is empty or a stream), the Generators filter (built in, MilkDrop, ISF), MilkDrop (a card and a ready-made still per preset, a card on a deck that shows MilkDrop only changes the preset, its library is fetched only when picked, it draws and moves on the player, another preset is another picture, the controller does not load it, and a deck that loads something else lets it go), the transition mosh (a still picture carried along by the other deck's movement, holding still when that deck stops), bloom (the picture goes on pouring after the other deck has stopped) and melt (by the deck's own movement, usable beside a stream)
   changes it and leaves it untouched at zero, LED wall and halftone layer, strobe blinks, four taps set the tempo and the strobe tied to it blinks by the beat, the crossfader is linear, reset fx resets,
-  the generators tab lists the seventeen generators and the thirteen made from ISF shaders with thumbnails, every ISF one draws and answers its first slider, each draws a moving picture, a paused one holds still and
+  the generators tab lists the seventeen generators and the thirteen made from ISF shaders with thumbnails, every ISF one draws and answers its first slider, a generator's settings show as rows (colour, switch, choice, point) that change the picture and sit in the knobs' list, a knob on a colour turns its hue, each draws a moving picture, a paused one holds still and
   answers its slider and a deck look, the text generator draws what is typed, the preview's CSS videos are cut off at
   the output pane, and a second player window is named on the pill.
 - **many_streams.py** (its own script, `python tests/many_streams.py`) – six long videos play through the proxy until the
   browser stops reading ahead, then two more are asked for: they must become playable and the server must still answer
   at once. Needs ffmpeg: it makes a two-minute, 60 MB video for the run and deletes it afterwards (or pass `--big`).
+  Also in smoke: random fx throws two to four effects, bypass shows the deck plain while the sliders stay, the master's bypass.
 - **reload** – reloading the controller restores clips and settings, leaves the player
   playing and resumes the previews in sync; reloading the player resumes where it was.
 - **crop** – the 4:3 bars button trims the pillarbox so cover differs from contain.
@@ -47,6 +48,18 @@ Scenarios:
 - **picture** – a link to a picture in the URL tab loads as a still on WebGL, shows in the preview, takes a deck look,
   has no scrub bar, a reloaded player gets it back, and an animated GIF plays its frames and holds on pause.
 - **scrub** – dragging the scrub bar keeps a picture on screen, playing or paused, and ends where the bar was let go.
+- **scenes** – a look stored with Shift-click comes back whole on a click (effects, master, what follows the sound),
+  opacity left alone; the scope switches; a moved slider unlights the slot; store and undo store; a name, Alt with a
+  number, the scenes in the library folder and after a reload; clear.
+- **autopilot** (also) – each kind of change asked for in turn with a tempo of 120: a fade starts on a bar line and
+  lasts whole beats, a blend fade puts a mode on deck B and takes it off, a mosh fade holds the outgoing deck and lets
+  go, a cut goes over at once on the bar line.
+- **autopilot** – its pool without a library is generators of every kind and no test card; switched on it fills both
+  decks, fades to and fro, throws effects and leaves the master alone; tapping the tempo leaves it running, a hand on a
+  deck switches it off.
+- **fit** – a corner pulled inwards warps the player's whole output, the grid shows, arrow keys nudge a corner and
+  leave the crossfader alone, a corner dragged on the output reaches the controller, ellipse and trim cut the picture,
+  and the fit survives reloads of both pages.
 - **sound** – a slider set to follow the bass moves the player's picture while bass levels arrive and not in silence,
   the slider itself stays; one following the tempo pulses without sound; the right-click chooser; listening for real
   with Chrome's stand-in input. Following: steady beats set the tempo and the place of the beat, double stays double,

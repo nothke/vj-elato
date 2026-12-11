@@ -32,6 +32,7 @@ const DECK_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv; out vec4 o;
 uniform sampler2D tex;
+uniform sampler2D otherTex;   // the other deck as it was last drawn, its own effects on it: what the cross effects read
 uniform vec2 texSize, outSize;
 uniform float fitCover, zoom, saturate, contrast, brightness, time;
 uniform vec2 crop;          // fraction trimmed from each side (x) and top/bottom (y): 0.125 removes 4:3 pillarbox bars
@@ -51,6 +52,15 @@ uniform vec2 crop;          // fraction trimmed from each side (x) and top/botto
 //   glass, rim  the picture's brightness taken as relief: refracted through it; lit from the side
 //   relief      embossed like pressed metal: each scanline loses its slow brightness, the rest is overdriven over grey
 //   colorCast   a coloured gel, the slider picks the colour
+//   drift       the three colours come apart and wander, each its own way
+//   bump        a lens wandering over the picture: above zero it magnifies, below zero it pinches
+//   hatch       drawn in pen: the darker a place, the more directions of hatching cross it
+//   tiles       cut into tiles that swap places, dealt anew every second
+//   lens        a smeared lens: light blooms through the smudges, the rest hazes over
+//   displace    pushed about by its own brightness: above zero sideways, below zero up and down
+//   crossPush, crossKey, crossTint   the other deck acting on this one: its brightness and colour push this picture
+//               about; this picture shows only where the other is bright (below zero: where it is dark); this
+//               picture takes the other's colour and keeps its own brightness
 /*LOOKS*/
 
 // 5x5 glyphs, sparse to dense: space . : - + = o % @ #  (bit = row * 5 + column, row 0 on top)
@@ -205,6 +215,11 @@ void main() {
     float k = fisheye > 0.0 ? fisheye * 4.0 : fisheye * 0.8;
     d *= (1.0 + k * dot(d, d)) / (1.0 + k * 0.25);
   }
+  if (bump != 0.0) {                // a lens a third of the picture wide, drifting round it on a slow loop
+    vec2 at = vec2(0.3 * ca * sin(time * 0.31), 0.25 * sin(time * 0.47 + 1.3)), q = d - at;
+    float r = length(q) / 0.34;
+    if (r < 1.0) { float k = 1.0 - r * r; d = at + q * (1.0 - bump * 0.75 * k * k); }
+  }
   if (spiral != 0.0) {              // wrung around the middle, the rim held still
     float k = max(0.0, 1.0 - length(d) / 0.9);
     float a = spiral * 6.0 * k * k, sn = sin(a), cs = cos(a);
@@ -226,6 +241,15 @@ void main() {
   uv = d / vec2(ca, 1.0) + 0.5;
   if (mirror == 1 || mirror == 3) uv.x = 0.5 - abs(uv.x - 0.5);
   if (mirror == 2 || mirror == 3) uv.y = 0.5 - abs(uv.y - 0.5);
+  if (tiles > 0.0) {                // a grid of tiles; some of them, more as the slider rises, show another tile's piece, a few of those flipped
+    float n = floor(mix(3.0, 9.0, tiles)), tick = floor(time);
+    vec2 cells = vec2(n, max(2.0, floor(n / ca + 0.5))), id = floor(uv * cells), f = fract(uv * cells);
+    if (hash(id + tick * 13.7) < 0.25 + 0.6 * tiles) {
+      vec2 to = floor(vec2(hash(id + tick + 3.1), hash(id + tick + 9.4)) * cells);
+      if (hash(id + tick + 5.0) < 0.3) f.x = 1.0 - f.x;
+      uv = (to + f) / cells;
+    }
+  }
   if (pixelate > 0.0) {
     float n = mix(400.0, 8.0, pixelate);
     vec2 cells = vec2(n, n / ca);
@@ -236,6 +260,15 @@ void main() {
   if ((ca > ta) != (fitCover > 0.5)) s.x = ca / ta; else s.y = ta / ca;
   vec2 t = (uv - 0.5) * s + 0.5;
 
+  vec4 oth = vec4(0.0);
+  if (crossPush != 0.0 || crossKey != 0.0 || crossTint > 0.0) oth = textureLod(otherTex, vUv, 0.0);   // the other deck at this place on the screen
+  if (crossPush != 0.0) {           // sideways by how bright the other deck is here, up and down by how warm or cold; nothing where it is empty
+    t += vec2((luma(oth.rgb) - 0.5) / ta, (oth.r - oth.b) * 0.6) * oth.a * crossPush * 0.3;
+  }
+  if (displace != 0.0) {            // every point is read from a little way off, further the brighter or darker it is than mid-grey
+    float lum = luma(sampleTex(t).rgb) - 0.5;
+    t += (displace > 0.0 ? vec2(1.0 / ta, 0.0) : vec2(0.0, 1.0)) * lum * displace * 0.25;
+  }
   vec2 glassG = vec2(0.0);
   if (glass > 0.0) {                // the picture seen through glass shaped like itself: each point is read a little down its own slope
     glassG = slopeAt(t, 0.012 * vec2(1.0 / ta, 1.0), 3.0);
@@ -279,6 +312,12 @@ void main() {
     c.r = sampleTex(t + sh).r;
     c.b = sampleTex(t - sh).b;
   }
+  if (drift > 0.0) {                // red and blue leave green behind and wander, with a lurch now and then
+    float tk = time * 0.9, kick = 1.0 + 2.5 * step(0.82, hash(vec2(floor(time * 6.0), 5.0)));
+    vec2 k = vec2(0.09 / ta, 0.05) * drift * kick;
+    c.r = sampleTex(t + (noise2(vec2(tk, 3.0)) - 0.5) * k).r;
+    c.b = sampleTex(t + (noise2(vec2(tk + 40.0, 9.0)) - 0.5) * k).b;
+  }
   if (blur > 0.0) {
     vec2 r = blur * 2.0 / outSize * s;          // output pixels -> picture uv, through the fit scale
     vec4 acc = vec4(0.0);
@@ -292,8 +331,21 @@ void main() {
   col = (col - 0.5) * contrast + 0.5;
   float l = luma(col);
   col = mix(vec3(l), col, saturate);
-  if (glow > 0.0 || rays > 0.0) {
+  if (glow > 0.0 || rays > 0.0 || lens > 0.0) {
     vec3 light = vec3(0.0);
+    if (lens > 0.0) {                 // smudges fixed to the screen, large and small: only through them does the light bloom, wide and soft
+      vec2 q = vUv * vec2(ca, 1.0), rad = 0.1 * vec2(1.0 / ta, 1.0);
+      float dirt = 0.0;               // seven round smears, each with its own place, size and thickness
+      for (float i = 0.0; i < 7.0; i++) {
+        float rr = 0.12 + 0.2 * hash(vec2(i, 4.1));
+        dirt += smoothstep(rr, rr * 0.35, length(q - vec2(hash(vec2(i, 1.3)) * ca, hash(vec2(i, 7.9))))) * (0.5 + 0.5 * hash(vec2(i, 2.2)));
+      }
+      vec3 acc = vec3(0.0);
+      float turn = hash(scr) * 6.2832, sn = sin(turn), cs = cos(turn);          // the ring of taps turned differently at every pixel: grain instead of blocks
+      for (int i = 0; i < 12; i++) acc += lightAt(t + mat2(cs, -sn, sn, cs) * TAPS[i] * rad * (0.6 + 0.8 * hash(scr + float(i))), 3.0, 0.35);
+      light += acc / 12.0 * dirt * 2.2 * lens;
+      col = mix(col, col * 0.85 + 0.12, 0.5 * lens);          // and a haze over everything
+    }
     if (glow > 0.0) {                 // bright areas bleed: a ring of soft taps near, a second one further out
       vec2 rad = (0.012 + 0.05 * glow) * vec2(1.0 / ta, 1.0);
       vec3 acc = vec3(0.0);
@@ -358,6 +410,17 @@ void main() {
     print += fine * 0.12 * (1.0 - 0.6 * paper);            // toner dust, stronger in the blacks
     col = mix(col, print, smoothstep(0.0, 0.12, photocopy));
   }
+  if (hatch > 0.0) {
+    // Pen on paper: four sets of diagonal lines, two each way, the second of each pair between the
+    // lines of the first. Light places get none, then one set after the other comes in as it darkens.
+    float sp = mix(5.0, 14.0, hatch) * k720, y = luma(col), aa = 1.2 / sp;
+    float u1 = (scr.x + scr.y) / sp, u2 = (scr.x - scr.y) / sp;
+    vec4 a = abs(fract(vec4(u1, u2, u1 + 0.5, u2 + 0.5)) - 0.5);
+    vec4 on = 1.0 - smoothstep(vec4(0.13), vec4(0.13 + aa), a);
+    vec4 need = smoothstep(vec4(0.82, 0.6, 0.4, 0.22) + 0.05, vec4(0.82, 0.6, 0.4, 0.22) - 0.05, vec4(y));
+    float ink = max(max(on.x * need.x, on.y * need.y), max(on.z * need.z, on.w * need.w));
+    col = mix(col, mix(vec3(0.95, 0.93, 0.88), vec3(0.08, 0.07, 0.1), ink), smoothstep(0.0, 0.15, hatch));
+  }
   if (edges > 0) {                  // brightness gradient over a 3-pixel cross
     vec2 e = 1.5 / outSize * s;
     vec2 g = vec2(luma(sampleTex(t + vec2(e.x, 0.0)).rgb) - luma(sampleTex(t - vec2(e.x, 0.0)).rgb),
@@ -410,7 +473,56 @@ void main() {
   }
   if (grain > 0.0) col += (hash(scr + floor(time * 24.0) * 7.31) - 0.5) * 0.6 * grain;
   col = mix(col, 1.0 - col, invert);
-  o = vec4(clamp(col, 0.0, 1.0), 1.0);
+  if (crossTint > 0.0) {            // the other deck's colour at this deck's brightness
+    float lo = luma(oth.rgb);
+    col = mix(col, clamp(oth.rgb / max(lo, 0.04) * luma(col), 0.0, 1.0), crossTint * oth.a);
+  }
+  float keep = 1.0;
+  if (crossKey != 0.0) {            // cut to the other deck's shape: the further the slider, the brighter (or darker) the other has to be for this one to show
+    float lo = luma(oth.rgb) * oth.a, level = abs(crossKey) * 0.9;
+    keep = smoothstep(level - 0.1, level + 0.1, crossKey > 0.0 ? lo : 1.0 - lo);
+  }
+  o = vec4(clamp(col, 0.0, 1.0), keep);
+}`;
+
+// Transition mosh: a deck's picture stops being renewed and is carried along by the OTHER deck's
+// movement, the way a video file with its clean frames cut out shows the old picture performing
+// the new footage's motion. A browser gives no way into the decoder for the real motion vectors,
+// so the movement is estimated from the other deck's last two pictures, coarsely, a cell at a
+// time: where brightness changed on a slope, the picture slid along that slope by change over
+// steepness. That is crude (it knows only movement across an edge, and only small steps), and
+// its mistakes, piling up frame after frame in square blocks, are what the effect looks like.
+// Two more of the same family: melt, where the movement is the deck's own (crossMoshBy 'self'), and
+// bloom, where the map of movement is no longer measured anew, so the last movement is applied
+// over and over and the picture pours one way (crossMoshBloom).
+const MOSH_REACH = '0.05';          // the furthest a block is moved in one frame, as a share of the picture
+const FLOW_FRAG = `#version 300 es
+precision highp float;
+in vec2 vUv; out vec4 o;
+uniform sampler2D now, before;      // the other deck's finished picture, the latest and the one before it
+uniform vec2 cells;                 // the size of the map being drawn: one texel is one cell
+float lum(sampler2D s, vec2 t) { vec4 c = textureLod(s, t, 0.0); return dot(c.rgb, vec3(0.299, 0.587, 0.114)) * c.a; }
+void main() {
+  vec2 d = 1.0 / cells;
+  // brightness at the middle of the cell and at four places round it, now and before
+  float n0 = lum(now, vUv), nR = lum(now, vUv + vec2(d.x, 0.0)), nL = lum(now, vUv - vec2(d.x, 0.0)), nU = lum(now, vUv + vec2(0.0, d.y)), nD = lum(now, vUv - vec2(0.0, d.y));
+  float b0 = lum(before, vUv), bR = lum(before, vUv + vec2(d.x, 0.0)), bL = lum(before, vUv - vec2(d.x, 0.0)), bU = lum(before, vUv + vec2(0.0, d.y)), bD = lum(before, vUv - vec2(0.0, d.y));
+  float change = ((n0 + nR + nL + nU + nD) - (b0 + bR + bL + bU + bD)) / 5.0;
+  vec2 slope = 0.25 * vec2((nR - nL) + (bR - bL), (nU - nD) + (bU - bD)) / d;          // brightness per picture width / height
+  vec2 v = clamp(-change * slope / (dot(slope, slope) + 4.0), -${MOSH_REACH}, ${MOSH_REACH});   // the 4 keeps flat areas, where nothing can be told, still
+  o = vec4((v / ${MOSH_REACH} * 127.0 + 128.0) / 255.0, 0.0, 1.0);          // as bytes round 128: no movement is then stored exactly, and a still picture stays still
+}`;
+const MOSH_FRAG = `#version 300 es
+precision highp float;
+in vec2 vUv; out vec4 o;
+uniform sampler2D held, fresh, flow;   // the picture being carried; this deck as it would be drawn now; FLOW_FRAG's map
+uniform vec2 blocks;                   // how many blocks the picture is moved in
+uniform float leak;                    // the share of the fresh picture let through each frame: 1 starts anew, 0 never renews
+uniform float push;
+void main() {
+  vec2 cell = (floor(vUv * blocks) + 0.5) / blocks;                                  // every pixel of a block moves alike
+  vec2 v = (textureLod(flow, cell, 0.0).rg * 255.0 - 128.0) / 127.0 * ${MOSH_REACH} * push;
+  o = mix(textureLod(held, clamp(vUv - v, 0.0, 1.0), 0.0), textureLod(fresh, vUv, 0.0), leak);
 }`;
 
 // The deck shader is compiled in variants. Direct3D evaluates much of a look's code even while its
@@ -421,7 +533,7 @@ void main() {
 const DECK_LOOKS = {
   float: ['rotate', 'hue', 'invert', 'pixelate', 'rgbShift', 'posterize', 'threshold', 'blur', 'halftone', 'dither', 'ledWall', 'ripple',
     'spiral', 'glitch', 'ascii', 'riso', 'warp', 'stretchGrid', 'interference', 'grain', 'fisheye', 'radialBlur', 'stretch', 'lumalines',
-    'scanMod', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast', 'relief'],
+    'scanMod', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast', 'relief', 'drift', 'bump', 'hatch', 'tiles', 'lens', 'displace', 'crossPush', 'crossKey', 'crossTint'],
   int: ['mirror', 'kaleido', 'palette', 'edges'],
 };
 const LOOK_NAMES = [...DECK_LOOKS.float, ...DECK_LOOKS.int];
@@ -721,6 +833,55 @@ void main() {
   o = c * gain;
 }`;
 
+// The camera: an early CCD video camera's column smear, written from measurements of 1990s
+// night footage. A sensor of that time leaks
+// charge down the whole column a strong light sits in, so every light draws a faint line from
+// the top of the picture to the bottom. Three passes: what is bright enough to leak, in an eighth of the
+// size (each tap thresholded before it is averaged, or small lights would vanish); that added
+// up down each column into one row; and the picture with the row laid over it, each colour then
+// clipping on its own, so a blue light goes blue, cyan, white.
+const CAM_BRIGHT_FRAG = `#version 300 es
+precision highp float;
+in vec2 vUv; out vec4 o;
+uniform sampler2D tex;      // the mixed picture, premultiplied
+uniform vec2 texel;         // one pixel of it
+uniform float smear;        // the slider: the further up, the less bright a thing has to be to leak (film clips seldom reach white)
+void main() {
+  float level = 0.85 - 0.35 * smear;
+  vec3 sum = vec3(0.0);
+  for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
+    vec3 c = texture(tex, vUv + (vec2(float(i), float(j)) - 1.5) * 2.0 * texel).rgb;
+    float over = clamp((max(c.r, max(c.g, c.b)) - level) / 0.2, 0.0, 1.0);
+    sum += c * over * over;
+  }
+  o = vec4(sum / 16.0, 1.0);
+}`;
+const CAM_COLUMN_FRAG = `#version 300 es
+precision highp float;
+in vec2 vUv; out vec4 o;
+uniform sampler2D tex;      // CAM_BRIGHT_FRAG's picture
+void main() {
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < 64; i++) sum += texture(tex, vec2(vUv.x, (float(i) + 0.5) / 64.0)).rgb;
+  o = vec4(sqrt(sum / 64.0), 1.0);      // root: a small light is a small number, and the target has 8 bits
+}`;
+const CAM_FRAG = `#version 300 es
+precision highp float;
+in vec2 vUv; out vec4 o;
+uniform sampler2D tex, cols;      // the mixed picture; CAM_COLUMN_FRAG's row
+uniform float smear;
+void main() {
+  vec4 c = texture(tex, vUv);
+  vec3 leak = texture(cols, vec2(vUv.x, 0.5)).rgb;
+  leak *= leak;
+  float y = dot(leak, vec3(0.299, 0.587, 0.114));
+  // strong for a single light, levelling off where much of the column is bright: a bright picture keeps its shape
+  vec3 rgb = c.rgb + mix(leak, vec3(y), 0.5) * (2.0 * smear / (1.0 + 8.0 * y));
+  vec3 e = max(rgb - 0.8, 0.0);
+  rgb = min(rgb, 0.8) + 0.2 * (1.0 - exp(-e * 12.0));
+  o = vec4(rgb, max(c.a, max(rgb.r, max(rgb.g, rgb.b))));
+}`;
+
 // A worn VHS tape, drawn rather than simulated (NTSCRT's VCR stage records and plays
 // a real FM signal, which is far too heavy for live use): soft luma, colour smeared,
 // late and a line low, tape noise, line jitter, dropouts, the head-switching lines
@@ -732,6 +893,7 @@ precision highp int;
 in vec2 vUv; out vec4 o;
 uniform sampler2D tex;      // the mixed picture, premultiplied
 uniform float vhs, track, time;
+uniform float detail;       // the camera's detail circuit: a bright rim beside dark edges; works without the tape too
 uniform uint field;
 
 const float LINES = 240.0;
@@ -771,6 +933,15 @@ void main() {
   vec4 c0 = pic(uv);
   vec2 lw = vec2(vhs * 1.5 * px.x, 0.0);
   float Y = dot((c0.rgb * 2.0 + pic(uv - lw).rgb + pic(uv + lw).rgb) * 0.25, TO_Y);
+  // Detail: measured on 1990s camera footage, the rim is a third of the step and about 1.2 % of
+  // the width wide, with a faint echo further in; its dark side is weaker.
+  if (detail > 0.0) {
+    vec2 dw = vec2(0.006, 0.0);
+    float n1 = (dot(pic(uv - dw).rgb, TO_Y) + dot(pic(uv + dw).rgb, TO_Y)) * 0.5;
+    float n2 = (dot(pic(uv - dw * 2.0).rgb, TO_Y) + dot(pic(uv + dw * 2.0).rgb, TO_Y)) * 0.5;
+    float edge = detail * (0.9 * (Y - n1) + 0.3 * (n2 - n1));
+    Y = max(Y + (edge < 0.0 ? edge * 0.6 : edge), 0.0);
+  }
   vec2 iq = vec2(0.0);
   for (int i = 0; i < 5; i++) {
     vec3 s = pic(uv + vec2((float(i) - 3.0) * vhs * 5.0 * px.x, vhs * px.y)).rgb;
@@ -896,7 +1067,9 @@ export function createRenderer(canvas) {
   const mixProg = program(MIX_FRAG), outProg = program(OUT_FRAG), baseDeck = program(deckFrag(new Set()));
   const item = (frag, warm) => ({ frag, warm: !!warm, prog: null, job: null, failed: false });
   const fullDeck = item(() => deckFrag(null), true), vhsItem = item(() => VHS_FRAG, true), tvItem = item(() => TV_FRAG, true);
-  const later = [fullDeck, vhsItem, tvItem];
+  const camItems = [item(() => CAM_BRIGHT_FRAG, true), item(() => CAM_COLUMN_FRAG, true), item(() => CAM_FRAG, true)];
+  const moshItems = [item(() => FLOW_FRAG, true), item(() => MOSH_FRAG, true)];
+  const later = [fullDeck, vhsItem, tvItem, ...camItems, ...moshItems];
   let compiling = null, scrap = null;
   function want(it, urgent) {
     if (it.prog || it.failed || it === compiling || later.includes(it)) return;
@@ -1061,6 +1234,16 @@ void main() { float a = (1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross))) * alph
     // the same under the names an ISF generator's wrapper uses (a shader from elsewhere may well have a "size" or an "a" of its own)
     gl.uniform2f(u.vjSize, fbo.w, fbo.h); gl.uniform1f(u.vjTime, g.time);
     gl.uniform1f(u.vjA, g.a ?? 0.5); gl.uniform1f(u.vjB, g.b ?? 0.5); gl.uniform1f(u.vjC, g.c ?? 0.5);
+    // the generator's further settings (generators.js `extra`), each a uniform of its own name: g.x holds the values, its rest otherwise
+    for (const e of GEN_BY_ID[g.id].extra || []) {
+      const v = g.x && g.x[e.key] !== undefined ? g.x[e.key] : e.default, at = u[e.key];
+      if (at == null) continue;
+      if (e.type === 'float') gl.uniform1f(at, Number(v) || 0);
+      else if (e.type === 'bool') gl.uniform1i(at, v ? 1 : 0);
+      else if (e.type === 'long') gl.uniform1i(at, Number(v) | 0);
+      else if (e.type === 'point') gl.uniform2f(at, Number(v[0]) || 0, Number(v[1]) || 0);
+      else if (e.type === 'color') { const n = parseInt(String(v).slice(1), 16) || 0; gl.uniform4f(at, (n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255, 1); }
+    }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     return true;
   }
@@ -1076,7 +1259,7 @@ void main() { float a = (1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross))) * alph
     return out;
   }
 
-  let W = 0, H = 0, deckFbo = null, ping = null, pingIndex = 0, tvFbo = null, vhsFbo = null;
+  let W = 0, H = 0, deckFbo = null, ping = null, pingIndex = 0, tvFbo = null, vhsFbo = null, camFbo = null, camBright = null, camCols = null;
   // Internal render size (the framebuffers). The canvas itself may be larger
   // or smaller; panes are scaled on blit.
   function resize(w, h) {
@@ -1088,6 +1271,9 @@ void main() { float a = (1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross))) * alph
     ping = [target(w, h), target(w, h)];
     tvFbo = target(w, h);
     vhsFbo = target(w, h);
+    camFbo = target(w, h);
+    camBright = target(Math.max(2, Math.ceil(w / 8)), Math.max(2, Math.ceil(h / 8)));
+    camCols = target(Math.max(2, Math.ceil(w / 8)), 1);
   }
   function setCanvasSize(w, h) {
     w = Math.max(2, Math.round(w)); h = Math.max(2, Math.round(h));
@@ -1175,7 +1361,7 @@ void main() { float a = (1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross))) * alph
     const src = gen ? genTex : videoTex[name];
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src); gl.uniform1i(u.tex, 0);
     // glow, light rays, glass and rim light read small mip levels of the picture: build them, this frame's, while one is on
-    const mips = (params.glow || 0) > 0 || (params.rays || 0) > 0 || (params.glass || 0) > 0 || (params.rim || 0) > 0;
+    const mips = (params.glow || 0) > 0 || (params.rays || 0) > 0 || (params.glass || 0) > 0 || (params.rim || 0) > 0 || (params.lens || 0) > 0;
     if (mips !== !!src._mips) { gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); src._mips = mips; }
     if (mips) gl.generateMipmap(gl.TEXTURE_2D);
     if (gen) gl.uniform2f(u.texSize, W, H); else gl.uniform2f(u.texSize, videoSize[name][0], videoSize[name][1]);
@@ -1206,9 +1392,61 @@ void main() { float a = (1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross))) * alph
     gl.uniform1f(u.glitch, params.glitch || 0);
     gl.uniform1i(u.palette, params.palette || 0);
     gl.uniform1i(u.edges, params.edges || 0);
-    for (const k of ['ascii', 'riso', 'warp', 'stretchGrid', 'interference', 'grain', 'radialBlur', 'stretch', 'lumalines', 'scanMod', 'fisheye', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast', 'relief']) gl.uniform1f(u[k], params[k] || 0);
+    for (const k of ['ascii', 'riso', 'warp', 'stretchGrid', 'interference', 'grain', 'radialBlur', 'stretch', 'lumalines', 'scanMod', 'fisheye', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast', 'relief', 'drift', 'bump', 'hatch', 'tiles', 'lens', 'displace', 'crossPush', 'crossKey', 'crossTint']) gl.uniform1f(u[k], params[k] || 0);
+    // the other deck's finished picture, for the cross effects: this frame's when that deck was drawn first (A before B), else the last one's
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, deckOut[name === 'A' ? 'B' : 'A'] || deckFbo[name === 'A' ? 'B' : 'A'].t); gl.uniform1i(u.otherTex, 1);
+    gl.activeTexture(gl.TEXTURE0);
     gl.uniform1f(u.time, time % 3600);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  // What a deck hands on to the mix, the panes and the other deck's cross effects: its framebuffer's
+  // picture, or, while it is being moshed, the picture that is carried along instead.
+  const deckOut = { A: null, B: null };
+  // The mosh's own pictures, made when first needed and anew when the size changes: per deck the
+  // other deck's picture of a frame ago (`before`), the map of its movement (`flow`), and two
+  // pictures to carry one into the other (`held`).
+  let mosh = null;
+  const FLOW_W = 96, FLOW_H = 54;
+  function moshState() {
+    if (!mosh || mosh.w !== W || mosh.h !== H) {
+      mosh = { w: W, h: H, before: { A: target(W, H), B: target(W, H) }, flow: { A: target(FLOW_W, FLOW_H), B: target(FLOW_W, FLOW_H) },
+        held: { A: [target(W, H), target(W, H)], B: [target(W, H), target(W, H)] }, at: { A: 0, B: 0 }, live: { A: false, B: false }, mapped: { A: false, B: false } };
+    }
+    return mosh;
+  }
+  function keepBefore(name) {          // a deck's picture as it stands, before it is drawn anew
+    const m = moshState();
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, deckFbo[name].fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, m.before[name].fb);
+    gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+  }
+  // Carry deck `name`'s picture along with a deck's movement (the other deck's, or its own); returns the picture to show for it.
+  function drawMosh(name, params) {
+    const m = moshState(), mover = params.crossMoshBy === 'self' ? name : (name === 'A' ? 'B' : 'A'), [flowP, moshP] = moshItems.map((it) => it.prog);
+    const amt = Math.min(1, Math.max(0, params.crossMosh || 0)), size = Math.min(1, Math.max(0, params.crossMoshBlock ?? 0.35));
+    if (!params.crossMoshBloom || !m.mapped[name]) {          // bloom: the map is left as it is, and the last movement goes on being applied
+      gl.bindFramebuffer(gl.FRAMEBUFFER, m.flow[name].fb); gl.viewport(0, 0, FLOW_W, FLOW_H);
+      gl.useProgram(flowP.p);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, deckFbo[mover].t); gl.uniform1i(flowP.u.now, 0);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, m.before[mover].t); gl.uniform1i(flowP.u.before, 1);
+      gl.uniform2f(flowP.u.cells, FLOW_W, FLOW_H);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      m.mapped[name] = m.live[name];          // the first frame's map compares with a picture that may be stale: not one to keep
+    }
+    const from = m.held[name][m.at[name]], to = m.held[name][1 - m.at[name]];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, to.fb); gl.viewport(0, 0, W, H);
+    gl.useProgram(moshP.p);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, from.t); gl.uniform1i(moshP.u.held, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, deckFbo[name].t); gl.uniform1i(moshP.u.fresh, 1);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, m.flow[name].t); gl.uniform1i(moshP.u.flow, 2);
+    const across = Math.round(FLOW_W + (10 - FLOW_W) * size);          // from the map's own 96 blocks across down to 10
+    gl.uniform2f(moshP.u.blocks, across, Math.max(2, Math.round(across * H / W)));
+    gl.uniform1f(moshP.u.leak, m.live[name] ? Math.pow(1 - amt, 2) * 0.35 : 1);      // the first frame takes the fresh picture whole; at full the picture is never renewed
+    gl.uniform1f(moshP.u.push, 1 + amt);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.activeTexture(gl.TEXTURE0);
+    m.at[name] = 1 - m.at[name]; m.live[name] = true;
+    return to.t;
   }
 
   // tube: the master, for the pane that shows the output through the CRT; deck panes pass none
@@ -1227,6 +1465,34 @@ void main() { float a = (1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross))) * alph
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
+  // The mixed picture as an early CCD camera sees it, into camFbo.
+  function drawCam(src, master) {
+    const [bright, column, main] = camItems.map((it) => it.prog);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, camBright.fb);
+    gl.viewport(0, 0, camBright.w, camBright.h);
+    gl.useProgram(bright.p);
+    gl.uniform1i(bright.u.tex, 0); gl.uniform2f(bright.u.texel, 1 / W, 1 / H);
+    const smear = Math.min(1, Math.max(0, master.camSmear || 0));
+    gl.uniform1f(bright.u.smear, smear);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindTexture(gl.TEXTURE_2D, camBright.t);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, camCols.fb);
+    gl.viewport(0, 0, camCols.w, 1);
+    gl.useProgram(column.p);
+    gl.uniform1i(column.u.tex, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindTexture(gl.TEXTURE_2D, src);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, camCols.t);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, camFbo.fb);
+    gl.viewport(0, 0, W, H);
+    gl.useProgram(main.p);
+    gl.uniform1i(main.u.tex, 0); gl.uniform1i(main.u.cols, 1);
+    gl.uniform1f(main.u.smear, smear);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
   // The mixed picture as a worn tape plays it, into vhsFbo.
   function drawVhs(src, master, time) {
     const u = vhsItem.prog.u;
@@ -1236,6 +1502,7 @@ void main() { float a = (1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross))) * alph
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src); gl.uniform1i(u.tex, 0);
     gl.uniform1f(u.vhs, Math.min(1, Math.max(0, master.vhs || 0)));
     gl.uniform1f(u.track, Math.min(1, Math.max(0, master.vhsTrack || 0)));
+    gl.uniform1f(u.detail, Math.min(2, Math.max(0, master.vhsDetail || 0)));
     gl.uniform1f(u.time, time % 3600);
     gl.uniform1ui(u.field, Math.floor(time * 59.94) >>> 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -1273,8 +1540,23 @@ void main() { float a = (1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross))) * alph
     gl.bindVertexArray(vao);
     gl.disable(gl.BLEND);
     gl.disable(gl.SCISSOR_TEST);
+    // Transition mosh (drawMosh): a deck with it on is drawn as ever, and then its picture is carried
+    // along by the other deck's movement instead of shown. Each deck's picture is kept just before
+    // it is drawn anew, so that the other deck's mosh has two pictures of it to tell movement from:
+    // A's mosh, run before B is drawn, compares B's last two frames; B's compares A's last with this one.
+    const moshOn = { A: decks.A.active && (decks.A.params.crossMosh || 0) > 0, B: decks.B.active && (decks.B.params.crossMosh || 0) > 0 };
+    const moshReady = moshItems.every((it) => it.prog);
+    if ((moshOn.A || moshOn.B) && !moshReady) for (const it of [...moshItems].reverse()) want(it, true);
+    if (mosh) for (const n of ['A', 'B']) if (!(moshOn[n] && moshReady)) mosh.live[n] = mosh.mapped[n] = false;
+    // whose movement each mosh goes by: the other deck's, or (melt) the deck's own
+    const selfA = decks.A.params.crossMoshBy === 'self', selfB = decks.B.params.crossMoshBy === 'self';
+    const useA = moshReady && ((moshOn.A && selfA) || (moshOn.B && !selfB)), useB = moshReady && ((moshOn.B && selfB) || (moshOn.A && !selfA));
+    if (useA) keepBefore('A');
     drawDeck('A', decks.A.params, decks.A.active, time, decks.A.gen);
+    deckOut.A = moshOn.A && moshReady ? drawMosh('A', decks.A.params) : deckFbo.A.t;
+    if (useB) keepBefore('B');
     drawDeck('B', decks.B.params, decks.B.active, time, decks.B.gen);
+    deckOut.B = moshOn.B && moshReady ? drawMosh('B', decks.B.params) : deckFbo.B.t;
 
     const [mA, mB] = crossfadeWeights(master.crossfade, decks.B.params.blend);
     const wA = (decks.A.params.opacity ?? 1) * mA;
@@ -1284,8 +1566,8 @@ void main() { float a = (1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross))) * alph
     gl.viewport(0, 0, W, H);
     gl.useProgram(mixProg.p);
     const u = mixProg.u;
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, deckFbo.A.t); gl.uniform1i(u.texA, 0);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, deckFbo.B.t); gl.uniform1i(u.texB, 1);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, deckOut.A); gl.uniform1i(u.texA, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, deckOut.B); gl.uniform1i(u.texB, 1);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, prev.t); gl.uniform1i(u.prev, 2);
     gl.uniform1f(u.wA, decks.A.active ? wA : 0);
     gl.uniform1f(u.wB, decks.B.active ? wB : 0);
@@ -1307,7 +1589,10 @@ void main() { float a = (1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross))) * alph
     // every knob is healthy and the picture has settled, so there is no plan).
     let shown = next.t;
     // (a pass whose shader is still compiling is left out for those frames, and moved up the queue)
-    if ((master.vhs || 0) > 0 || (master.vhsTrack || 0) > 0) {
+    if ((master.camSmear || 0) > 0) {
+      if (camItems.every((it) => it.prog)) { drawCam(shown, master); shown = camFbo.t; } else for (const it of [...camItems].reverse()) want(it, true);
+    }
+    if ((master.vhs || 0) > 0 || (master.vhsTrack || 0) > 0 || (master.vhsDetail || 0) > 0) {
       if (vhsItem.prog) { drawVhs(shown, master, time); shown = vhsFbo.t; } else want(vhsItem, true);
     }
     const plan = tv.update(master, time);
@@ -1322,8 +1607,8 @@ void main() { float a = (1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross))) * alph
     gl.useProgram(outProg.p);
     const gain = strobeLit(master, time) ? 1 : 0;
     if (panes.out) blit(shown, panes.out, gain, false, master);
-    if (panes.A) blit(deckFbo.A.t, panes.A, 1, true);
-    if (panes.B) blit(deckFbo.B.t, panes.B, 1, true);
+    if (panes.A) blit(deckOut.A, panes.A, 1, true);
+    if (panes.B) blit(deckOut.B, panes.B, 1, true);
     gl.disable(gl.SCISSOR_TEST);
   }
 
@@ -1339,7 +1624,7 @@ void main() { float a = (1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross))) * alph
   return {
     gl, resize, setCanvasSize, upload, render, clear, genThumb,
     variants: () => ({ total: variants.size, ready: [...variants.values()].filter((v) => v.prog).length, failed: [...variants.values()].filter((v) => v.failed).length,
-      full: !!fullDeck.prog, vhs: !!vhsItem.prog, tv: !!tvItem.prog, queued: later.length + (compiling ? 1 : 0) }),
+      full: !!fullDeck.prog, vhs: !!vhsItem.prog, tv: !!tvItem.prog, cam: camItems.every((it) => it.prog), queued: later.length + (compiling ? 1 : 0) }),
     info: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : 'webgl2',
   };
 }

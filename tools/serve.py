@@ -115,6 +115,7 @@ def piece_range(rng):
     """The Range to answer for the browser's Range: an open-ended one ("from here on") is cut to one piece."""
     m = re.match(r"bytes=(\d+)-$", rng or "")
     return f"bytes={m[1]}-{int(m[1]) + PIECE - 1}" if m and PIECE else rng
+SCENES_FILE = "vj-elato-scenes.json"
 MIDI_PREFIX = "vj-elato-midi-"                 # + a controller's name: a device file from the guided setup
 PROXY_ON = "--no-proxy" not in sys.argv          # off = behave like plain static hosting (GitHub Pages)
 UA = "vj-elato local proxy"
@@ -840,6 +841,9 @@ class Handler(SimpleHTTPRequestHandler):
                 try: out[where] = sorted(f for f in os.listdir(d) if f.endswith(".jsonl"))
                 except OSError: out[where] = []
             return self.json(out)
+        if u.path == "/scenes":                        # the controller's scenes, kept in the library folder so that the stick carries them
+            try: return self.json(json.load(open(os.path.join(STICK, SCENES_FILE), encoding="utf-8")))
+            except (OSError, ValueError): return self.json({"scenes": []})
         if u.path == "/midi/user":                     # device files written by the guided setup, kept in the library folder
             out = []
             try:
@@ -906,6 +910,18 @@ class Handler(SimpleHTTPRequestHandler):
                 os.replace(tmp, os.path.join(STICK, MIDI_PREFIX + name + ".json"))
                 logev("info", "midi.setup", f"device file saved: {data['device'][:60]} ({len(data['controls'])} controls)")
                 return self.json({"saved": True, "file": MIDI_PREFIX + name + ".json"})
+            except OSError as e:
+                return self.json({"saved": False, "error": str(e)})
+        if u.path == "/scenes":
+            try: data = json.loads(body)
+            except Exception: data = None
+            if not isinstance(data, dict) or not isinstance(data.get("scenes"), list): return self.json({"saved": False, "error": "not a list of scenes"}, 400)
+            try:
+                os.makedirs(STICK, exist_ok=True)
+                tmp = os.path.join(STICK, SCENES_FILE + ".tmp")
+                json.dump({"scenes": data["scenes"][:12], "saved": time.strftime("%Y-%m-%dT%H:%M:%S")}, open(tmp, "w", encoding="utf-8"), indent=1, ensure_ascii=False)
+                os.replace(tmp, os.path.join(STICK, SCENES_FILE))
+                return self.json({"saved": True})
             except OSError as e:
                 return self.json({"saved": False, "error": str(e)})
         if u.path == "/stick/collections":
@@ -1014,6 +1030,10 @@ if __name__ == "__main__":
     # the next free one of the following ten (the pages only use relative addresses).
     class Server(ThreadingHTTPServer):
         allow_reuse_address = os.name != "nt"      # on Windows that option lets two servers share a port unnoticed
+        # How many connections may wait to be taken up. Python's five is for a toy: two pages loading their scripts at once,
+        # or a tab of thumbnails, ask for more than that in one instant, and Windows refuses the ones over (measured
+        # 2026-12-11: of bursts of sixty at once, one connection in five was lost with five, none with 128). The browser then shows a broken picture or a page that never starts.
+        request_queue_size = 128
     srv = None
     for port in range(PORT, PORT + 11):
         try: srv = Server(("127.0.0.1", port), Handler); PORT = port; break
