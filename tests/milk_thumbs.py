@@ -3,8 +3,8 @@
 Drawing a preset takes the whole Butterchurn library and some megabytes a preset, which is why the
 controller page never loads it; so the cards' pictures are made here, once, and shipped as plain
 images. One instance goes through every preset of vendor/butterchurn/butterchurnPresetsMinimal.min.js:
-each is drawn for six seconds of its own time with a made-up bass pulse, and the last frame is
-saved as vendor/butterchurn/thumbs/<number>.jpg (320 x 180), numbered as in js/milkdrop-presets.js.
+each is drawn for fourteen seconds of its own time with a made-up beat, and the best moment of it
+(most of the frame lit, in colour, not burnt out) is saved as vendor/butterchurn/thumbs/<number>.jpg (320 x 180), numbered as in js/milkdrop-presets.js.
 
     python tests/milk_thumbs.py
 
@@ -26,16 +26,42 @@ DRAW = """async () => {
   const presets = pack.getPresets(), names = Object.keys(presets);
   const cv = document.createElement('canvas'); cv.width = 320; cv.height = 180; document.body.appendChild(cv);
   const viz = bc.createVisualizer(new OfflineAudioContext(1, 1024, 44100), cv, { width: 320, height: 180, pixelRatio: 1 });
+  // A preset is a picture that never stays the same, and some are dark or nearly empty for seconds at a time: the last
+  // frame of six seconds gave two all but black cards. So each runs for fourteen seconds and the still is the best of
+  // some forty moments from the third second on: the one with most of the frame lit, in colour, with light and dark
+  // and shapes in it, and not burnt out. (A still has to be taken in the same task as its render: once the page has shown a WebGL
+  // picture it is cleared.)
+  const probe = document.createElement('canvas'); probe.width = 64; probe.height = 36;
+  const pc = probe.getContext('2d', { willReadFrequently: true });
+  const score = () => {
+    pc.drawImage(cv, 0, 0, 64, 36);
+    const d = pc.getImageData(0, 0, 64, 36).data, n = 64 * 36;
+    let lit = 0, burnt = 0, sat = 0, sum = 0, sq = 0, edge = 0, last = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255, l = 0.3 * r + 0.59 * g + 0.11 * b, mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+      if (l > 0.1) lit++; if (l > 0.93) burnt++;
+      sat += mx - mn; sum += l; sq += l * l;
+      if ((i / 4) % 64) edge += Math.abs(l - last);          // shapes: how much the brightness changes from one pixel to the next along a row
+      last = l;
+    }
+    const mean = sum / n, dev = Math.sqrt(Math.max(0, sq / n - mean * mean));
+    return 0.7 * (lit / n) + 0.8 * (sat / n) + 1.2 * Math.min(dev, 0.3) + 6 * Math.min(edge / n, 0.1) - 1.5 * (burnt / n) - (lit / n < 0.3 ? 0.6 : 0);          // a lit haze with nothing in it scored best without the shapes
+  };
   const out = [];
   for (const name of names) {
     viz.loadPreset(presets[name], 0);
-    for (let f = 0; f < 180; f++) {          // six seconds at thirty frames a second, a bass note pulsing twice a second under some hiss
-      const a = new Uint8Array(1024), beat = Math.pow(1 - (f / 15 % 1), 3);
-      for (let i = 0; i < 1024; i++) a[i] = 128 + 90 * beat * Math.sin(i * 0.05) + 12 * (Math.random() - 0.5);
+    let best = null, bestScore = -1e9, bestAt = 0;
+    for (let f = 0; f < 420; f++) {          // thirty frames a second; a bass note twice a second, a higher one on the off-beat, some hiss
+      const a = new Uint8Array(1024), beat = Math.pow(1 - (f / 15 % 1), 3), off = Math.pow(1 - ((f + 7) / 15 % 1), 4);
+      for (let i = 0; i < 1024; i++) a[i] = 128 + 85 * beat * Math.sin(i * 0.05) + 25 * off * Math.sin(i * 0.9) + 12 * (Math.random() - 0.5);
       viz.render({ audioLevels: { timeByteArray: a, timeByteArrayL: a, timeByteArrayR: a }, elapsedTime: 1 / 30 });
-      if (f % 30 === 29 && f < 179) await new Promise((r) => setTimeout(r, 0));          // let the page breathe, but not after the last frame: once the page has shown a WebGL picture it is cleared, and the still would be black
+      if (f >= 90 && f % 8 === 0) {
+        const sc = score();
+        if (sc > bestScore) { bestScore = sc; best = cv.toDataURL('image/jpeg', 0.82); bestAt = f; }
+        await new Promise((r) => setTimeout(r, 0));          // let the page breathe, after the still is safely taken
+      }
     }
-    out.push([name, cv.toDataURL('image/jpeg', 0.82)]);
+    out.push([name, best, Math.round(bestScore * 100) / 100, bestAt]);
   }
   return out;
 }"""
@@ -61,7 +87,7 @@ def main():
         for _ in range(60):
             try: urllib.request.urlopen(f"http://127.0.0.1:{PORT}/index.html", timeout=1).read(); break
             except Exception: time.sleep(0.25)
-        with Watchdog(deadline_s=300, max_mb=1500) as dog:
+        with Watchdog(deadline_s=420, max_mb=1500) as dog:
             shots = asyncio.run(browse())
         if dog.fired: sys.exit("the browser run was cut short: " + dog.fired)
     finally:
@@ -70,7 +96,8 @@ def main():
         except Exception: pass
     os.makedirs(OUT, exist_ok=True)
     total = 0
-    for i, (name, url) in enumerate(shots):
+    for i, (name, url, sc, at) in enumerate(shots):
+        print(f"  {i:2d}  score {sc:5.2f}  at {at / 30:4.1f} s  {name[:60]}")
         data = base64.b64decode(url.split(",", 1)[1]); total += len(data)
         open(os.path.join(OUT, f"{i}.jpg"), "wb").write(data)
     print(f"{len(shots)} stills written to vendor/butterchurn/thumbs ({total / 1000:.0f} kB)")

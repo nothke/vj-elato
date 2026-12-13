@@ -73,7 +73,7 @@ bus.on('load', (m) => { log.info('deck.load', `deck ${m.deck} <- ${m.meta && m.m
 let lowSince = 0;
 setInterval(() => {
   if (!stage.renderer) return;
-  if (stage.fps && stage.fps < 20) { lowSince = lowSince || Date.now(); if (Date.now() - lowSince > 5000) { log.warn('player.fps', `${stage.fps} fps`, { gpu: stage.info }); lowSince = Date.now(); } }
+  if (stage.fps && stage.fps < 20) { lowSince = lowSince || Date.now(); if (Date.now() - lowSince > 5000) { log.warn('player.fps', `${stage.fps} fps`, { gpu: stage.info, visible: document.visibilityState === 'visible', focused: document.hasFocus(), fullscreen: !!document.fullscreenElement, decks: ['A', 'B'].map((n) => { const d = stage.decks[n]; return d && d.source ? (d.source.kind === 'gen' ? 'gen:' + d.source.gen : d.source.kind) : 'empty'; }) }); lowSince = Date.now(); } }          // visible and the rest: a hidden or covered window is slowed by the browser itself, and the line has to say which it was
   else lowSince = 0;
 }, 2000);
 bus.on('log?', () => bus.send('log', { entries: log.entries() }));

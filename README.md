@@ -10,8 +10,8 @@ A two-tab browser VJ tool. One tab is the **player** (goes on the projector), th
 - **Moving Image Archive** – movingimagearchive.com, public domain films cut by the shot (640x480), 24 curated collections (film grain, countdowns, glowing lines, objects on black, cursors, cats, technology ...) plus every shot in their listing, streamed from their Cloudflare bucket. With the local server their **describe a shot** search is available: it matches words against the picture, not the title.
 - **Any URL** of a video file.
 - **Generators** – pictures drawn by a shader instead of played from a clip: plasma, tunnel, starfield, grid, colour bars, nebula, fractal grid, interference, rug (strips of triangle tiles on a speckled ground, after a hotel carpet), ridgelines, rosette, houndstooth, keffiyeh (the Palestinian scarf: fishnet, olive leaves and bold lines), seat fabric (the moquette of bus and tram seats), bouncing logo and text. They load onto a deck from their own tab like a clip, need no network or stick, and take every deck and master effect.
-  **MilkDrop**, the Winamp music visualiser, is a generator too: it is drawn by Butterchurn, its WebGL version (MIT, `vendor/butterchurn/`), with a pack of 29 presets. Each preset has a card of its own in the Generators tab, with a still drawn ahead of time (`tests/milk_thumbs.py`); the tab's filter narrows it to built in, MilkDrop or ISF. A preset's card loaded onto a deck that already shows MilkDrop only changes the preset, which blends over. On the deck its settings are the preset, the seconds one preset blends into the next, and "change every" (seconds; a random other preset when the time is up, 0 to stay). It moves to the music once Listen is on, since the controller sends the player what it hears. The library is fetched only when MilkDrop is first loaded. It is drawn on the player only: each instance takes about 100 MB of memory, so the controller's preview shows a card with the preset's name in its place, and a deck that loads something else lets its instance go. Some presets are heavy on a slow laptop; picking another is the remedy.
-  Thirteen more come from the ISF shader collection (MIT, `isf/`): Truchet tiles, cells, simplex noise, spiral, sine warp, random lines, star, lines, static, random checks, bricks, warped grid and plain colour bars. Several are still pictures, which come alive with the deck effects and with sliders that follow the sound. `tools/import_isf.py` adds further ISF generators. A generator's settings are rows at the top of its deck's list. Our own have three sliders and, most of them, one or two more (a ground or cloth colour, rings, star size...). One made from an ISF shader shows every setting the shader has, the most telling first (measured: `tests/isf_order.py`): a slider for a number, a two-position slider for a switch, a dropdown for a choice, a colour well, two sliders for a point. The knobs reach them like any other row: on a colour the knob turns the hue (a click opens the full picker), on a switch a press of SELECT flips it.
+  **MilkDrop**, the Winamp music visualiser, is a generator too: it is drawn by Butterchurn, its WebGL version (MIT, `vendor/butterchurn/`), with a pack of 29 presets. Each preset has a card of its own in the Generators tab, with a still drawn ahead of time (`tests/milk_thumbs.py`); the tab's filter narrows it to built in, MilkDrop or ISF. A preset's card loaded onto a deck that already shows MilkDrop only changes the preset, which blends over. On the deck its settings are the seconds one preset blends into the next and "change every" (seconds; a random other preset when the time is up, 0 to stay); the presets themselves are picked from their cards, and the deck's title names the one that is on. It moves to the music once Listen is on, since the controller sends the player what it hears. The library is fetched only when MilkDrop is first loaded. It is drawn on the player only: each instance takes about 100 MB of memory, so the controller's preview shows the preset's still picture in its place, and a deck that loads something else lets its instance go. Some presets are heavy on a slow laptop; picking another is the remedy.
+  Thirteen more come from the ISF shader collection (MIT, `isf/`): Truchet tiles, cells, simplex noise, spiral, sine warp, random lines, star, lines, static, random checks, bricks, warped grid and plain colour bars. Most are still pictures as written; here each has a **motion** slider at the head of its settings that moves some of them by the clock (a rotation, a shift, a speed), on by default, with 0 giving the still picture. The shader files themselves are unchanged. `tools/import_isf.py` adds further ISF generators. A generator's settings are rows at the top of its deck's list. Our own have three sliders and, most of them, one or two more (a ground or cloth colour, rings, star size...). One made from an ISF shader shows every setting the shader has, the most telling first (measured: `tests/isf_order.py`): a slider for a number, a two-position slider for a switch, a dropdown for a choice, a colour well, two sliders for a point. The knobs reach them like any other row: on a colour the knob turns the hue (a click opens the full picker), on a switch a press of SELECT flips it.
 
 ## Use
 
@@ -50,6 +50,8 @@ Streamed clips cannot be read by WebGL on the web version: neither Destockd's CD
 Keys on the controller: `1`/`2` play-pause A/B, `←`/`→` crossfader, `B` blackout, `I` hide or show the top bar (hidden, only warnings and an active blackout stay in the bottom-left corner). On the player: `F` fullscreen, `H` hide the overlay, `B` blackout.
 
 Six looks came from going through the ISF filter list and writing our own version of what was missing: **colour drift** (red and blue wander off the green), **wandering lens** (a lens drifting over the picture, magnifying or pinching), **crosshatch** (pen hatching, denser where it is darker), **shuffled tiles**, **dirty lens** (light blooming through smears, with a haze) and **displace** (the picture pushed about by its own brightness).
+
+Three more came from a phone-edit style of reel: **card** (the whole picture as a card on black, smaller as the slider rises, swaying in depth; the other effects ride on it), **neon frame** (a glowing frame round the picture, its colour bleeding in from the edges and changing every two seconds; with the card it runs round the card) and **sparkles** (four-point stars twinkling over the picture).
 
 Three effects at the end of each deck's list let **the other deck act on this one**: **other pushes** (this picture is
 pushed about by the other's brightness and colour), **other cuts** (this picture shows only where the other is bright,
@@ -94,17 +96,23 @@ The autopilot uses your scenes when there are any: on the deck that has just com
 ### Autopilot
 
 The **autopilot** button in the top bar lets the tool play by itself, for when nobody is at it. It starts and stops by
-that button only. A round goes: a new source is loaded on the deck that is faded out, the crossfader moves over to it,
-some of that deck's effects are thrown, and the deck left behind is put back to rest for its next turn. Sources are
-what needs no network: the clips of the library folder (disk or stick, the cache and the kept clips among them) and
-the generators, MilkDrop's presets included; a source that fails to load is passed over for another. Its panel has two
-sliders: **pace** (a change every 40 seconds down to every 10) and **effects** (none, up to four at strong values).
+that button, its panel's **switch off**, or key **A**. A round goes: a new source is loaded on the deck that is faded
+out, some of that deck's effects are put on while it is still unseen, the crossfader moves over to it, and the deck
+left behind is put back to rest for its next turn. Sources are the clips of the library folder (disk or stick, the
+cache and the kept clips among them), the generators, MilkDrop's presets included, and with a network also the
+catalogs' streams (Destockd, Moving Image, and Spelunkr through the local server). Offline, or for five minutes after
+two streams in a row that would not load, it keeps to what is stored; a source that fails to load is passed over for
+another. Its row at the top of the mixer has two
+sliders, **pace** (a change every 40 seconds down to every 10) and **effects** (none, up to four at strong values),
+and a **master effects** switch.
 How it goes from one deck to the other: a plain fade most of the time; with the effects slider up also a fade through
 a blend mode (both pictures at full in the middle, laid over each other), a mosh (the picture going out is held and
 carried off by the movement of the one coming in) or a cut. With a tempo tapped, typed or followed, the change starts
 on a bar line and lasts sixteen, eight or four beats by the pace, and a cut falls on the beat.
-It never touches the master effects, so it never strobes. A press on a deck, the crossfader or the library, or
-anything from the MIDI controller, takes over and switches it off; the tempo, the sound and its own panel can be used
+It leaves the master effects alone unless **master effects** is ticked: then, at a change of source, it sometimes eases
+in a little feedback, tape or tube and takes it off again at a later change, and puts back to rest whatever it put on
+when it is switched off. It never uses the strobe, blackout or the render size. A press on a deck, the crossfader or the library, or
+anything from the MIDI controller, takes over and switches it off; the tempo, the sound and its own row can be used
 while it runs. It lives in the controller page, which has to stay open and in view.
 
 ### Fitting the output to the wall
@@ -123,6 +131,7 @@ grid goes away when the panel is closed.
 The master effects hold the music's tempo: tap the **tap** button (or key T) on the beat, four times or more, or type
 the number; **half** and **double** correct a tempo tapped at the wrong multiple. One tap alone moves the beat without
 changing the tempo, for when it has drifted off the music. The button blinks on the beat, stronger on every fourth.
+**Stop**, which appears once there is a tempo, ends it until the next tap: nothing goes by the beat any more.
 **Strobe on beat** ties the strobe to it: one blink every 4, 2 or 1 beats, or 2, 4 or 8 a beat, each starting on a
 beat. It works on streamed decks too.
 

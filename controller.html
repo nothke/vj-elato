@@ -28,7 +28,7 @@
     </span>
     <span class="spacer"></span>
     <button id="bar-toggle" class="small" title="Hide this bar; warnings and blackout stay visible. Key: I">hide <kbd>I</kbd></button>
-    <button id="auto-toggle" class="small" title="Autopilot: the tool plays by itself. It loads clips from the disk or stick, from the cache, and generators, goes from one deck to the other (a fade, sometimes through a blend mode or a mosh, or a cut; on the beat when a tempo is set) and throws effects, until you switch it off or touch the mixer. It never uses the strobe.">autopilot</button>
+    <button id="auto-toggle" class="small" title="Autopilot: the tool plays by itself. Key: A. It loads clips from the disk or stick, from the cache, generators, and with a network the catalogs' streams, goes from one deck to the other (a fade, sometimes through a blend mode or a mosh, or a cut; on the beat when a tempo is set) and throws effects, until you switch it off or touch the mixer. It never uses the strobe.">autopilot <kbd>A</kbd></button>
     <button id="fit-toggle" class="small" title="Fit the output to the wall or screen: pull its four corners into place, trim the edges, cut it to an ellipse">fit</button>
     <button id="lights-toggle" class="small" title="Show or hide the panel of the controller's idle light show">lights</button>
     <button id="save-log"class="small" title="Session log: loads, failures, stalls, stick and server events, errors. From the stick it is the server's session file (also on the stick in vj-elato-logs); on the web it is this browser's recent events.">log</button>
@@ -72,6 +72,14 @@
     <section id="mixer">
       <!-- always in view: the previews in a column, beside them the master effects over the crossfader; each deck scrolls its own effects below -->
       <div class="mixer-top">
+      <div id="auto-panel" class="hidden" title="Autopilot. Sources: clips on the disk or stick, in the cache, generators, and with a network the catalogs' streams. A touch on a deck, the crossfader or the MIDI controller takes over and switches it off. The tempo, the sound, the scenes' row and this row can be used while it runs.">
+        <span class="scenes-name">autopilot</span>
+        <label title="How often it changes to another source: a change every 40 seconds on the left, every 10 on the right">pace <input type="range" id="auto-pace" min="0" max="1" step="0.05" value="0.4"></label>
+        <label title="How much it does to the picture: on the left none, and plain fades only; on the right four effects at strong values after every change, and more changes through a blend mode, a mosh or a cut">effects <input type="range" id="auto-wild" min="0" max="1" step="0.05" value="0.5"></label>
+        <label class="auto-master" title="Let the autopilot also use the master effects: now and then a little feedback, tape or tube, eased in and taken off again at a later change. Never the strobe, blackout or the render size. What it put on goes back to rest when it is switched off"><input type="checkbox" id="auto-master"> master effects</label>
+        <span id="auto-status" class="hint"></span>
+        <button id="auto-off" type="button" title="Switch the autopilot off. Key: A">switch off</button>
+      </div>
       <div class="top-row">
       <div class="preview-strip" id="preview-strip">
         <div class="pane" data-pane="A"><img alt=""><span class="label">A</span><span class="badge"></span></div>
@@ -90,11 +98,6 @@
           <label>fb hue <input type="range" data-master="fbHue" min="0" max="30" step="0.5" value="0"><output></output></label>
           <label>strobe <input type="range" data-master="strobe" min="0" max="20" step="0.5" value="0"><output></output></label>
           <label title="The strobe by the beat instead of by its slider: tap the tempo in first. A blink starts on the beat">strobe on beat <select data-master="strobeBeat"><option value="0" selected>off</option><option value="4">every 4 beats</option><option value="2">every 2 beats</option><option value="1">every beat</option><option value="0.5">2 a beat</option><option value="0.25">4 a beat</option><option value="0.125">8 a beat</option></select></label>
-          <div class="tempo" title="The tempo of the music. Tap the button (or key T) on the beat, four times or more; one tap alone moves the beat without changing the tempo. The number can be typed too."><button id="tap" type="button">tap <kbd>T</kbd></button><input type="number" id="bpm" min="40" max="240" step="0.1" value="120"><span>BPM</span><button id="bpm-half" type="button" title="Half the tempo">half</button><button id="bpm-double" type="button" title="Twice the tempo">double</button><button id="follow" type="button" title="Follow the music: while a clear beat is heard, the tempo and the place of the beat are taken from it (green). When the beat is lost the tempo runs on as it was (amber) until the beat is back. Half and double still apply. A tap or a typed tempo takes over and switches this off.">follow</button></div>
-          <div class="sound" title="Sliders can follow the music. Listen takes the microphone or line input; the four bars show the bass, the middle, the top and the beat as heard. Right-click any slider to choose what it follows and how far."><button id="sound-on" type="button">listen</button><select id="sound-in" title="Which input to listen to"><option value="">default input</option></select>
-            <span class="meter" data-src="low"><i></i><b>low</b></span><span class="meter" data-src="mid"><i></i><b>mid</b></span><span class="meter" data-src="high"><i></i><b>high</b></span><span class="meter" data-src="beat"><i></i><b>beat</b></span>
-            <span id="sound-note" class="hint">right-click a slider to make it follow the sound</span></div>
-          <label title="How strongly the sound moves the sliders that follow it">sensitivity <input type="range" id="sound-gain" min="0.3" max="3" step="0.1" value="1"><output></output></label>
           <label title="Feedback luma key: where the picture is darker than this level the trail covers it, so a bright subject stays solid in front of a tunnel of its own copies">fb key <input type="range" data-master="fbKey" min="0" max="1" step="0.01" value="0"><output></output></label>
           <label title="Feedback vanishing point, left / right: where the trail zooms and turns around">fb x <input type="range" data-master="fbX" min="-0.5" max="0.5" step="0.01" value="0"><output></output></label>
           <label title="Feedback vanishing point, down / up">fb y <input type="range" data-master="fbY" min="-0.5" max="0.5" step="0.01" value="0"><output></output></label>
@@ -116,6 +119,11 @@
           <label title="Picture tube: the kind of screen. Stripes is a Trinitron's fine grille, slot mask a living-room set, dot mask an old computer monitor; green, amber and white are one-colour tubes. Shows with crt above zero">tube <select data-master="crtType"><option value="0" selected>stripes</option><option value="1">slot mask</option><option value="2">dot mask</option><option value="3">green</option><option value="4">amber</option><option value="5">white</option></select></label>
           <label title="Picture tube: convergence error. The red and blue beams land apart, more towards the edges, so outlines get coloured fringes">crt fringe <input type="range" data-master="crtConv" min="0" max="1" step="0.01" value="0"><output></output></label>
           <label>render <select data-master="scale"><option value="0.5">50%</option><option value="0.75" selected>75%</option><option value="1">100%</option></select></label>
+          <div class="tempo" title="The tempo of the music. Tap the button (or key T) on the beat, four times or more; one tap alone moves the beat without changing the tempo. The number can be typed too."><button id="tap" type="button">tap <kbd>T</kbd></button><input type="number" id="bpm" min="40" max="240" step="0.1" value="120"><span>BPM</span><button id="bpm-half" type="button" title="Half the tempo">half</button><button id="bpm-double" type="button" title="Twice the tempo">double</button><button id="tempo-off" type="button" class="hidden" title="Stop the tempo: no beat any more, until the next tap. What goes by the beat (the strobe on the beat, sliders that follow the tempo, the autopilot's timing) stops going by it">stop</button><button id="follow" type="button" title="Follow the music: while a clear beat is heard, the tempo and the place of the beat are taken from it (green). When the beat is lost the tempo runs on as it was (amber) until the beat is back. Half and double still apply. A tap or a typed tempo takes over and switches this off.">follow</button></div>
+          <div class="sound" title="Sliders can follow the music. Listen takes the microphone or line input; the four bars show the bass, the middle, the top and the beat as heard. Right-click any slider to choose what it follows and how far."><button id="sound-on" type="button">listen</button><select id="sound-in" title="Which input to listen to"><option value="">default input</option></select>
+            <span class="meter" data-src="low"><i></i><b>low</b></span><span class="meter" data-src="mid"><i></i><b>mid</b></span><span class="meter" data-src="high"><i></i><b>high</b></span><span class="meter" data-src="beat"><i></i><b>beat</b></span>
+            <span id="sound-note" class="hint">right-click a slider to make it follow the sound</span></div>
+          <label title="How strongly the sound moves the sliders that follow it">sensitivity <input type="range" id="sound-gain" min="0.3" max="3" step="0.1" value="1"><output></output></label>
           <span class="fx-buttons"><button class="reset" id="master-reset">reset master fx</button><button id="master-bypass" type="button" title="The output without the master effects for as long as this is on. The sliders keep their values">bypass</button></span>
         </div>
       </div>
@@ -180,6 +188,7 @@
           <option>exclusion</option><option>add</option>
         </select></label>
       </div>
+      <div class="deck-scroll">
       <div class="params gen-params hidden" title="This deck plays a generator: these shape its picture, the speed slider sets its pace">
         <label><span class="gen-label">a</span> <input type="range" data-param="genA" min="0" max="1" step="0.01" value="0.5"><output></output></label>
         <label><span class="gen-label">b</span> <input type="range" data-param="genB" min="0" max="1" step="0.01" value="0.5"><output></output></label>
@@ -235,6 +244,9 @@
         <label title="A lens wandering slowly over the picture. Right of the middle it magnifies what is under it, left of the middle it pinches"><span>wandering lens <small>gl</small></span> <input type="range" data-param="bump" min="-1" max="1" step="0.01" value="0"><output></output></label>
         <label title="Drawn in pen on paper: the darker a place, the more directions of hatching cross it. Further right the lines are wider apart"><span>crosshatch <small>gl</small></span> <input type="range" data-param="hatch" min="0" max="1" step="0.01" value="0"><output></output></label>
         <label title="The picture cut into tiles that swap places, dealt anew every second. Further right the tiles are smaller and more of them move"><span>shuffled tiles <small>gl</small></span> <input type="range" data-param="tiles" min="0" max="1" step="0.01" value="0"><output></output></label>
+        <label title="The whole picture as a card on black: smaller as the slider rises, swaying in depth and turning a little. The other effects ride on the card"><span>card <small>gl</small></span> <input type="range" data-param="card" min="0" max="1" step="0.01" value="0"><output></output></label>
+        <label title="A glowing frame round the picture, its colour bleeding in from the edges and changing every two seconds. With the card it runs round the card"><span>neon frame <small>gl</small></span> <input type="range" data-param="neon" min="0" max="1" step="0.01" value="0"><output></output></label>
+        <label title="Four-point stars twinkling over the picture: more of them, larger and brighter to the right"><span>sparkles <small>gl</small></span> <input type="range" data-param="sparkle" min="0" max="1" step="0.01" value="0"><output></output></label>
         <label title="A smeared lens: light blooms wide and soft through smudges that stay put on the screen, and the picture hazes over"><span>dirty lens <small>gl</small></span> <input type="range" data-param="lens" min="0" max="1" step="0.01" value="0"><output></output></label>
         <label title="The picture pushed about by its own brightness: right of the middle sideways, left of the middle up and down"><span>displace <small>gl</small></span> <input type="range" data-param="displace" min="-1" max="1" step="0.01" value="0"><output></output></label>
         <label title="The other deck pushes this picture about: sideways by how bright it is at each place, up and down by how warm or cold its colour. Left of the middle it pushes the other way. The other deck is taken with its own effects on"><span>other pushes <small>gl</small></span> <input type="range" data-param="crossPush" min="-1" max="1" step="0.01" value="0"><output></output></label>
@@ -246,16 +258,11 @@
         <label title="Bloom: the movement is no longer measured anew, so the last one is applied over and over and the picture pours one way for as long as this is on"><span>mosh bloom <small>gl</small></span> <input type="range" data-param="crossMoshBloom" min="0" max="1" step="1" value="0" data-steps="0,1" data-labels="off,on"><output></output></label>
         <span class="fx-buttons"><button class="reset">reset fx</button><button class="rand" type="button" title="A few of this deck's effects at random values, the rest at rest. Press again for another throw; reset fx undoes it">random fx</button><button class="bypass" type="button" title="This deck without its effects for as long as this is on. The sliders keep their values">bypass</button></span>
       </div>
+      </div>
     </div>
   </template>
 
   <div id="scene-menu" class="hidden"><input type="text" id="scene-name" maxlength="24" placeholder="name" autocomplete="off"><button id="scene-clear" type="button">clear</button></div>
-  <div id="auto-panel" class="hidden">
-    <div class="fit-head"><b>Autopilot</b><span id="auto-status" class="hint"></span></div>
-    <label class="auto-row" title="How often it changes to another source: a change every 40 seconds on the left, every 10 on the right">pace <input type="range" id="auto-pace" min="0" max="1" step="0.05" value="0.4"></label>
-    <label class="auto-row" title="How much it does to the picture: on the left none, and plain fades only; on the right four effects at strong values after every change, and more changes through a blend mode, a mosh or a cut">effects <input type="range" id="auto-wild" min="0" max="1" step="0.05" value="0.5"></label>
-    <p class="hint">Sources: clips on the disk or stick, in the cache, and generators. A touch on a deck, the crossfader or the MIDI controller takes over and switches it off. The tempo, the sound and this panel can be used while it runs.</p>
-  </div>
   <div id="fit-panel" class="hidden">
     <div class="fit-head"><b>Fit the output</b><button id="fit-close" class="small" type="button">close</button></div>
     <div id="fit-pad" tabindex="0" title="Drag a corner. Arrow keys nudge the corner last touched; hold Shift for bigger steps."><svg viewBox="-15 -15 130 130" preserveAspectRatio="none"><rect x="0" y="0" width="100" height="100" class="screen"/><polygon id="fit-quad" points=""/></svg><i class="pin" data-i="0"></i><i class="pin" data-i="1"></i><i class="pin" data-i="2"></i><i class="pin" data-i="3"></i></div>

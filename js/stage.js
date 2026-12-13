@@ -28,6 +28,7 @@ export const DEFAULT_PARAMS = {
   palette: 0, edges: 0, halftone: 0, dither: 0, ledWall: 0, ripple: 0, spiral: 0, glitch: 0,
   ascii: 0, riso: 0, warp: 0, radialBlur: 0, stretch: 0, stretchGrid: 0, interference: 0, grain: 0, lumalines: 0, scanMod: 0, fisheye: 0, photocopy: 0, glow: 0, rays: 0, glass: 0, rim: 0, colorCast: 0, relief: 0,
   drift: 0, bump: 0, hatch: 0, tiles: 0, lens: 0, displace: 0,
+  card: 0, neon: 0, sparkle: 0,                     // the picture as a swaying card on black; a glowing frame; twinkling stars
   crossPush: 0, crossKey: 0, crossTint: 0,          // the other deck acting on this one
   crossMosh: 0, crossMoshBlock: 0.35,               // this picture carried along by the other deck's movement; the size of the blocks it moves in
   crossMoshBy: 'other', crossMoshBloom: 0,          // whose movement: the other deck's or (melt) this deck's own; bloom: the last movement applied over and over
@@ -357,10 +358,11 @@ export class Stage {
         if (m.frames) image = { el: m.canvas, w: m.canvas.width, h: m.canvas.height, stamp: 'milk:' + m.frames };
       } else {          // not drawn on this stage: a card with the preset's name
         if (d.gen.cardFor !== idx) { d.gen.canvas = milkCard(d.gen.cv || (d.gen.cv = document.createElement('canvas')), idx); d.gen.cardFor = idx; }
-        image = { el: d.gen.canvas, w: 640, h: 360, stamp: 'milkcard:' + idx };
+        image = { el: d.gen.canvas, w: 640, h: 360, stamp: 'milkcard:' + idx + ':' + (d.gen.canvas.shown || 0) };
       }
     }
-    return { id: d.gen.id, time: this._genTime(name), a: p.genA, b: p.genB, c: p.genC, x: genExtraValues(d.gen.id, p), image };
+    const time = this._genTime(name);
+    return { id: d.gen.id, time, a: p.genA, b: p.genB, c: p.genC, x: genExtraValues(d.gen.id, p, time), image };
   }
   // A still of a generator for its library card, as a data URL ('' without WebGL).
   genThumb(id, w = 160, h = 90) {

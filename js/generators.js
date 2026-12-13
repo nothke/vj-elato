@@ -386,13 +386,38 @@ vec3 gen(vec2 uv, vec2 p) {
 GENERATORS.push({
   id: 'milkdrop', title: 'MilkDrop', sub: `the Winamp visualiser, ${MILK_PRESETS.length} presets that move to the sound (Butterchurn)`, params: [], uses: 'milk',
   extra: [
-    { key: 'mPreset', label: 'preset', type: 'long', values: MILK_PRESETS.map((_, i) => i), labels: MILK_PRESETS.map((n) => n.toLowerCase()), default: 5 },
+    { key: 'mPreset', label: 'preset', type: 'long', hidden: true, values: MILK_PRESETS.map((_, i) => i), labels: MILK_PRESETS.map((n) => n.toLowerCase()), default: 5 },
     { key: 'mBlend', label: 'blend seconds', type: 'float', min: 0, max: 6, default: 2 },
     { key: 'mEvery', label: 'change every', type: 'float', min: 0, max: 120, default: 0 },          // seconds; 0 = stay on the chosen preset
   ],
   body: `vec3 gen(vec2 uv, vec2 p) { return hasImg > 0.5 ? texture(img, uv).rgb : vec3(0.0); }`,
 });
 GENERATORS.push(...ISF_GENERATORS);
+// Most ISF generators are still pictures as written (nine never read the time, three more have their speed at nought),
+// which is little use on a VJ's deck (the user, 2026-12-13). The files stay as they are; instead some of each one's
+// settings are moved by the clock here, on top of where their sliders stand: `turn` adds so much a second (for what
+// comes round again: a rotation, a shift, a hue), `swing` goes to and fro by `amt` at `rate`, `plus` adds a fixed
+// amount (a speed the shader itself multiplies by the time). A "motion" slider scales all of it; 0 is the still picture.
+// A point's two numbers are given as [x, y].
+const ISF_MOTION = {
+  'isf-truchet-tile': [{ key: 'tSize', swing: 0.035, rate: 0.5 }],
+  'isf-worley-cells': [{ key: 'speed', plus: 0.35 }],
+  'isf-simplex-noise': [{ key: 'speed', plus: 0.3 }],
+  'isf-spiral': [{ key: 'rotation', turn: 0.08 }],
+  'isf-sine-warp-gradient': [{ key: 'shift', turn: [0.07, 0.04] }, { key: 'angle', swing: 0.08, rate: 0.3 }],
+  'isf-random-lines': [{ key: 'wobbleAmount', plus: 0.04 }],
+  'isf-poly-star': [{ key: 'pointRotation', turn: 0.06 }, { key: 'buldge', swing: 3, rate: 0.9 }],
+  'isf-lines': [{ key: 'shift', turn: 0.15 }, { key: 'angle', swing: 0.06, rate: 0.25 }],
+  'isf-random-checkerboard': [{ key: 'offset', turn: [0.05, 0.03] }, { key: 'hue', turn: 0.03 }],
+  'isf-brick-pattern': [{ key: 'brickOffset', turn: [0.06, 0.0] }],
+  'isf-grid-warp': [{ key: 'center', swing: [0.25, 0.2], rate: 0.5 }, { key: 'level', swing: 0.4, rate: 0.7 }],
+  'isf-color-bars': [{ key: 'colorShift', turn: 0.1 }],
+};
+for (const g of GENERATORS) {
+  if (!ISF_MOTION[g.id]) continue;
+  g.motion = ISF_MOTION[g.id];
+  g.extra = [{ key: 'vjMotion', label: 'motion', type: 'float', min: 0, max: 2, default: 1 }, ...(g.extra || [])];          // no uniform of that name in the shader: it only scales the moving done here
+}
 export const GEN_BY_ID = Object.fromEntries(GENERATORS.map((g) => [g.id, g]));
 const GLSL_TYPE = { float: 'float', bool: 'bool', long: 'int', color: 'vec4', point: 'vec2' };
 export const genShader = (g) => g.source || HEAD + (g.extra || []).map((e) => `uniform ${GLSL_TYPE[e.type]} ${e.key};\n`).join('') + g.body + TAIL;
@@ -405,10 +430,22 @@ export function genExtraDefaults(id) {
   return out;
 }
 // ...and as they stand in a deck's params, for the renderer: { key: value } (a point as [x, y])
-export function genExtraValues(id, params) {
-  const out = {}, p = params || {};
-  for (const e of (GEN_BY_ID[id] && GEN_BY_ID[id].extra) || []) {
+// time: the generator's clock in seconds, for the settings that move by themselves (ISF_MOTION); left out, they stand still
+export function genExtraValues(id, params, time) {
+  const out = {}, p = params || {}, g = GEN_BY_ID[id];
+  for (const e of (g && g.extra) || []) {
     out[e.key] = e.type === 'point' ? [p['g_' + e.key + 'X'] ?? e.default[0], p['g_' + e.key + 'Y'] ?? e.default[1]] : (p['g_' + e.key] ?? e.default);
+  }
+  const amount = g && g.motion && time != null ? Number(out.vjMotion ?? 1) : 0;
+  if (amount > 0) {
+    for (const m of g.motion) {
+      const move = (i) => {
+        const pick = (v) => (Array.isArray(v) ? v[i] : v);
+        return amount * (m.turn != null ? pick(m.turn) * time : m.swing != null ? pick(m.swing) * Math.sin(time * m.rate + i * 1.57) : pick(m.plus));
+      };
+      if (Array.isArray(out[m.key])) out[m.key] = [Number(out[m.key][0]) + move(0), Number(out[m.key][1]) + move(1)];
+      else out[m.key] = Number(out[m.key]) + move(0);
+    }
   }
   return out;
 }

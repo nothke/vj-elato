@@ -48,6 +48,8 @@ Scenarios:
 - **picture** – a link to a picture in the URL tab loads as a still on WebGL, shows in the preview, takes a deck look,
   has no scrub bar, a reloaded player gets it back, and an animated GIF plays its frames and holds on pause.
 - **scrub** – dragging the scrub bar keeps a picture on screen, playing or paused, and ends where the bar was let go.
+- **panels** – in a wide and a narrow window the autopilot's row and the fit panel lie below the top bar and leave
+  their buttons and the tempo free; the row's own button switches the autopilot off.
 - **scenes** – a look stored with Shift-click comes back whole on a click (effects, master, what follows the sound),
   opacity left alone; the scope switches; a moved slider unlights the slot; store and undo store; a name, Alt with a
   number, the scenes in the library folder and after a reload; clear.

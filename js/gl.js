@@ -54,6 +54,9 @@ uniform vec2 crop;          // fraction trimmed from each side (x) and top/botto
 //   bump        a lens wandering over the picture: above zero it magnifies, below zero it pinches
 //   hatch       drawn in pen: the darker a place, the more directions of hatching cross it
 //   tiles       cut into tiles that swap places, dealt anew every second
+//   card        the whole picture as a card on black, smaller as the slider rises, swaying in depth
+//   neon        a glowing frame round the picture, its colour bleeding in from the edges and changing every two seconds
+//   sparkle     four-point stars twinkling over the picture
 //   lens        a smeared lens: light blooms through the smudges, the rest hazes over
 //   displace    pushed about by its own brightness: above zero sideways, below zero up and down
 //   crossPush, crossKey, crossTint   the other deck acting on this one: its brightness and colour push this picture
@@ -147,14 +150,32 @@ vec2 slopeAt(vec2 t, vec2 r, float lod) {
               luma(textureLod(tex, a + vec2(0.0, k.y), lod).rgb) - luma(textureLod(tex, a - vec2(0.0, k.y), lod).rgb));
 }
 
+vec3 wheel(float h) { return clamp(abs(fract(h + vec3(0.0, 2.0, 1.0) / 3.0) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }      // a full colour from round the wheel
+
 void main() {
   float ca = outSize.x / outSize.y;
   float ta = (texSize.x * (1.0 - 2.0 * crop.x)) / (texSize.y * (1.0 - 2.0 * crop.y));
   vec2 uv = vUv;
+  // card: the whole picture as a card on black. The pixel is followed back onto the card: a ray from the eye to a plane
+  // that is turned about its upright axis (the sway), then turned in its own plane and shrunk. Everything after this
+  // works on the card's own coordinates, so the other looks ride on it; the frame and the stars (at the end) do too.
+  vec2 fuv = vUv;                   // where on the picture's rectangle this pixel lies; outside 0..1 it is off the card
+  if (card > 0.0) {
+    const float EYE = 2.4;
+    float yaw = sin(time * 0.6) * 1.1 * card, roll = sin(time * 0.43 + 1.0) * 0.5 * card, size = mix(1.0, 0.42, card);
+    vec2 p = (vUv - 0.5) * vec2(ca, 1.0);
+    float sy = sin(yaw), cy = cos(yaw), den = EYE * cy - p.x * sy;
+    if (den > 0.001) {
+      float tt = EYE * cy / den, sr = sin(roll), cr = cos(roll);
+      vec2 q = vec2(p.x * tt * cy + EYE * (tt - 1.0) * sy, p.y * tt);
+      fuv = mat2(cr, sr, -sr, cr) * q / size / vec2(ca, 1.0) + 0.5;
+    } else fuv = vec2(-1.0);
+    uv = fuv;
+  }
 
   // screen grids: the picture is read once, at the middle of the coarsest active cell; every active grid
   // then shapes its own cell after the colour chain, so they layer (LED blocks made of dots, dithered dots)
-  vec2 scr = vUv * outSize;
+  vec2 scr = uv * outSize;
   float k720 = outSize.y / 720.0, coarse = 0.0;
   vec2 ditI = vec2(0.0), ledF = vec2(0.0), dotF = vec2(0.0);
   float dotPx = 1.0;
@@ -475,6 +496,34 @@ void main() {
     float lo = luma(oth.rgb);
     col = mix(col, clamp(oth.rgb / max(lo, 0.04) * luma(col), 0.0, 1.0), crossTint * oth.a);
   }
+  if (neon > 0.0 || sparkle > 0.0 || card > 0.0) {
+    vec2 fe = min(fuv, 1.0 - fuv) * vec2(ca, 1.0);
+    float e = min(fe.x, fe.y);      // how far inside the picture's edge, in screen heights; below zero: outside it
+    vec3 nc = vec3(0.0);
+    if (neon > 0.0) {               // the frame's colour: a new one from round the wheel every two seconds, blended over at the end of each
+      float ph = time * 0.5, st = floor(ph);
+      nc = mix(wheel(hash(vec2(st, 3.0))), wheel(hash(vec2(st + 1.0, 3.0))), smoothstep(0.75, 1.0, ph - st));
+      if (e >= 0.0) {
+        float g = exp(-e / (0.03 + 0.2 * neon)), w = 0.004 + 0.012 * neon;
+        col = col * (1.0 - 0.3 * g * neon) + nc * g * (0.2 + 0.5 * neon);          // the colour bleeding in from the edge
+        col += (nc * 0.6 + 0.6) * smoothstep(w, w * 0.25, e);                        // the bright line itself
+      }
+    }
+    if (sparkle > 0.0 && e >= 0.0) {          // one star to a cell (a quarter of the height), each with its own place, colour and time of flaring up
+      vec2 g = fuv * vec2(ca, 1.0) * 4.0, id = floor(g), f = g - id;
+      float ph = time / (1.1 + 1.3 * hash(id + 5.1)) + hash(id + 11.3), n = floor(ph);
+      if (hash(id + n * 7.7) < 0.15 + 0.6 * sparkle) {
+        vec2 q = abs(f - (0.3 + 0.4 * vec2(hash(id + n * 3.1), hash(id + n * 9.2))));
+        float tw = sin((ph - n) * PI), L = (0.03 + 0.05 * hash(id + n * 1.7)) * (0.6 + 0.4 * sparkle), T = 0.006 + 0.004 * sparkle;
+        float star = exp(-q.x / L) * exp(-q.y / T) + exp(-q.y / (L * 1.5)) * exp(-q.x / T) + 0.5 * exp(-length(q) / (T * 4.0));
+        col += mix(vec3(1.0), wheel(hash(id + n * 2.3)), 0.55) * star * tw * tw * (0.7 + 0.9 * sparkle);
+      }
+    }
+    if (card > 0.0) {               // off the card: black, with the frame's glow round it when the frame is on
+      float aa = 1.5 / outSize.y;
+      col = mix(nc * exp(e / 0.035) * neon * 0.9, col, smoothstep(-aa, aa, e));
+    }
+  }
   float keep = 1.0;
   if (crossKey != 0.0) {            // cut to the other deck's shape: the further the slider, the brighter (or darker) the other has to be for this one to show
     float lo = luma(oth.rgb) * oth.a, level = abs(crossKey) * 0.9;
@@ -531,7 +580,7 @@ void main() {
 const DECK_LOOKS = {
   float: ['rotate', 'hue', 'invert', 'pixelate', 'rgbShift', 'posterize', 'threshold', 'blur', 'halftone', 'dither', 'ledWall', 'ripple',
     'spiral', 'glitch', 'ascii', 'riso', 'warp', 'stretchGrid', 'interference', 'grain', 'fisheye', 'radialBlur', 'stretch', 'lumalines',
-    'scanMod', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast', 'relief', 'drift', 'bump', 'hatch', 'tiles', 'lens', 'displace', 'crossPush', 'crossKey', 'crossTint'],
+    'scanMod', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast', 'relief', 'drift', 'bump', 'hatch', 'tiles', 'lens', 'displace', 'card', 'neon', 'sparkle', 'crossPush', 'crossKey', 'crossTint'],
   int: ['mirror', 'kaleido', 'palette', 'edges'],
 };
 const LOOK_NAMES = [...DECK_LOOKS.float, ...DECK_LOOKS.int];
@@ -1298,7 +1347,7 @@ export function createRenderer(canvas) {
     gl.uniform1f(u.glitch, params.glitch || 0);
     gl.uniform1i(u.palette, params.palette || 0);
     gl.uniform1i(u.edges, params.edges || 0);
-    for (const k of ['ascii', 'riso', 'warp', 'stretchGrid', 'interference', 'grain', 'radialBlur', 'stretch', 'lumalines', 'scanMod', 'fisheye', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast', 'relief', 'drift', 'bump', 'hatch', 'tiles', 'lens', 'displace', 'crossPush', 'crossKey', 'crossTint']) gl.uniform1f(u[k], params[k] || 0);
+    for (const k of ['ascii', 'riso', 'warp', 'stretchGrid', 'interference', 'grain', 'radialBlur', 'stretch', 'lumalines', 'scanMod', 'fisheye', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast', 'relief', 'drift', 'bump', 'hatch', 'tiles', 'lens', 'displace', 'card', 'neon', 'sparkle', 'crossPush', 'crossKey', 'crossTint']) gl.uniform1f(u[k], params[k] || 0);
     // the other deck's finished picture, for the cross effects: this frame's when that deck was drawn first (A before B), else the last one's
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, deckOut[name === 'A' ? 'B' : 'A'] || deckFbo[name === 'A' ? 'B' : 'A'].t); gl.uniform1i(u.otherTex, 1);
     gl.activeTexture(gl.TEXTURE0);
