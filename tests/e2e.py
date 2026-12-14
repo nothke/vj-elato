@@ -191,10 +191,10 @@ async def smoke(ctx, check, logs):
     looks = {}
     for k, v in (("palette", "2"), ("edges", "1"), ("halftone", "0.6"), ("dither", "0.6"), ("ledWall", "0.6"), ("ripple", "1"), ("spiral", "0.6"), ("glitch", "1"),
                  ("ascii", "0.3"), ("riso", "0.5"), ("warp", "0.8"), ("radialBlur", "0.8"), ("stretch", "0.45"), ("stretchGrid", "1"),
-                 ("interference", "0.8"), ("grain", "1"), ("lumalines", "0.5"), ("scanMod", "0.5"), ("fisheye", "0.8"), ("photocopy", "0.6"), ("glow", "0.8"), ("rays", "0.8"), ("glass", "0.8"), ("rim", "0.8"), ("relief", "0.7"), ("colorCast", "0.6"),
-                 ("drift", "1"), ("bump", "1"), ("hatch", "0.5"), ("tiles", "0.6"), ("lens", "1"), ("displace", "1"), ("card", "0.7"), ("neon", "0.8"), ("sparkle", "1"), ("previz", "1")):
+                 ("interference", "0.8"), ("grain", "1"), ("lumalines", "0.5"), ("scanMod", "0.5"), ("fisheye", "0.8"), ("photocopy", "0.6"), ("glow", "0.8"), ("rays", "0.8"), ("glass", "0.8"), ("relief", "0.7"), ("colorCast", "0.6"),
+                 ("drift", "1"), ("bump", "1"), ("hatch", "0.5"), ("tiles", "0.6"), ("lens", "1"), ("displace", "1"), ("card", "0.7"), ("neon", "0.8"), ("sparkle", "1")):
         await ctrl.evaluate(SET_PARAM, ["A", k, v]); await ctrl.wait_for_timeout(500)
-        if k in ("drift", "bump", "hatch", "tiles", "lens", "displace", "card", "neon", "sparkle", "previz"): await player.screenshot(path=os.path.join(OUT, f"look_{k}.png"))
+        if k in ("drift", "bump", "hatch", "tiles", "lens", "displace", "card", "neon", "sparkle"): await player.screenshot(path=os.path.join(OUT, f"look_{k}.png"))
         looks[k] = round(diff(plain, gray(await player.screenshot())), 2)
         # two looks move by themselves and pass through moments of doing little (the colours drift back together, the lens
         # crosses plain sky): judged by the most they do over a second and a half, not by one moment
@@ -209,7 +209,7 @@ async def smoke(ctx, check, logs):
     check("LED wall and halftone layer instead of one replacing the other", min(diff(grids[2], grids[0]), diff(grids[2], grids[1])) > 1, [diff(grids[2], grids[0]), diff(grids[2], grids[1])])
     await ctrl.evaluate(SET_PARAM, ["A", "ledWall", "0"]); await ctrl.evaluate(SET_PARAM, ["A", "halftone", "0"])
     await ctrl.wait_for_timeout(500)
-    check("each of the 36 deck looks changes the picture", min(v for k, v in looks.items() if k != "sparkle") > 1 and looks["sparkle"] > 0.4, looks)          # the stars are small: little of the picture changes
+    check("each of the 34 deck looks changes the picture", min(v for k, v in looks.items() if k != "sparkle") > 1 and looks["sparkle"] > 0.4, looks)          # the stars are small: little of the picture changes
     check("and leave it untouched when back at zero", diff(plain, gray(await player.screenshot())) < 0.3, diff(plain, gray(await player.screenshot())))
     for k, v in (("kaleido", "5"), ("hue", "90"), ("pixelate", "0.3")): await ctrl.evaluate(SET_PARAM, ["A", k, v])
     await ctrl.wait_for_timeout(600)
@@ -251,11 +251,11 @@ async def smoke(ctx, check, logs):
     await ctrl.evaluate(SET_MASTER, ["crossfade", "0"])
     await ctrl.click(".tabs button[data-tab=gen]")
     try:
-        await ctrl.wait_for_function("document.querySelectorAll('#results .card').length === 59 && [...document.querySelectorAll('#results .card img')].every(i => i.src.startsWith('data:') || i.src.endsWith('/catalog/gen-flight.jpg') || (i.src.includes('/vendor/butterchurn/thumbs/') && (i.loading === 'lazy' || i.naturalWidth > 0)))", timeout=60000)
+        await ctrl.wait_for_function("document.querySelectorAll('#results .card').length === 56 && [...document.querySelectorAll('#results .card img')].every(i => i.src.startsWith('data:') || i.src.endsWith('/catalog/gen-flight.jpg') || (i.src.includes('/vendor/butterchurn/thumbs/') && (i.loading === 'lazy' || i.naturalWidth > 0)))", timeout=60000)
         listed = True
     except Exception:
         listed = False
-    check("generators tab lists the seventeen generators, MilkDrop's 29 presets and the thirteen from ISF shaders, all with pictures", listed, await ctrl.evaluate("[...document.querySelectorAll('#results .card')].filter(c => !c.querySelector('img').src).map(c => c.dataset.key)"))
+    check("generators tab lists the seventeen generators, MilkDrop's 29 presets and the ten from ISF shaders, all with pictures", listed, await ctrl.evaluate("[...document.querySelectorAll('#results .card')].filter(c => !c.querySelector('img').src).map(c => c.dataset.key)"))
     await ctrl.screenshot(path=os.path.join(OUT, "generators.png"))
     # the ones made from ISF shaders: each compiles and draws something (many are still pictures), and its first slider changes it
     isf = {}
@@ -266,7 +266,7 @@ async def smoke(ctx, check, logs):
         await ctrl.evaluate("(() => { const i = document.querySelector('.deck[data-deck=A] .gen-x input[type=range]'); const lo = parseFloat(i.min), span = parseFloat(i.max) - lo, at = (parseFloat(i.value) - lo) / span; i.value = lo + span * (Math.abs(at - 0.37) > Math.abs(at - 0.71) ? 0.37 : 0.71); i.dispatchEvent(new Event('input', { bubbles: true })); })()"); await ctrl.wait_for_timeout(350)
         b = gray(await player.screenshot())
         isf[key[8:]] = [max(a), round(diff(a, b), 2)]
-    check("every ISF generator draws a picture on the player and answers its first slider", all(m > 40 and d > 0.05 for m, d in isf.values()) and len(isf) == 13, isf)
+    check("every ISF generator draws a picture on the player and answers its first slider", all(m > 40 and d > 0.05 for m, d in isf.values()) and len(isf) == 10, isf)
     gens = {}
     for g in ("tunnel", "starfield", "grid", "bars", "nebula", "fractalgrid", "moire", "rug", "ridges", "rosette", "houndstooth", "keffiyeh", "moquette", "logo", "text", "flight", "plasma"):
         await ctrl.evaluate(f"document.querySelector(\"#results .card[data-key='gen:{g}'] button[data-deck=A]\").click()"); await ctrl.wait_for_timeout(700)
@@ -400,7 +400,7 @@ async def smoke(ctx, check, logs):
         await ctrl.evaluate("(v) => { const f = document.querySelector('#filter'); f.value = v; f.dispatchEvent(new Event('change', { bubbles: true })); }", v); await ctrl.wait_for_timeout(300)
         counts.append(await ctrl.evaluate("document.querySelectorAll('#results .card').length"))
     thumb = await ctrl.evaluate("fetch(document.querySelector(\"#results .card[data-key='gen:milkdrop:5'] img\").src).then((r) => r.ok && r.headers.get('content-type'))")
-    check("the Generators tab filters to built in, MilkDrop and ISF, and a MilkDrop card's picture is a file drawn ahead of time", counts == [17, 29, 13, 59] and thumb == "image/jpeg", [counts, thumb])
+    check("the Generators tab filters to built in, MilkDrop and ISF, and a MilkDrop card's picture is a file drawn ahead of time", counts == [17, 29, 10, 56] and thumb == "image/jpeg", [counts, thumb])
     await pick("milkdrop:5")
     await player.wait_for_function("window.vjMilk.live() === 1 && !!window.butterchurn", timeout=40000); await ctrl.wait_for_timeout(2500)
     k1 = gray(await player.screenshot()); await ctrl.wait_for_timeout(800); k2shot = await player.screenshot(); k2 = gray(k2shot)

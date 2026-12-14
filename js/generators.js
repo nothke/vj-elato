@@ -553,11 +553,9 @@ const ISF_MOTION = {
   'isf-sine-warp-gradient': [{ key: 'shift', turn: [0.07, 0.04] }, { key: 'angle', swing: 0.08, rate: 0.3 }],
   'isf-random-lines': [{ key: 'wobbleAmount', plus: 0.04 }],
   'isf-poly-star': [{ key: 'pointRotation', turn: 0.06 }, { key: 'buldge', swing: 3, rate: 0.9 }],
-  'isf-lines': [{ key: 'shift', turn: 0.15 }, { key: 'angle', swing: 0.06, rate: 0.25 }],
   'isf-random-checkerboard': [{ key: 'offset', turn: [0.05, 0.03] }, { key: 'hue', turn: 0.03 }],
   'isf-brick-pattern': [{ key: 'brickOffset', turn: [0.06, 0.0] }],
   'isf-grid-warp': [{ key: 'center', swing: [0.25, 0.2], rate: 0.5 }, { key: 'level', swing: 0.4, rate: 0.7 }],
-  'isf-color-bars': [{ key: 'colorShift', turn: 0.1 }],
 };
 for (const g of GENERATORS) {
   if (!ISF_MOTION[g.id]) continue;

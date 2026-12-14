@@ -53,6 +53,6 @@ Linux and macOS have not been tested on real machines yet. If it does not start 
 
 - The official embeddable Python 3.13 for Windows, from python.org (Windows and all-in-one zips)
 - yt-dlp (`yt-dlp.exe` for Windows, `yt-dlp` for Linux and macOS), from its GitHub releases
-- Butterchurn, the WebGL version of MilkDrop, with a pack of 29 presets (MIT), and thirteen shaders from the ISF collection (MIT)
+- Butterchurn, the WebGL version of MilkDrop, with a pack of 29 presets (MIT), and ten shaders from the ISF collection (MIT)
 
 Nothing is installed and nothing is sent anywhere; to remove the tool, delete the folder.

@@ -49,7 +49,7 @@ uniform vec2 crop;          // fraction trimmed from each side (x) and top/botto
 //   scanMod     scan lines that swell with brightness
 //   photocopy   a photocopied print: sharpened, grain under a steep curve, warm ink on cream paper
 //   glow, rays  light bleeding around bright areas; streaks of it from the middle of the picture
-//   glass, rim  the picture's brightness taken as relief: refracted through it; lit from the side
+//   glass       the picture's brightness taken as relief and refracted through it
 //   relief      embossed like pressed metal: each scanline loses its slow brightness, the rest is overdriven over grey
 //   colorCast   a coloured gel, the slider picks the colour
 //   drift       the three colours come apart and wander, each its own way
@@ -59,7 +59,6 @@ uniform vec2 crop;          // fraction trimmed from each side (x) and top/botto
 //   card        the whole picture as a card on black, smaller as the slider rises, swaying in depth
 //   neon        a glowing frame round the picture, its colour bleeding in from the edges and changing every two seconds
 //   sparkle     four-point stars twinkling over the picture
-//   previz      a path tracer's viewport at a few samples: speckle and fireflies, at the top a clay model that clears up and starts over
 //   lens        a smeared lens: light blooms through the smudges, the rest hazes over
 //   displace    pushed about by its own brightness: above zero sideways, below zero up and down
 //   crossPush, crossKey, crossTint   the other deck acting on this one: its brightness and colour push this picture
@@ -145,7 +144,7 @@ vec3 lightAt(vec2 t, float lod, float knee) {
   vec3 v = (sm.rgb * brightness - 0.5) * contrast + 0.5;
   return max(v, 0.0) * sm.a * smoothstep(knee, knee + 0.35, luma(v));
 }
-// The picture's brightness as a landscape, for glass and rim light: its slope at t, read from a
+// The picture's brightness as a landscape, for glass: its slope at t, read from a
 // soft mip level so film grain does not count as terrain. r is the reach of the probe, in picture uv.
 vec2 slopeAt(vec2 t, vec2 r, float lod) {
   vec2 a = crop + clamp(t, 0.0, 1.0) * (1.0 - 2.0 * crop), k = r * (1.0 - 2.0 * crop);
@@ -390,12 +389,6 @@ void main() {
     vec3 n = normalize(vec3(-glassG * 9.0, 1.0));
     col += pow(max(dot(n, normalize(vec3(-0.45, 0.55, 0.7))), 0.0), 28.0) * 0.9 * smoothstep(0.0, 0.25, glass);
   }
-  if (rim > 0.0) {                  // brightness as relief, lit from a lamp that circles slowly: slopes facing it catch light, the far sides fall into shade
-    vec2 g = slopeAt(t, 0.005 * vec2(1.0 / ta, 1.0), 1.5);
-    float ang = time * 0.5, lit = dot(g, vec2(cos(ang), sin(ang))) * 7.0 * contrast * brightness;
-    col += vec3(1.0, 0.95, 0.85) * clamp(lit, 0.0, 1.0) * 1.6 * rim;
-    col *= 1.0 - clamp(-lit, 0.0, 1.0) * 0.7 * rim;
-  }
   if (relief > 0.0) {
     // Pressed metal, the way a video signal embosses when its slow part is taken away: along each
     // scanline the brightness loses its running average to the left (so every edge throws light
@@ -493,23 +486,6 @@ void main() {
     int on = (g.x >= 0 && g.x < 5 && g.y >= 0 && g.y < 5) ? (GLYPHS[int(clamp(v * 10.0, 0.0, 9.0))] >> ((4 - g.y) * 5 + g.x)) & 1 : 0;
     col = mix(col, col / max(v, 0.02), smoothstep(0.05, 0.3, v)) * float(on);
   }
-  if (previz > 0.0) {               // a path tracer's viewport at a few samples: speckle, fireflies, and at the top a clay model that clears up and starts over
-    float deep = smoothstep(0.45, 0.9, previz), cyc = fract(time / 3.2);
-    if (deep > 0.0) {               // clay: grey, lit from the upper left by the slope of the brightness
-      vec2 e = 2.0 / outSize * s;
-      vec2 g = vec2(luma(sampleTex(t + vec2(e.x, 0.0)).rgb) - luma(sampleTex(t - vec2(e.x, 0.0)).rgb),
-                    luma(sampleTex(t + vec2(0.0, e.y)).rgb) - luma(sampleTex(t - vec2(0.0, e.y)).rgb));
-      float shade = 0.3 + 0.7 * luma(col) + dot(g, vec2(-1.6, 1.6));
-      col = mix(col, vec3(0.8, 0.78, 0.74) * clamp(shade, 0.0, 1.2), 0.85 * deep);
-    }
-    float amp = pow(previz, 0.7) * mix(1.0, 0.3 + 0.7 / sqrt(1.0 + cyc * 40.0), deep);          // more samples as the pass goes on
-    float cell = floor(1.0 + 7.0 * deep * pow(1.0 - cyc, 4.0));                                 // coarse blocks when a pass begins
-    vec2 c = floor(scr / cell) + floor(time * 24.0) * vec2(7.31, 3.17);
-    vec3 r = vec3(hash(c), hash(c + 17.3), hash(c + 41.9));
-    vec3 hit = -log(max(mix(vec3(r.x), r, 0.45), 1e-3));          // a sample's brightness: mostly dim, now and then far too bright
-    col = col * mix(vec3(1.0), hit, amp) + 0.04 * amp * hit;
-    if (hash(c + 77.7) > 1.0 - 0.003 * amp * (0.3 + luma(col))) col += 1.5;          // fireflies
-  }
   if (grain > 0.0) col += (hash(scr + floor(time * 24.0) * 7.31) - 0.5) * 0.6 * grain;
   col = mix(col, 1.0 - col, invert);
   if (crossTint > 0.0) {            // the other deck's colour at this deck's brightness
@@ -600,7 +576,7 @@ void main() {
 const DECK_LOOKS = {
   float: ['rotate', 'hue', 'invert', 'pixelate', 'rgbShift', 'posterize', 'threshold', 'blur', 'halftone', 'dither', 'ledWall', 'ripple',
     'spiral', 'glitch', 'ascii', 'riso', 'warp', 'stretchGrid', 'interference', 'grain', 'fisheye', 'radialBlur', 'stretch', 'lumalines',
-    'scanMod', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast', 'relief', 'drift', 'bump', 'hatch', 'tiles', 'lens', 'displace', 'card', 'neon', 'sparkle', 'previz', 'crossPush', 'crossKey', 'crossTint'],
+    'scanMod', 'photocopy', 'glow', 'rays', 'glass', 'colorCast', 'relief', 'drift', 'bump', 'hatch', 'tiles', 'lens', 'displace', 'card', 'neon', 'sparkle', 'crossPush', 'crossKey', 'crossTint'],
   int: ['mirror', 'kaleido', 'palette', 'edges'],
 };
 const LOOK_NAMES = [...DECK_LOOKS.float, ...DECK_LOOKS.int];
@@ -1440,8 +1416,8 @@ void main() { float a = (1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross))) * alph
     const u = prog.u;
     const src = gen ? genTex : videoTex[name];
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src); gl.uniform1i(u.tex, 0);
-    // glow, light rays, glass and rim light read small mip levels of the picture: build them, this frame's, while one is on
-    const mips = (params.glow || 0) > 0 || (params.rays || 0) > 0 || (params.glass || 0) > 0 || (params.rim || 0) > 0 || (params.lens || 0) > 0;
+    // glow, light rays and glass read small mip levels of the picture: build them, this frame's, while one is on
+    const mips = (params.glow || 0) > 0 || (params.rays || 0) > 0 || (params.glass || 0) > 0 || (params.lens || 0) > 0;
     if (mips !== !!src._mips) { gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); src._mips = mips; }
     if (mips) gl.generateMipmap(gl.TEXTURE_2D);
     if (gen) gl.uniform2f(u.texSize, W, H); else gl.uniform2f(u.texSize, videoSize[name][0], videoSize[name][1]);
@@ -1472,7 +1448,7 @@ void main() { float a = (1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross))) * alph
     gl.uniform1f(u.glitch, params.glitch || 0);
     gl.uniform1i(u.palette, params.palette || 0);
     gl.uniform1i(u.edges, params.edges || 0);
-    for (const k of ['ascii', 'riso', 'warp', 'stretchGrid', 'interference', 'grain', 'radialBlur', 'stretch', 'lumalines', 'scanMod', 'fisheye', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast', 'relief', 'drift', 'bump', 'hatch', 'tiles', 'lens', 'displace', 'card', 'neon', 'sparkle', 'previz', 'crossPush', 'crossKey', 'crossTint']) gl.uniform1f(u[k], params[k] || 0);
+    for (const k of ['ascii', 'riso', 'warp', 'stretchGrid', 'interference', 'grain', 'radialBlur', 'stretch', 'lumalines', 'scanMod', 'fisheye', 'photocopy', 'glow', 'rays', 'glass', 'colorCast', 'relief', 'drift', 'bump', 'hatch', 'tiles', 'lens', 'displace', 'card', 'neon', 'sparkle', 'crossPush', 'crossKey', 'crossTint']) gl.uniform1f(u[k], params[k] || 0);
     // the other deck's finished picture, for the cross effects: this frame's when that deck was drawn first (A before B), else the last one's
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, deckOut[name === 'A' ? 'B' : 'A'] || deckFbo[name === 'A' ? 'B' : 'A'].t); gl.uniform1i(u.otherTex, 1);
     gl.activeTexture(gl.TEXTURE0);
