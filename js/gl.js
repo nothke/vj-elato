@@ -1184,7 +1184,20 @@ export function createRenderer(canvas) {
   const DEFAULT_CAM = { pos: [0, 170, 0], rot: [1, 0, 0, 0, 0.981, 0.196, 0, -0.196, 0.981], fade: 0 };
   const genImg = { A: { t: texture(), stamp: null }, B: { t: texture(), stamp: null }, thumb: { t: texture(), stamp: null } };
   let genFbo = null, thumbFbo = null;
+  // A heavy generator (`slow`; flight: 4.6 s of compiling on an HD 520, measured 2026-12-14, and the page stands
+  // still for one to four seconds more when the driver first draws with it) goes through the background queue
+  // like the tape and the TV set: put on it when the page opens, behind those, compiled and drawn once into the
+  // scrap target. So the standstill falls in the page's first half minute and not at the moment the generator
+  // is loaded in the middle of a show. Asked for before it is ready it moves to the front; until then there is
+  // no program and the deck draws nothing.
+  const genSlow = {};          // id -> item of the queue
+  for (const id of Object.keys(GEN_BY_ID)) if (GEN_BY_ID[id].slow) { genSlow[id] = item(() => genShader(GEN_BY_ID[id]), true); want(genSlow[id], false); }
   function genProgram(id) {
+    if (genSlow[id]) {
+      const it = genSlow[id];
+      if (!it.prog && !it.failed && it !== compiling) { const at = later.indexOf(it); if (at > 0) later.splice(at, 1); want(it, true); }
+      return it.prog || null;
+    }
     if (!(id in genProgs)) {
       try { genProgs[id] = program(genShader(GEN_BY_ID[id])); }
       catch (e) { console.error('generator ' + id + ' failed to compile', e); genProgs[id] = null; }

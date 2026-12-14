@@ -18,7 +18,7 @@ import { createRenderer, crossfadeWeights, rotateFill, strobeLit, beatsNow } fro
 import { TV_DEFAULTS } from './tv.js';
 import { GEN_DEFAULTS, GEN_BY_ID, drawText, drawLogo, genExtraValues } from './generators.js';
 import { createMilk, milkCard } from './milk.js';
-import { hillShape, ground } from './flight.js';
+import { createFlight, hillShape, ground } from './flight.js';
 
 export const DEFAULT_PARAMS = {
   opacity: 1, speed: 1, loop: true, fit: 'contain', blend: 'normal',
@@ -34,7 +34,7 @@ export const DEFAULT_PARAMS = {
   crossMosh: 0, crossMoshBlock: 0.35,               // this picture carried along by the other deck's movement; the size of the blocks it moves in
   crossMoshBy: 'other', crossMoshBloom: 0,          // whose movement: the other deck's or (melt) this deck's own; bloom: the last movement applied over and over
   bypass: false,                                    // the deck drawn without its effects, the sliders left as they are
-  ...GEN_DEFAULTS,     // a generator's sliders (three, up to seven), its resolution and its text: genA..genG, genRes, genText; flight's controls and HUD
+  ...GEN_DEFAULTS,     // a generator's three sliders and its text: genA, genB, genC, genText
 };
 export const DEFAULT_MASTER = {
   crossfade: 0, blackout: false, feedback: 0, fbZoom: 1, fbRotate: 0, fbHue: 0, strobe: 0, scale: 0.75,
@@ -348,19 +348,6 @@ export class Stage {
       if (d.gen.text !== text) { d.gen.text = text; d.gen.canvas = drawText(d.gen.cv || (d.gen.cv = document.createElement('canvas')), text); }
       if (d.gen.canvas) image = { el: d.gen.canvas, w: d.gen.canvas.width, h: d.gen.canvas.height, stamp: 'text:' + text };
     }
-    // the flight generator's camera: the last pose sent, carried on along its velocity until the next
-    let cam = null;
-    const fc = d.gen.cam;
-    if (fc) { const k = Math.min(0.25, (performance.now() - fc.at) / 1000); cam = { pos: fc.pos.map((v, i) => v + fc.vel[i] * k), rot: fc.rot, fade: fc.fade }; }
-    const res = g.res ? Math.min(1, Math.max(0.1, p.genRes ?? GEN_DEFAULTS.genRes)) : 1;
-    const hills = g.flight ? hillShape(p) : null;
-    // its HUD (hud.js), drawn into the picture over the hills unless its light is down to 0
-    let hud = null;
-    const light = Math.min(1, Math.max(0, p.hudLight ?? GEN_DEFAULTS.hudLight));
-    if (cam && light > 0) {
-      hud = { pos: cam.pos, rot: cam.rot, vel: fc.vel, agl: cam.pos[1] - ground(cam.pos[0], cam.pos[2], hills), alpha: fc.alpha, stall: fc.stall, grounded: fc.grounded,
-        real: fc.real, input: fc.input, time: performance.now() / 1000, light, hue: p.hudHue ?? GEN_DEFAULTS.hudHue };
-    }
     if (g.uses === 'milk') {
       const idx = p.g_mPreset ?? 5, m = d.gen.milk;
       if (m) {          // drawn here: at the size of the picture, on to the next frame unless paused, fed what the controller hears
@@ -375,15 +362,35 @@ export class Stage {
         image = { el: d.gen.canvas, w: 640, h: 360, stamp: 'milkcard:' + idx + ':' + (d.gen.canvas.shown || 0) };
       }
     }
-    const time = this._genTime(name);
-    return { id: d.gen.id, time, a: p.genA, b: p.genB, c: p.genC, x: genExtraValues(d.gen.id, p, time), image, cam, res, hills, hud };
+    const time = this._genTime(name), x = genExtraValues(d.gen.id, p, time);
+    // The flight generator: this stage flies a plane (flight.js) by the generator's settings, a step each frame
+    // unless paused, and draws from where it is. The player's plane is the real one; the preview's is set right
+    // from it with every status (setFlight).
+    let cam = null, res = 1, hills = null, hud = null;
+    if (g.flight) {
+      const now = performance.now(), plane = d.gen.plane || (d.gen.plane = createFlight());
+      hills = hillShape(x);
+      plane.input.pitch = Number(x.fPitch) || 0; plane.input.turn = Number(x.fBank) || 0; plane.input.throttle = Number(x.fThrottle) || 0; plane.input.real = !!Number(x.fReal);
+      plane.setHills(hills);
+      if (!d.gen.paused) plane.step(Math.max(0, now - (d.gen.flownAt || now)) / 1000 * (p.speed || 1));
+      d.gen.flownAt = now;
+      const ps = plane.pose();
+      cam = { pos: ps.pos, rot: ps.rot, fade: ps.fade };
+      // How large it is drawn: its resolution setting, less while the frame rate is poor. Every two seconds: under
+      // 20 frames a second a fifth smaller (down to a third of what was asked), over 45 a tenth larger again.
+      const auto = d.gen.auto || (d.gen.auto = { k: 1, at: now });
+      if (now - auto.at > 2000) { auto.at = now; if (this.fps && this.fps < 20) auto.k = Math.max(0.33, auto.k * 0.8); else if (this.fps > 45) auto.k = Math.min(1, auto.k * 1.1); }
+      res = Math.min(1, Math.max(0.08, (Number(x.fRes) || 0.25) * auto.k));
+      const light = Math.min(1, Math.max(0, Number(x.hudLight) || 0));
+      if (light > 0) hud = { pos: ps.pos, rot: ps.rot, vel: ps.vel, agl: ps.pos[1] - ground(ps.pos[0], ps.pos[2], hills), alpha: ps.alpha, stall: ps.stall, grounded: ps.grounded,
+        real: ps.real, input: ps.input, time: now / 1000, light, hue: Number(x.hudHue) || 0 };
+    }
+    return { id: d.gen.id, time, a: p.genA, b: p.genB, c: p.genC, x, image, cam, res, hills, hud };
   }
-  // A pose of the plane of a deck's flight generator (flight.js): { pos, rot, vel, fade }, and for
-  // its HUD { alpha, stall, grounded, real, input }.
-  setFlight(name, m) {
+  // The player's plane (flight.js get()), for a stage that follows it: this stage's own is put where that one is.
+  setFlight(name, state) {
     const g = this.decks[name] && this.decks[name].gen;
-    if (g && g.id === 'flight') g.cam = { pos: m.pos, rot: m.rot, vel: m.vel || [0, 0, 0], fade: m.fade || 0, at: performance.now(),
-      alpha: m.alpha || 0, stall: !!m.stall, grounded: !!m.grounded, real: !!m.real, input: m.input || {} };
+    if (g && g.plane && state) g.plane.set(state);
   }
   // A still of a generator for its library card, as a data URL ('' without WebGL).
   genThumb(id, w = 160, h = 90) {
@@ -631,6 +638,7 @@ export class Stage {
         paused: d.still ? d.still.paused : d.gen ? d.gen.paused : v.paused, ready: d.still || d.gen ? true : v.readyState >= 2, error: d.error, mode: d.mode,
         loading: d.pending ? (d.pending.meta && d.pending.meta.key) || true : null, asking: !!(d.pending && d.pending.asking),
         meta: d.meta, params: d.params,
+        flight: d.gen && d.gen.plane ? d.gen.plane.get() : undefined,          // where its plane is, for the controller's preview
       };
     }
     return { decks, master: this.master, fps: this.fps, gpu: this.info };

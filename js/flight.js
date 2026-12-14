@@ -1,12 +1,12 @@
-// The plane of the flight generator. It is flown here, in the controller, where the MIDI arrives,
-// and its pose is sent to the player (and handed to the controller's own preview): two pages each
-// flying their own plane would soon be over different hills.
+// The plane of the flight generator. Each stage flies one from the generator's settings (stage.js);
+// the player's is the one that counts, and its state is handed to the controller's preview a few times
+// a second (get / set below): left alone, two planes would soon be over different hills.
 //
 // Arcade flight, meant to look good with nobody at the controls as much as with someone:
 //   throttle  0..1   speed
 //   pitch    -1..1   the nose angle to hold (centre: level)
 //   turn     -1..1   the bank to hold, and banking turns the plane (centre: straight on)
-//   roll ticks       the jog wheel: rolls on top of all that, round and round if turned on
+//   roll ticks       (roll(): a roll on top of all that, round and round; nothing calls it since the plane is flown by the generator's settings)
 // With the pitch control in the middle, the plane climbs over hills ahead by itself. Into the ground
 // all the same: a white flash and it starts again above where it fell.
 //
@@ -23,7 +23,7 @@
 // then it rolls, steers with the turn knob, brakes with the throttle shut and takes off again with speed
 // and a pull. Anything harder is a crash.
 
-// The hills' shape from the generator's four terrain sliders (genD..genG, 0..1, the middle being the
+// The hills' shape from the generator's four terrain settings (tHeight, tFreq, tRough, tWater, 0..1, the middle being the
 // hills as first made): { height, size, gain, water }. The one place the sliders become numbers: the
 // stage hands the same to the shader, so the plane and the picture never disagree.
 //   height  the highest hill, 92..735 (260)          size  the width of a hill, 735..92 (260): frequency
@@ -31,8 +31,8 @@
 //   water   its level; none at the bottom of its slider (18)
 export function hillShape(p = {}) {
   const v = (k) => Math.min(1, Math.max(0, p[k] ?? 0.5));
-  const height = 260 * Math.pow(2, (v('genD') - 0.5) * 3), size = 260 * Math.pow(2, -(v('genE') - 0.5) * 3), gain = 0.3 + 0.4 * v('genF');
-  const w = v('genG'), mid = 18 / 260;
+  const height = 260 * Math.pow(2, (v('tHeight') - 0.5) * 3), size = 260 * Math.pow(2, -(v('tFreq') - 0.5) * 3), gain = 0.3 + 0.4 * v('tRough');
+  const w = v('tWater'), mid = 18 / 260;
   const water = w < 0.02 ? -1 : height * (w < 0.5 ? mid * w * 2 : mid + (w - 0.5) * 2 * (0.45 - mid));
   return { height, size, gain, water };
 }
@@ -137,7 +137,7 @@ export function createFlight() {
   }
   restart();
 
-  // the jog wheel: each tick adds to the roll, which dies away when it stops turning
+  // each tick adds to the roll, which dies away when the ticks stop
   // new hills from the sliders: ones grown up around the plane lift it out, no crash for that
   function setHills(h) {
     if (h.height === hills.height && h.size === hills.size && h.gain === hills.gain && h.water === hills.water) return;
@@ -275,12 +275,22 @@ export function createFlight() {
 
   // The camera: the plane's axes. rot is the shader's mat3, columns right, up, forward.
   // With it what the HUD (hud.js) shows that only the plane knows: angle of attack, stall, wheels on
-  // the ground, which controls, and where the pitch fader, the mid knob and the throttle sit.
+  // the ground, which controls, and where the pitch, the bank and the throttle settings sit.
   function pose() {
     return { pos: s.pos, rot: [...s.r, ...s.u, ...s.f], vel: s.vel, fade: s.fade,
       alpha: input.real ? s.alpha : 0, stall: !!(input.real && s.stall), grounded: !!(input.real && s.grounded), real: !!input.real,
       input: { pitch: input.pitch, turn: input.turn, throttle: input.throttle } };
   }
 
-  return { input, roll, step, pose, restart, setHills, state: s };
+  // The whole plane as plain numbers, and back: the stage that shows the output flies it, and the
+  // controller's preview, flying its own from the same settings, is put right by these now and then.
+  const get = () => ({ pos: [...s.pos], r: [...s.r], u: [...s.u], f: [...s.f], vel: [...s.vel], speed: s.speed, spin: s.spin, fade: s.fade, grace: s.grace,
+    grounded: s.grounded, alpha: s.alpha, stall: s.stall, wasReal: s.wasReal, nose: s.nose || 0 });
+  function set(o) {
+    if (!o || !Array.isArray(o.pos) || !Array.isArray(o.f)) return;
+    for (const k of ['pos', 'r', 'u', 'f', 'vel']) if (Array.isArray(o[k]) && o[k].length === 3) s[k] = o[k].map(Number);
+    for (const k of ['speed', 'spin', 'fade', 'grace', 'alpha', 'nose']) if (Number.isFinite(o[k])) s[k] = o[k];
+    for (const k of ['grounded', 'stall', 'wasReal']) s[k] = !!o[k];
+  }
+  return { input, roll, step, pose, restart, setHills, get, set, state: s };
 }

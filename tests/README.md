@@ -71,9 +71,12 @@ Scenarios:
 - **setup** – the guided setup with a simulated controller built unlike the Mixtrack (other channel, a knob that
   counts around 64, one that counts backwards, faders the other way round): every control is learnt, a control already
   taken is refused, the file is saved, and the open controller page takes it up and obeys it.
-- **flight** – the flight generator draws moving hills on the player, starts at a quarter of the size and draws full size from its resolution slider, its height, frequency, roughness and water sliders reshape the hills without wrecking the plane; its HUD draws green lines on the player at half light, none at 0, white ones at 1, and red ones with its hue turned; its controls slider, set to realistic, turns the mid knob into a roll rate, a realistic restart lines the plane up on a runway, and on it the plane rolls under power and lifts off with the stick pulled; while it is loaded, the deck's pitch fader, mid and bass
-  knobs and jog wheel fly the plane and leave the deck's sliders alone, the treble knob and volume fader keep their jobs,
-  and the pitch fader pulled towards you makes it climb; with another generator on the deck the knobs do their own jobs again.
+- **flight** – the flight generator as a generator like any other: its card is a picture file; it draws moving hills on
+  the player; its settings are rows (pitch, bank, throttle first) that the knobs' cursor reaches; pitch, throttle and a knob
+  on bank fly it while the deck's mid and bass knobs keep their jobs; terrain settings reshape the hills, reset fx and
+  bypass leave them; the HUD on, off and in another colour; the preview follows the player's plane; realistic controls,
+  a restart on the approach to a runway, a take-off from it.
+- **flightcard** – not a test: makes the generator's card picture `catalog/gen-flight.jpg` from the player.
 - **midi** – synthetic messages from the Mixtrack Pro map: crossfader, soft takeover, toggles, momentary buttons,
   the shift layer, the jog wheel turning the picture past 180 degrees and on, the fill factor of a turned picture,
   and the browse knob walking the tabs, then one line of search box, collections and clips, opening the collections and a clip's buttons with press, BACK,

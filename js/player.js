@@ -85,7 +85,6 @@ bus.on('deck', (m) => stage.setParams(m.deck, m.params));
 bus.on('master', (m) => { stage.setMaster(m.params); applyBlackout(); });
 bus.on('audio', (m) => stage.setAudio(m.levels, m.wave));          // what the controller hears, thirty times a second
 bus.on('mods', (m) => stage.setMods(m.mods));
-bus.on('flight', (m) => stage.setFlight(m.deck, m));          // the plane of a flight generator, flown in the controller
 bus.on('fit', (m) => setFit(m.fit));
 bus.on('sync', (m) => {
   for (const name of ['A', 'B']) {
@@ -155,6 +154,7 @@ function toggleFullscreen() {
 // a click anywhere in the window goes full screen; it never leaves it (Esc or F does), so a stray click mid-show does nothing
 document.addEventListener('click', () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); });
 window.vjFit = { get: () => fit };          // for tests
+window.vjFlight = { plane: (d) => stage.decks[d].gen && stage.decks[d].gen.plane, auto: (d) => stage.decks[d].gen && stage.decks[d].gen.auto };          // for tests: the plane of a deck's flight generator
 import('./milk.js').then((m) => { window.vjMilk = { live: m.milkLive }; });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'f' || e.key === 'F') toggleFullscreen();
