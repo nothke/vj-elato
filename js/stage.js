@@ -29,7 +29,7 @@ export const DEFAULT_PARAMS = {
   palette: 0, edges: 0, halftone: 0, dither: 0, ledWall: 0, ripple: 0, spiral: 0, glitch: 0,
   ascii: 0, riso: 0, warp: 0, radialBlur: 0, stretch: 0, stretchGrid: 0, interference: 0, grain: 0, lumalines: 0, scanMod: 0, fisheye: 0, photocopy: 0, glow: 0, rays: 0, glass: 0, rim: 0, colorCast: 0, relief: 0,
   drift: 0, bump: 0, hatch: 0, tiles: 0, lens: 0, displace: 0,
-  card: 0, neon: 0, sparkle: 0,                     // the picture as a swaying card on black; a glowing frame; twinkling stars
+  card: 0, neon: 0, sparkle: 0, previz: 0,                     // the picture as a swaying card on black; a glowing frame; twinkling stars
   crossPush: 0, crossKey: 0, crossTint: 0,          // the other deck acting on this one
   crossMosh: 0, crossMoshBlock: 0.35,               // this picture carried along by the other deck's movement; the size of the blocks it moves in
   crossMoshBy: 'other', crossMoshBloom: 0,          // whose movement: the other deck's or (melt) this deck's own; bloom: the last movement applied over and over

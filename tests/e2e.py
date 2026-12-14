@@ -192,9 +192,9 @@ async def smoke(ctx, check, logs):
     for k, v in (("palette", "2"), ("edges", "1"), ("halftone", "0.6"), ("dither", "0.6"), ("ledWall", "0.6"), ("ripple", "1"), ("spiral", "0.6"), ("glitch", "1"),
                  ("ascii", "0.3"), ("riso", "0.5"), ("warp", "0.8"), ("radialBlur", "0.8"), ("stretch", "0.45"), ("stretchGrid", "1"),
                  ("interference", "0.8"), ("grain", "1"), ("lumalines", "0.5"), ("scanMod", "0.5"), ("fisheye", "0.8"), ("photocopy", "0.6"), ("glow", "0.8"), ("rays", "0.8"), ("glass", "0.8"), ("rim", "0.8"), ("relief", "0.7"), ("colorCast", "0.6"),
-                 ("drift", "1"), ("bump", "1"), ("hatch", "0.5"), ("tiles", "0.6"), ("lens", "1"), ("displace", "1"), ("card", "0.7"), ("neon", "0.8"), ("sparkle", "1")):
+                 ("drift", "1"), ("bump", "1"), ("hatch", "0.5"), ("tiles", "0.6"), ("lens", "1"), ("displace", "1"), ("card", "0.7"), ("neon", "0.8"), ("sparkle", "1"), ("previz", "1")):
         await ctrl.evaluate(SET_PARAM, ["A", k, v]); await ctrl.wait_for_timeout(500)
-        if k in ("drift", "bump", "hatch", "tiles", "lens", "displace", "card", "neon", "sparkle"): await player.screenshot(path=os.path.join(OUT, f"look_{k}.png"))
+        if k in ("drift", "bump", "hatch", "tiles", "lens", "displace", "card", "neon", "sparkle", "previz"): await player.screenshot(path=os.path.join(OUT, f"look_{k}.png"))
         looks[k] = round(diff(plain, gray(await player.screenshot())), 2)
         # two looks move by themselves and pass through moments of doing little (the colours drift back together, the lens
         # crosses plain sky): judged by the most they do over a second and a half, not by one moment
@@ -209,7 +209,7 @@ async def smoke(ctx, check, logs):
     check("LED wall and halftone layer instead of one replacing the other", min(diff(grids[2], grids[0]), diff(grids[2], grids[1])) > 1, [diff(grids[2], grids[0]), diff(grids[2], grids[1])])
     await ctrl.evaluate(SET_PARAM, ["A", "ledWall", "0"]); await ctrl.evaluate(SET_PARAM, ["A", "halftone", "0"])
     await ctrl.wait_for_timeout(500)
-    check("each of the 35 deck looks changes the picture", min(v for k, v in looks.items() if k != "sparkle") > 1 and looks["sparkle"] > 0.4, looks)          # the stars are small: little of the picture changes
+    check("each of the 36 deck looks changes the picture", min(v for k, v in looks.items() if k != "sparkle") > 1 and looks["sparkle"] > 0.4, looks)          # the stars are small: little of the picture changes
     check("and leave it untouched when back at zero", diff(plain, gray(await player.screenshot())) < 0.3, diff(plain, gray(await player.screenshot())))
     for k, v in (("kaleido", "5"), ("hue", "90"), ("pixelate", "0.3")): await ctrl.evaluate(SET_PARAM, ["A", k, v])
     await ctrl.wait_for_timeout(600)
