@@ -2,6 +2,15 @@ This is an early version. The tool is changing quickly, and things such as the f
 
 ## What's new
 
+**In 0.7**
+
+- **A flight generator**, "We have Beoavia at home", by nothke: a plane over endless hills with a head-up display, flown from its rows on the deck (pitch, bank, throttle), with settings for the terrain, the haze and the sun. It lowers its own resolution on a slow machine.
+- **Autopilot** goes further: fades through blend modes, datamosh fades and cuts, on the bar line when a tempo is set; streams from the catalogs when there is a network; master effects if allowed. It now sits in a row above the previews, and key A switches it.
+- **Three deck effects**: card (the picture as a swaying card on black), neon frame and sparkles.
+- **ISF generators move** by a motion setting, where they stood still before.
+- The tempo can be stopped; MilkDrop cards have better pictures and the deck's title names the preset; thin scrollbars and evenly sized buttons.
+- Removed as doubles of something else: the rim light effect and the ISF generators colour bars, lines and static. A saved scene that used rim light keeps the rest of its look.
+
 **In 0.6**
 
 - **Scenes**: twelve slots of saved looks above the decks. A scene holds the effects of both decks, the master effects and what follows the sound, not the clips. Click to bring one back, Shift-click to store, right-click to name or clear; export and import as a file.
