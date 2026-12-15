@@ -1,5 +1,5 @@
 import { createBus } from './bus.js';
-import { loadCatalogs, destockdAll, destockdCollection, spelunkrAll, miaAll, miaCollection, miaFromApi, fmtBytes, fmtTime } from './catalog.js';
+import { loadCatalogs, destockdAll, destockdCollection, spelunkrAll, beepleAll, miaAll, miaCollection, miaFromApi, fmtBytes, fmtTime } from './catalog.js';
 import { supportsFolders, pickFolder, restoreFolder, requestAccess, scanFolder, scanServer, getFile, localThumb, saveCollections, COLLECTIONS_FILE } from './library.js';
 import { Stage, DEFAULT_PARAMS, DEFAULT_MASTER } from './stage.js';
 import { beatsNow } from './gl.js';
@@ -699,12 +699,13 @@ async function resolveSource(clip) {
     catch (e) { console.warn('local file failed, falling back to URL', e); }
   }
   if (clip.url && state.proxy) return { kind: 'url', url: proxyUrl(clip.url), via: 'proxy' };
-  if (clip.youtube) { alert('YouTube needs the local server with yt-dlp (run from the stick).'); return null; }
+  if (clip.youtube) { alert('YouTube and Vimeo need the local server with yt-dlp (run from the stick).'); return null; }
   if (clip.url) return { kind: 'url', url: clip.url };
   return null;
 }
 const IMAGE_RE = /^[^?#]*\.(png|jpe?g|gif|webp|avif|svg|bmp)([?#]|$)/i;
 const YT_RE = /^(https?:\/\/)?(www\.|m\.)?(youtube\.com\/(watch\?.*v=|shorts\/|live\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/;
+const VIMEO_RE = /^(https?:\/\/)?(www\.|player\.)?vimeo\.com\/(?:channels\/[\w-]+\/|groups\/[\w-]+\/videos\/|album\/\d+\/video\/|showcase\/\d+\/video\/|video\/)?(\d{5,})(?:\/[0-9a-f]{6,})?(?:[?#]|\/?$)/;
 const proxyUrl = (u) => new URL('proxy?url=' + encodeURIComponent(u), location.href).href;
 
 async function loadClip(name, clip) {
@@ -749,7 +750,7 @@ function stallNote(clip, source) {
   if (!source || source.via !== 'proxy' || !state.proxy || !state.proxy.speed) return '';
   if (clip.stall) return ' · may stall';
   if (!clip.bytes || !clip.duration) return '';
-  const host = (() => { try { const h = new URL(clip.url).hostname; return h.endsWith('archive.org') ? 'archive.org' : h.includes('youtube') ? 'youtube' : h; } catch { return ''; } })();
+  const host = (() => { try { const h = new URL(clip.url).hostname; return h.endsWith('archive.org') ? 'archive.org' : h.includes('youtube') ? 'youtube' : h.includes('vimeo') ? 'vimeo' : h; } catch { return ''; } })();
   const mbps = state.proxy.speed[host];
   if (!mbps) return '';
   return clip.bytes * 8 / clip.duration / 1e6 * 2 > mbps ? ' · may stall' : '';
@@ -1213,9 +1214,10 @@ function setTab(tab) {
   if (browseLevel && browseLevel !== 'tabs') { browseLevel = 'tabs'; $('#library').dataset.browse = 'tabs'; for (const el of $$('#library .kfocus, #library .kopen')) el.classList.remove('kfocus', 'kopen'); $('#filter-list').classList.add('hidden'); midi.refreshLeds(); }    // a tab picked by mouse: the knob is on the tabs again
   for (const t of tabs) { t.classList.toggle('active', t.dataset.tab === tab); if (t.dataset.tab === tab) t.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
   $('#url-panel').classList.toggle('hidden', tab !== 'url');
-  for (const el of $$('.yt-only')) el.classList.toggle('hidden', tab !== 'youtube');
+  for (const el of $$('.yt-only')) el.classList.toggle('hidden', tab !== 'youtube' && !(tab === 'beeple' && el.id === 'yt-status'));
+  if (tab === 'beeple') beepleRefresh();
   $('.lib-controls').classList.toggle('hidden', tab === 'url');
-  search.placeholder = tab === 'youtube' ? 'Search YouTube or paste a playlist link, Enter' : 'Search…';
+  search.placeholder = tab === 'youtube' ? 'Search YouTube, or paste a YouTube playlist or Vimeo channel link, Enter' : 'Search…';
   fillFilter();
   if (memo.f && [...filter.options].some((o) => o.value === memo.f)) filter.value = memo.f;
   render();
@@ -1238,6 +1240,9 @@ function fillFilter() {
     for (const c of m.collections) add('col:' + c.slug, `${c.name} (${c.clips.length})`);
     add('all', `Every shot (${m.clips.length.toLocaleString()})`);
     if (state.proxy && !state.serverLost) add('describe', 'Describe a shot (their search)');
+  } else if (state.tab === 'beeple' && state.catalogs && state.catalogs.beeple) {
+    const all = [...state.beepleNew, ...state.catalogs.beeple.items], short = all.filter((i) => i.d && i.d <= BEEPLE_SHORT).length;
+    add('all', `All clips (${all.length})`); add('short', `Loops up to ${BEEPLE_SHORT} s (${short})`); add('long', `Longer pieces (${all.length - short})`);
   } else if (state.tab === 'spelunkr' && state.catalogs) {
     add('all', 'All channels');
     for (const c of state.catalogs.spelunkr.channels) add('ch:' + c.id, `${c.emoji} ${c.name} (${c.items.length})`);
@@ -1300,8 +1305,14 @@ function currentClips() {
       if (!state.online && !localEntry(c)) continue;
       if (!terms.length || match(`${c.title} ${c.year || ''} ${c.channelName}`.toLowerCase())) { out.push(c); if (out.length >= 600) break; }
     }
+  } else if (state.tab === 'beeple' && cat && cat.beeple) {
+    for (const c of beepleAll(cat.beeple, state.beepleNew)) {
+      if (f === 'short' ? !(c.duration && c.duration <= BEEPLE_SHORT) : f === 'long' ? c.duration && c.duration <= BEEPLE_SHORT : false) continue;
+      if (!state.online && !localEntry(c)) continue;
+      if (!terms.length || match(`${c.title} ${c.year || ''}`.toLowerCase())) out.push(c);
+    }
   } else if (state.tab === 'youtube') {
-    for (const e of state.ytResults) out.push({ key: 'yt:' + e.id, source: 'youtube', youtube: true, title: e.title, url: `https://www.youtube.com/watch?v=${e.id}`, thumb: e.thumb || '', duration: e.duration, sub: `${e.channel || ''}${e.duration ? ' · ' + fmtTime(e.duration) : ''}`, blocked: e.blocked || state.ytBlocked[e.id] || '' });
+    for (const e of state.ytResults) out.push({ key: (e.site === 'vimeo' ? 'vimeo:' : 'yt:') + e.id, source: e.site || 'youtube', youtube: true, title: e.title, url: e.url || `https://www.youtube.com/watch?v=${e.id}`, thumb: e.thumb || '', duration: e.duration, sub: `${e.channel || ''}${e.duration ? ' · ' + fmtTime(e.duration) : ''}`, blocked: e.blocked || state.ytBlocked[e.id] || '' });
   } else if (state.tab === 'cam') {
     for (const c of state.cameras || []) if (!terms.length || match(c.title.toLowerCase())) out.push(c);
   } else if (state.tab === 'gen') {
@@ -1445,10 +1456,10 @@ function render() {
     return;
   }
   if (state.tab === 'mia' && filter.value === 'describe' && !clips.length) { results.innerHTML = `<div class="notice">${state.miaStatus || 'Describe a shot in the search box and press Enter: "a crowd cheering", "neon sign at night", "hands on a keyboard".'}</div>`; return; }
-  if (state.tab === 'url') { results.innerHTML = '<div class="notice">Paste a direct link to a video, a picture or an animated GIF, or a YouTube link when running from the stick (resolved by yt-dlp). Through the local server streams get the WebGL effects; on the web they play as a plain layer with the basic filters.</div>'; return; }
+  if (state.tab === 'url') { results.innerHTML = '<div class="notice">Paste a direct link to a video, a picture or an animated GIF, or a YouTube or Vimeo link when running from the stick (resolved by yt-dlp). Through the local server streams get the WebGL effects; on the web they play as a plain layer with the basic filters.</div>'; return; }
   if (state.tab === 'youtube' && !clips.length) { results.innerHTML = `<div class="notice">${!state.online ? 'Offline: YouTube is not reachable. Cached YouTube clips are in the Library tab.' : state.proxy && state.proxy.youtube ? 'Type a search above and press Enter, or take a Random IMG. Results come from yt-dlp, no account needed. A click resolves the video for the current link speed and plays it through the proxy; it is cached on the stick with fetch on play.' : 'YouTube needs the local server with yt-dlp (run from the stick).'}</div>`; return; }
   if (state.tab === 'cam' && !clips.length) { results.innerHTML = `<div class="notice">${escapeHtml(state.camNote || (state.cameras ? 'No camera found. Plug one in (a webcam, a capture stick, or a phone running a webcam app) and it shows up here.' : 'Looking for cameras…'))}</div>`; return; }
-  if (!clips.length) { results.innerHTML = `<div class="notice">${!state.online && (state.tab === 'destockd' || state.tab === 'spelunkr') ? 'Offline: showing only clips that are on the stick, and none match.' : 'Nothing matches.'}</div>`; return; }
+  if (!clips.length) { results.innerHTML = `<div class="notice">${!state.online && (state.tab === 'destockd' || state.tab === 'spelunkr' || state.tab === 'beeple') ? 'Offline: showing only clips that are on the stick, and none match.' : 'Nothing matches.'}</div>`; return; }
   const frag = document.createDocumentFragment();
   for (const c of clips) frag.appendChild(card(c));
   results.appendChild(frag);
@@ -1527,7 +1538,7 @@ const thumbObserver = new IntersectionObserver((entries) => {
 function loadUrl(deck) {
   const url = $('#url-input').value.trim();
   if (!url) return;
-  const yt = YT_RE.exec(url);
+  const yt = YT_RE.exec(url) || VIMEO_RE.exec(url);
   // a link to a picture loads as a still, a one-frame clip; the picture is its own thumbnail
   const image = !yt && IMAGE_RE.test(url);
   if (!yt) { loadClip(deck, { key: 'url:' + url, source: 'url', title: url.split(/[?#]/)[0].split('/').pop() || url, url, thumb: image ? url : '', image }); return; }
@@ -1538,25 +1549,26 @@ for (const b of $$('#url-panel button[data-deck]')) b.addEventListener('click', 
 // YouTube: the local proxy resolves it with yt-dlp (title, thumbnail, rendition for the link,
 // SponsorBlock segments), then the clip loads through the proxy like any stream.
 async function loadYoutube(deck, url, status) {
-  if (!state.proxy || !state.proxy.youtube) { status.textContent = 'YouTube needs the local server with yt-dlp (run from the stick).'; return; }
+  const site = VIMEO_RE.test(url) ? 'Vimeo' : 'YouTube';
+  if (!state.proxy || !state.proxy.youtube) { status.textContent = site + ' needs the local server with yt-dlp (run from the stick).'; return; }
   status.textContent = 'resolving with yt-dlp…';
   try {
     const r = await fetch(new URL('proxy/resolve?url=' + encodeURIComponent(url), location.href));
     const info = await r.json();
     if (info.error) {
-      status.textContent = 'YouTube: ' + info.error;
+      status.textContent = site + ': ' + info.error;
       if (info.blocked) {              // it will never play here: grey its card out instead of offering it again
         const id = (url.match(/(?:[?&]v=|youtu\.be\/|\/shorts\/)([\w-]{11})/) || [])[1];
         if (id) state.ytBlocked[id] = info.blocked;
         log.warn('youtube.blocked', info.error, { url });
         if (state.tab === 'youtube') render();
-      } else log.error('youtube.resolve', info.error, { url });
+      } else log.error(site.toLowerCase() + '.resolve', info.error, { url });
       return;
     }
     const segs = info.segments || [];
-    status.textContent = `${info.title} · ${info.height}p${info.fps > 30 ? info.fps : ''}${info.speedMbps ? ` · link ${info.speedMbps} Mbps` : ''}${info.stall ? ' · may stall, lowest rendition' : ''}${segs.length ? ` · ${segs.length} skip${segs.length > 1 ? 's' : ''}` : ''}`;
-    loadClip(deck, { key: 'yt:' + info.id, source: 'youtube', youtube: true, title: info.title, url: info.key, thumb: info.thumbnail || '', duration: info.duration, bytes: info.tbr && info.duration ? info.tbr * 125 * info.duration : null, stall: info.stall, segments: segs });
-  } catch (e) { status.textContent = 'YouTube: ' + e.message; }
+    status.textContent = `${info.title} · ${info.height}p${info.fps > 30 ? info.fps : ''}${info.speedMbps ? ` · link ${info.speedMbps} Mbps` : ''}${info.stall ? ' · may stall, lowest rendition' : ''}${info.whole ? ' · fetched whole before it plays' : ''}${segs.length ? ` · ${segs.length} skip${segs.length > 1 ? 's' : ''}` : ''}`;
+    loadClip(deck, { key: (info.site === 'vimeo' ? 'vimeo:' : 'yt:') + info.id, source: info.site || 'youtube', youtube: true, title: info.title, url: info.key, thumb: info.thumbnail || '', duration: info.duration, bytes: info.tbr && info.duration ? info.tbr * 125 * info.duration : null, stall: info.stall, segments: segs });
+  } catch (e) { status.textContent = site + ': ' + e.message; }
 }
 
 // ---------- YouTube search tab ----------
@@ -1565,16 +1577,31 @@ async function youtubeSearch(q) {
   if (!state.proxy || !state.proxy.youtube) { status.textContent = 'YouTube needs the local server with yt-dlp (run from the stick).'; return; }
   if (!q) return;
   state.ytQuery = q;
-  status.textContent = 'searching…';
+  status.textContent = /^(https?:\/\/)?(www\.)?vimeo\.com\//.test(q) ? 'listing from Vimeo, a long channel takes a while…' : 'searching…';
   if (state.tab === 'youtube') results.innerHTML = '';
   try {
     const r = await fetch(new URL('proxy/search?q=' + encodeURIComponent(q), location.href));
     const d = await r.json();
-    if (d.error) { status.textContent = 'YouTube: ' + d.error; return; }
+    if (d.error) { status.textContent = (/vimeo\.com\//.test(q) ? 'Vimeo: ' : 'YouTube: ') + d.error; return; }
     state.ytResults = d.entries || [];
     status.textContent = state.ytResults.length ? `${state.ytResults.length} results` : 'nothing found for these words: try others, or paste the video\'s address';
     render();
-  } catch (e) { status.textContent = 'YouTube: ' + e.message; }
+  } catch (e) { status.textContent = (/vimeo\.com\//.test(q) ? 'Vimeo: ' : 'YouTube: ') + e.message; }
+}
+// beeple's clips: the stored list (catalog/beeple.json) is what the tab shows; once a session the channel itself is
+// asked through the local server, and a video it lists that the stored list does not know is put at the head.
+const BEEPLE_SHORT = 30;
+state.beepleNew = [];
+async function beepleRefresh() {
+  const cat = state.catalogs && state.catalogs.beeple;
+  if (!cat || state.beepleAsked || !state.online || !state.proxy || !state.proxy.youtube || state.serverLost) return;
+  state.beepleAsked = true;
+  try {
+    const d = await (await fetch(new URL('proxy/search?q=' + encodeURIComponent(cat.source), location.href))).json();
+    const known = new Set(cat.items.map((i) => i.id));
+    state.beepleNew = (d.entries || []).filter((e) => !known.has(e.id)).map((e) => ({ id: e.id, t: e.title }));
+    if (state.beepleNew.length) { log.info('beeple.new', `${state.beepleNew.length} videos on the channel that the stored list does not have`); if (state.tab === 'beeple') { fillFilter(); render(); } }
+  } catch { state.beepleAsked = false; }
 }
 // Moving Image Archive: their search matches words against the picture content; through the local server
 async function miaSearch(q) {
@@ -1697,6 +1724,7 @@ async function recoverStick() {
 function renderProxy() {
   const p = state.proxy;
   $('.tabs button[data-tab=youtube]').classList.toggle('hidden', !(p && p.youtube));
+  $('.tabs button[data-tab=beeple]').classList.toggle('hidden', !(p && p.youtube));          // Vimeo plays only through the local server with yt-dlp
   $('#server-status').classList.toggle('hidden', !state.serverLost);
   $('#stick-status').classList.toggle('hidden', state.serverLost || !p || p.stickPresent !== false);
   if (p && p.stickPath) $('#stick-status').title = `${p.stickPath} is not reachable. Plug the stick back in: the library and any stalled stick clips recover on their own.`;

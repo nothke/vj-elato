@@ -22,7 +22,7 @@ same-origin, so the player can run it through the full effect chain.
   GET  /proxy/list                       cache entries (url -> file relative to the stick root)
   POST /proxy/settings  {"fetchOnPlay": bool}
   POST /proxy/clear
-  GET  /proxy/resolve?url=<youtube url>  {id, title, duration, thumbnail} via yt-dlp, or {error}
+  GET  /proxy/resolve?url=<youtube or vimeo url>  {id, title, duration, thumbnail} via yt-dlp, or {error}
   GET  /proxy/search?q=<text or playlist/channel url>&n=20   YouTube results via yt-dlp (flat, fast)
   GET  /stick/index                      the stick's clips, thumbnails, Destockd index, collections, cache
   GET  /stick/<path>                     a file on the stick (byte ranges supported)
@@ -188,6 +188,7 @@ def download(source, f, size, progress=None):
 def host_group(url):
     h = (urllib.parse.urlparse(url).hostname or "").lower()
     if h.endswith("googlevideo.com") or h.endswith("youtube.com"): return "youtube"
+    if h.endswith("vimeocdn.com") or h.endswith("vimeo.com"): return "vimeo"
     if h.endswith("archive.org"): return "archive.org"
     return h
 
@@ -358,6 +359,10 @@ def youtube_search(q, n=20):
     key = (q, n)
     hit = _search_cache.get(key)
     if hit and time.time() - hit[1] < 600: return yt_mark(hit[0])
+    if re.match(r"^(https?://)?(www\.|player\.)?vimeo\.com/", q):
+        out = vimeo_list(q if q.startswith("http") else "https://" + q)
+        if out.get("entries"): _search_cache[key] = (out, time.time())
+        return out
     words = not re.match(r"^https?://", q)
     d = yt_flat(f"ytsearch{n}:{q}" if words else q, n)
     if "error" in d: return d
@@ -379,11 +384,11 @@ def youtube_search(q, n=20):
     out = {"query": q, "entries": entries}
     if entries: _search_cache[key] = (out, time.time())          # nothing found is not remembered: it may be a passing fault
     return yt_mark(out)
-def yt_flat(target, n):
+def yt_flat(target, n, timeout=90):
     """yt-dlp's flat listing of a search, a playlist, a channel or one video, as its JSON; or {"error": ...}."""
     cmd = [*YTDLP, "--flat-playlist", "--no-warnings", "--playlist-end", str(n), "-J", target]
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=90)
+        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
     except subprocess.TimeoutExpired:
         return {"error": "yt-dlp timed out"}
     if r.returncode != 0 or not r.stdout.strip():
@@ -397,6 +402,133 @@ def yt_mark(out):
     for e in out["entries"]:
         if e["id"] in known: e["blocked"] = known[e["id"]]
     return out
+
+# ---------- Vimeo via yt-dlp ----------
+# A video is asked for at its embed address (player.vimeo.com): the page address needs a signed-in
+# visitor in yt-dlp (2026-12), the embed one does not, and it lists plain MP4 files. A channel, a
+# user or a showcase is listed flat like a YouTube playlist. There is no search.
+VIMEO_RE = re.compile(r"^(https?://)?(www\.|player\.)?vimeo\.com/(?:channels/[\w-]+/|groups/[\w-]+/videos/|album/\d+/video/|showcase/\d+/video/|video/)?(\d{5,})(?:/([0-9a-f]{6,}))?(?:[?#]|/?$)")
+def vimeo_id(url):
+    """"<number>" or "<number>/<hash>" (an unlisted video carries a hash), or None."""
+    m = VIMEO_RE.match(url or "")
+    if not m: return None
+    h = m.group(4) or (re.search(r"[?&]h=([0-9a-f]{6,})", url) or [None, None])[1]
+    return m.group(3) + ("/" + h if h else "")
+def ytdlp_site(url):
+    """Which of the sites read through yt-dlp a video address belongs to: "youtube", "vimeo" or None."""
+    return "youtube" if youtube_id(url) else "vimeo" if vimeo_id(url) else None
+
+def vimeo_info(vid):
+    key = "vimeo:" + vid
+    with _yt_lock:
+        hit = _yt_cache.get(key)
+        if hit and time.time() - hit[1] < 3600: return hit[0]
+    num, _, h = vid.partition("/")
+    cmd = [*YTDLP, "--no-playlist", "--no-warnings", "-J", f"https://player.vimeo.com/video/{num}" + (f"?h={h}" if h else "")]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=150)
+    except subprocess.TimeoutExpired:
+        return {"error": "yt-dlp timed out"}
+    if r.returncode != 0 or not r.stdout.strip():
+        msg = (r.stderr or "").strip().splitlines()
+        return {"error": (msg[-1] if msg else "yt-dlp failed")[:200]}
+    try: info = json.loads(r.stdout)
+    except Exception: return {"error": "yt-dlp returned no JSON"}
+    with _yt_lock: _yt_cache[key] = (info, time.time())
+    return info
+
+def vimeo_candidates(info):
+    """The plain MP4 files up to YT_MAX, tallest first. Vimeo does not give their bitrate: it is taken
+    from the stream of the same height, or guessed from the height."""
+    rate = {}
+    for f in info.get("formats", []):
+        if f.get("height") and f.get("tbr") and str(f.get("vcodec", "")).startswith("avc1"): rate[f["height"]] = max(rate.get(f["height"], 0), f["tbr"])
+    out = []
+    for f in info.get("formats", []):
+        if not f.get("url") or f.get("ext") != "mp4" or f.get("protocol") not in ("https", "http"): continue
+        h = f.get("height") or 0
+        if not h or h > YT_MAX: continue
+        out.append({"id": f.get("format_id"), "height": h, "fps": f.get("fps") or 30, "tbr": f.get("tbr") or rate.get(h) or h * 4.5,
+                    "url": f["url"], "video_only": False})
+    out.sort(key=lambda f: -f["height"])
+    return out
+
+def vimeo_pieces(info, vid):
+    """For a video Vimeo gives only as a stream in pieces (no plain MP4 file; a browser cannot play that
+    by itself): the tallest H.264 one up to YT_MAX, as a candidate whose "url" tells pieces_download what to fetch."""
+    best = None
+    for f in info.get("formats", []):
+        h = f.get("height") or 0
+        if not h or h > YT_MAX or not str(f.get("vcodec", "")).startswith("avc1") or not str(f.get("protocol", "")).startswith("m3u8"): continue
+        if not best or (h, f.get("tbr") or 0) > (best["height"], best["tbr"]):
+            best = {"id": f.get("format_id"), "height": h, "fps": f.get("fps") or 30, "tbr": f.get("tbr") or h * 4.5, "video_only": True,
+                    "url": f"ytdlp:vimeo:{vid}:bv[height={h}][vcodec^=avc1][protocol^=m3u8]"}
+    return best
+
+def pieces_download(source, dest):
+    """Fetches a "ytdlp:vimeo:<id>:<format>" source whole into `dest` with yt-dlp, which joins the pieces into one
+    MP4 file by itself (no ffmpeg). Returns the size; raises OSError with yt-dlp's last line when it fails."""
+    _, _, rest = source.partition("ytdlp:vimeo:")
+    vid, _, fmt = rest.partition(":")
+    num, _, h = vid.partition("/")
+    cmd = [*YTDLP, "--no-playlist", "--no-warnings", "-q", "--no-part", "--force-overwrites", "--fixup", "never", "-f", fmt,
+           "-o", dest.replace("%", "%%"), f"https://player.vimeo.com/video/{num}" + (f"?h={h}" if h else "")]
+    try: r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900)
+    except subprocess.TimeoutExpired: raise OSError("yt-dlp timed out")
+    if r.returncode != 0 or not os.path.isfile(dest) or not os.path.getsize(dest):
+        msg = (r.stderr or "").strip().splitlines()
+        raise OSError((msg[-1] if msg else "yt-dlp failed")[:200])
+    return os.path.getsize(dest)
+
+def resolve_vimeo(url):
+    vid = vimeo_id(url)
+    if not vid: return {"error": "not a Vimeo url"}
+    if not YTDLP: return {"error": "yt-dlp not found: put yt-dlp (yt-dlp.exe on Windows) next to serve.py or install it"}
+    info = vimeo_info(vid)
+    if "error" in info: return info
+    chosen, bps = yt_pick(vimeo_candidates(info))
+    if not chosen: chosen, bps = vimeo_pieces(info, vid), None
+    if not chosen: return {"error": "no H.264 rendition of this video"}
+    return {"id": vid.split("/")[0], "site": "vimeo", "title": info.get("title") or vid, "duration": info.get("duration"),
+            "thumbnail": info.get("thumbnail") or "", "height": chosen["height"], "fps": chosen["fps"], "tbr": chosen["tbr"],
+            "formatId": chosen["id"], "speedMbps": round(bps * 8 / 1e6, 2) if bps else None,
+            "stall": bool(bps and chosen["tbr"] * 1000 * STALL_MARGIN > bps * 8),
+            "segments": [], "whole": chosen["url"].startswith("ytdlp:"), "url": chosen["url"], "key": f"https://vimeo.com/{vid}"}
+
+def resolve_video(url):
+    """A YouTube or Vimeo video address resolved to a stream; see resolve_youtube for what comes back."""
+    return resolve_vimeo(url) if vimeo_id(url) else resolve_youtube(url)
+
+def vimeo_list(q, n=200):
+    """The videos of a Vimeo channel, user, showcase or group, or the one video an address names."""
+    if vimeo_id(q):
+        info = resolve_vimeo(q)
+        if "error" in info: return info
+        return {"query": q, "entries": [{"id": info["id"], "site": "vimeo", "url": info["key"], "title": info["title"], "duration": info["duration"],
+                                         "channel": "Vimeo", "views": None, "thumb": info["thumbnail"]}]}
+    d = yt_flat(q, n, 240)
+    if "error" in d: return d
+    entries = []
+    for e in d.get("entries") or []:
+        if not e or not re.fullmatch(r"\d{5,}", str(e.get("id") or "")): continue
+        entries.append({"id": str(e["id"]), "site": "vimeo", "url": f"https://vimeo.com/{e['id']}", "title": e.get("title") or str(e["id"]), "duration": e.get("duration"),
+                        "channel": d.get("title") or "Vimeo", "views": None, "thumb": e.get("thumbnail") or f"proxy/vimeo-thumb?id={e['id']}"})
+    return {"query": q, "entries": entries}
+
+# A flat listing carries no pictures. Vimeo's oEmbed answer names a video's thumbnail; asked once per video, on demand.
+_vimeo_thumbs = {}
+def vimeo_thumb(num):
+    if not re.fullmatch(r"\d{5,}", num or ""): return None
+    if num in _vimeo_thumbs: return _vimeo_thumbs[num]
+    req = urllib.request.Request("https://vimeo.com/api/oembed.json?width=480&url=" + urllib.parse.quote(f"https://vimeo.com/{num}", safe=""), headers={"User-Agent": UA})
+    try:
+        with urllib.request.urlopen(req, timeout=20, context=ssl_context()) as r:
+            _vimeo_thumbs[num] = json.load(r).get("thumbnail_url") or None
+    except urllib.error.HTTPError as e:
+        if e.code in (403, 404): _vimeo_thumbs[num] = None          # no picture for an outsider; any other fault may pass
+        return None
+    except Exception: return None
+    return _vimeo_thumbs[num]
 
 # Moving Image Archive's own search: describe a shot in words, their index matches it against
 # the picture content. Proxied here because their API sends no CORS headers; 24 results a page.
@@ -493,10 +625,10 @@ class Cache:
 
     def path_for(self, url, title=None):
         p = urllib.parse.urlparse(url)
-        vid = youtube_id(url)
-        if vid:
+        site, vid = ytdlp_site(url), youtube_id(url) or (vimeo_id(url) or "").split("/")[0]
+        if site:
             slug = re.sub(r"[^A-Za-z0-9]+", "-", title or "").strip("-")[:60]
-            return os.path.join("youtube", f"{vid}{'-' + slug if slug else ''}.mp4")
+            return os.path.join(site, f"{vid}{'-' + slug if slug else ''}.mp4")
         name = urllib.parse.unquote(p.path.rsplit("/", 1)[-1]) or "video"
         name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name)[:80]
         base, ext = os.path.splitext(name)
@@ -545,6 +677,22 @@ class Cache:
 
     def _fetch(self, url, k, source, title):
         try:
+            if source.startswith("ytdlp:"):                 # a stream in pieces: yt-dlp fetches it, its size is known only afterwards
+                if not self.make_room(60_000_000): print(f"  cache: no room for {url[:60]}"); return
+                rel = self.path_for(url, title); full = os.path.join(self.dir, rel); part = full[:-4] + ".fetching.mp4"
+                os.makedirs(os.path.dirname(full), exist_ok=True)
+                try: size = pieces_download(source, part)
+                except Exception:
+                    try: os.remove(part)
+                    except OSError: pass
+                    raise
+                os.replace(part, full)
+                with self.lock:
+                    self.entries[k] = {"url": url, "file": rel.replace("\\", "/"), "bytes": size, "added": time.time(), "lastUsed": time.time(), "complete": True, **({"title": title} if title else {})}
+                    self.save()
+                self.make_room(0)
+                print(f"  cache: stored {rel} ({size/1e6:.1f} MB, from pieces), {self.used()/1e9:.2f}/{self.cap/1e9:.1f} GB used")
+                return
             size = upstream_size(source)
             if not size or not self.make_room(size):
                 print(f"  cache: not caching {url[:60]} ({'unknown size' if not size else 'no room'})"); return
@@ -611,10 +759,10 @@ class Keeper:
 
     def dest_for(self, url, title, source):
         p = urllib.parse.urlparse(url)
-        vid = youtube_id(url)
-        if vid:
+        site, vid = ytdlp_site(url), youtube_id(url) or (vimeo_id(url) or "").split("/")[0]
+        if site:
             slug = re.sub(r"[^A-Za-z0-9]+", "-", title or "").strip("-")[:60]
-            return f"kept/youtube/{vid}{'-' + slug if slug else ''}.mp4"
+            return f"kept/{site}/{vid}{'-' + slug if slug else ''}.mp4"
         parts = [urllib.parse.unquote(x) for x in p.path.split("/") if x]
         base, ext = os.path.splitext(safe_name(parts[-1] if parts else "video"))
         if ext.lower() not in VIDEO_EXT: ext = ".mp4"
@@ -626,8 +774,8 @@ class Keeper:
         if not re.match(r"^https?://", url or ""): return {"state": "error", "error": "not a web address"}
         if READ_ONLY or not stick_present(): return {"state": "error", "error": "the clips folder cannot be written right now"}
         src = url
-        if youtube_id(url):
-            info = resolve_youtube(url)
+        if ytdlp_site(url):
+            info = resolve_video(url)
             if "error" in info: return {"state": "error", "error": info["error"]}
             url, src, title = info["key"], info["url"], info["title"]
         with self.lock:
@@ -652,6 +800,15 @@ class Keeper:
                     else:
                         with cache.lock: cache.entries.pop(cache.key(url), None); cache.save()
                     j["how"] = "moved from the cache"
+                elif src.startswith("ytdlp:"):
+                    if shutil.disk_usage(STICK).free < 300e6: raise OSError("not enough room in the clips folder")
+                    tmp = full[:-4] + ".fetching.mp4"
+                    try: j["got"] = j["size"] = pieces_download(src, tmp)
+                    except Exception:
+                        try: os.remove(tmp)
+                        except OSError: pass
+                        raise
+                    os.replace(tmp, full); j["how"] = "downloaded"
                 else:
                     size = upstream_size(src) or 0; j["size"] = size
                     if size and shutil.disk_usage(STICK).free - size < 200e6: raise OSError("not enough room in the clips folder")
@@ -870,11 +1027,15 @@ class Handler(SimpleHTTPRequestHandler):
         if u.path == "/proxy/info": return self.json({"proxy": True, "cache": cache.info() if cache else {"enabled": False}, "fetchOnPlay": bool(cache and cache.fetch_on_play), "stick": STICK, "youtube": bool(YTDLP), "speed": speed.mbps(), "adapt": ADAPT, "ytMax": YT_MAX, "stickLibrary": True, "keep": bool(keeper) and not READ_ONLY, "stickPresent": stick_present(), "stickPath": STICK, "version": VERSION, "log": slog.name if slog else None})
         if u.path == "/proxy/resolve":
             url = urllib.parse.parse_qs(u.query).get("url", [""])[0]
-            info = resolve_youtube(url)
+            info = resolve_video(url)
             return self.json({k: v for k, v in info.items() if k != "url"})
         if u.path == "/proxy/search":
             qs = urllib.parse.parse_qs(u.query)
             return self.json(youtube_search(qs.get("q", [""])[0].strip(), int(qs.get("n", ["20"])[0])))
+        if u.path == "/proxy/vimeo-thumb":
+            t = vimeo_thumb(urllib.parse.parse_qs(u.query).get("id", [""])[0])
+            if not t: self.send_error(404, "no picture"); return
+            self.send_response(302); self.send_header("Location", t); self.send_header("Cache-Control", "max-age=86400"); self.send_header("Content-Length", "0"); self.end_headers(); return
         if u.path == "/proxy/mia-search":
             qs = urllib.parse.parse_qs(u.query)
             return self.json(mia_search(qs.get("q", [""])[0].strip(), int(qs.get("offset", ["0"])[0])))
@@ -955,11 +1116,12 @@ class Handler(SimpleHTTPRequestHandler):
         url = urllib.parse.parse_qs(u.query).get("url", [""])[0]
         if not re.match(r"^https?://", url): self.send_error(400, "url must be http(s)"); return
         source, title = url, None
-        if youtube_id(url):
-            info = resolve_youtube(url)
+        site = ytdlp_site(url)
+        if site:
+            info = resolve_video(url)
             if "error" in info:
-                if not info.get("blocked"): logev("error", "youtube.resolve", f"{url[:80]}: {info['error']}")
-                self.send_error(502, f"YouTube: {info['error']}"); return
+                if not info.get("blocked"): logev("error", f"{site}.resolve", f"{url[:80]}: {info['error']}")
+                self.send_error(502, f"{'Vimeo' if site == 'vimeo' else 'YouTube'}: {info['error']}"); return
             url, source, title = info["key"], info["url"], info["title"]
         kept = keeper.file_for(url) if keeper else None     # a clip kept while it plays goes on from its file
         if kept:
@@ -969,6 +1131,15 @@ class Handler(SimpleHTTPRequestHandler):
                 except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError): pass
                 finally: f.close()
             return
+        if source.startswith("ytdlp:"):                     # comes only in pieces: fetched whole into the cache, then played from there
+            if not cache: self.send_error(502, "Vimeo: this video comes only in pieces, which needs the cache"); return
+            if not cache.complete_file(url):
+                cache.fetch(url, source, title)
+                k, t0 = cache.key(url), time.time()
+                while k in cache.fetching and time.time() - t0 < 600: time.sleep(0.25)
+                if not cache.complete_file(url):
+                    logev("error", "vimeo.pieces", f"could not fetch {url[:80]} whole")
+                    self.send_error(502, "Vimeo: could not fetch this video"); return
         if cache:
             local = cache.complete_file(url)
             if local:

@@ -578,6 +578,58 @@ async def youtube(ctx, check, logs):
     check("YouTube video plays through the proxy on WebGL", st["decks"]["A"]["mode"] == "gl" and not st["decks"]["A"]["error"] and (st["decks"]["A"]["duration"] or 0) > 60, f"mode={st['decks']['A']['mode']} dur={st['decks']['A']['duration']} err={st['decks']['A']['error']}")
     check("thumbnail comes from YouTube", "ytimg.com" in (await ctrl.evaluate("document.querySelector('.pane[data-pane=A] img').src")))
 
+VIMEO_PIECES = "https://vimeo.com/306897308"       # beeple, SETTING SUN (loop), Creative Commons; Vimeo gives it only as a stream in pieces
+VIMEO_CHANNEL = "https://vimeo.com/channels/beeple"
+
+async def vimeo(ctx, check, logs):
+    import urllib.request, re
+    info = json.load(urllib.request.urlopen(BASE + "proxy/info", timeout=10))
+    if not info.get("youtube"):
+        print("  skip: no yt-dlp on this machine"); return
+    player, ctrl = await open_pages(ctx, logs)
+    await ctrl.click(".tabs button[data-tab=url]")
+    await ctrl.fill("#url-input", VIMEO_PIECES); await ctrl.click("#url-load-a")
+    await ctrl.wait_for_function("/\\d+p\\d*|Vimeo:/.test(document.querySelector('#url-status').textContent)", timeout=200000)
+    status = await ctrl.evaluate("document.querySelector('#url-status').textContent")
+    check("a Vimeo link is resolved by yt-dlp (title and height shown; this one is fetched whole first)", "SETTING SUN" in status and re.search(r"\d+p", status) is not None and "fetched whole" in status, status)
+    await ctrl.wait_for_function(DECK_READY, arg="A", timeout=300000); await ctrl.wait_for_timeout(2500)
+    st = await ctrl.evaluate(PLAYER_STATUS); t1 = st["decks"]["A"]["time"]
+    await ctrl.wait_for_timeout(1500); t2 = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]["time"]
+    check("a Vimeo video that comes only in pieces plays on WebGL, with a length, and moves", st["decks"]["A"]["mode"] == "gl" and not st["decks"]["A"]["error"] and 5 < (st["decks"]["A"]["duration"] or 0) < 30 and t1 != t2, f"mode={st['decks']['A']['mode']} dur={st['decks']['A']['duration']} err={st['decks']['A']['error']} t={t1},{t2}")
+    seen = []
+    for _ in range(9):
+        await ctrl.wait_for_timeout(1700); d = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]; seen.append(round(d["time"], 1))
+    check("and it loops: its time falls back to the start and goes on", any(y < x for x, y in zip(seen, seen[1:])) and len(set(seen[-3:])) == 3 and not d["error"], seen)
+    await ctrl.click(".tabs button[data-tab=youtube]")
+    await ctrl.fill("#search", VIMEO_CHANNEL); await ctrl.press("#search", "Enter")
+    await ctrl.wait_for_function("document.querySelectorAll('#results .card').length >= 20 || /Vimeo:/.test(document.querySelector('#yt-status').textContent)", timeout=280000)
+    cards = await ctrl.evaluate("[...document.querySelectorAll('#results .card')].map(c => [c.querySelector('.name').textContent, (c.querySelector('img') || {}).src || ''])")
+    check("a Vimeo channel link lists its videos as cards with pictures asked for through the server", len(cards) >= 20 and any("SETTING SUN" in c[0] for c in cards) and "proxy/vimeo-thumb" in cards[0][1], [len(cards), cards[:2]])
+    await ctrl.evaluate("[...document.querySelectorAll('#results .card')].find(c => c.querySelector('.name').textContent.includes('PRAY STATE')).querySelector('button[data-deck=B]').click()")
+    await ctrl.wait_for_function("/\\d+p\\d*|Vimeo:/.test(document.querySelector('#yt-status').textContent)", timeout=200000)
+    await ctrl.wait_for_function(DECK_READY, arg="B", timeout=180000); await ctrl.wait_for_timeout(2000)
+    st = await ctrl.evaluate(PLAYER_STATUS)
+    ys = await ctrl.evaluate("document.querySelector('#yt-status').textContent")
+    check("a card from the channel (a video with a plain file) loads and plays through the proxy", st["decks"]["B"]["mode"] == "gl" and not st["decks"]["B"]["error"] and (st["decks"]["B"]["duration"] or 0) > 10, f"mode={st['decks']['B']['mode']} dur={st['decks']['B']['duration']} status={ys}")
+
+    # the Beeple tab: the stored list of his channel, a card of it plays like any Vimeo link
+    shown = not await ctrl.evaluate("document.querySelector('.tabs button[data-tab=beeple]').classList.contains('hidden')")
+    await ctrl.click(".tabs button[data-tab=beeple]"); await ctrl.wait_for_timeout(800)
+    cards = await ctrl.evaluate("[...document.querySelectorAll('#results .card')].map(c => [c.querySelector('.name').textContent, (c.querySelector('img') || {}).src || '', c.textContent])")
+    opts = await ctrl.evaluate("[...document.querySelector('#filter').options].map(o => o.textContent)")
+    check("the Beeple tab shows with the server and lists the stored channel with pictures, years and lengths, and a filter by length", shown and len(cards) >= 250 and "vimeocdn.com" in cards[0][1] and "beeple" in cards[3][2] and len(opts) == 3, [shown, len(cards), cards[3], opts])
+    await ctrl.fill("#search", "dark valley"); await ctrl.wait_for_timeout(600)
+    found = await ctrl.evaluate("[...document.querySelectorAll('#results .card .name')].map(e => e.textContent)")
+    await ctrl.evaluate("document.querySelector('#results .card button[data-deck=A]').click()")
+    await ctrl.wait_for_function("/DARK VALLEY.*\\d+p|Vimeo:/.test(document.querySelector('#yt-status').textContent)", timeout=200000)
+    st = None
+    for _ in range(150):                       # the deck keeps the clip before until this one, fetched whole, is ready: wait for the new length
+        st = await ctrl.evaluate(PLAYER_STATUS)
+        if 13 < (st["decks"]["A"]["duration"] or 0) < 20: break
+        await ctrl.wait_for_timeout(2000)
+    vis = await ctrl.evaluate("!document.querySelector('#yt-status').classList.contains('hidden')")
+    check("its search finds a clip by name, and the card loads and plays, with the status line shown in this tab", found == ["DARK VALLEY (loop)"] and vis and st["decks"]["A"]["mode"] == "gl" and not st["decks"]["A"]["error"] and 13 < (st["decks"]["A"]["duration"] or 0) < 20, [found, vis, st["decks"]["A"]["duration"], st["decks"]["A"]["error"]])
+
 async def adapt(ctx, check, logs):
     """Runs against a server started with --fake-speed youtube=1.2: the pick must drop below 720p."""
     import urllib.request
@@ -1613,7 +1665,7 @@ async def flightcard(ctx, check, logs):
     path = os.path.join(ROOT, "catalog", "gen-flight.jpg"); img.save(path, "JPEG", quality=84)
     check("the card picture is written", os.path.getsize(path) > 3000 and max(gray(shot)) > 60, [path, os.path.getsize(path)])
 
-SCENARIOS = {"flightcard": flightcard, "flight": flight, "panels": panels, "scenes": scenes, "autopilot": autopilot, "fit": fit, "sound": sound, "catalog": catalog, "setup": setup, "scrub": scrub, "picture": picture, "camera": camera, "smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "lightshow": lightshow}
+SCENARIOS = {"vimeo": vimeo, "flightcard": flightcard, "flight": flight, "panels": panels, "scenes": scenes, "autopilot": autopilot, "fit": fit, "sound": sound, "catalog": catalog, "setup": setup, "scrub": scrub, "picture": picture, "camera": camera, "smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "lightshow": lightshow}
 
 async def run(names, keep):
     from playwright.async_api import async_playwright
@@ -1666,8 +1718,8 @@ def main():
     with Watchdog(deadline_s=deadline, max_mb=1500, trace=os.environ.get("VJ_MEMTRACE") == "1") as dog:
         # smoke/reload/crop run against plain static hosting (as on GitHub Pages: no proxy),
         # the proxy scenario against the full local server
-        for flags, group in ((["--no-proxy"], [n for n in names if n not in ("proxy", "youtube", "adapt", "stick", "search", "unplug", "logging")]),
-                             (["--cache-gb", "1", "--unplug-flag", os.path.join(OUT, "unplugged.flag")], [n for n in names if n in ("proxy", "youtube", "stick", "search", "unplug", "logging", "mia")]),
+        for flags, group in ((["--no-proxy"], [n for n in names if n not in ("proxy", "youtube", "vimeo", "adapt", "stick", "search", "unplug", "logging")]),
+                             (["--cache-gb", "1", "--unplug-flag", os.path.join(OUT, "unplugged.flag")], [n for n in names if n in ("proxy", "youtube", "vimeo", "stick", "search", "unplug", "logging", "mia")]),
                              (["--cache-gb", "1", "--fake-speed", "youtube=1.2"], [n for n in names if n == "adapt"])):
             if not group or dog.fired: continue
             srv = subprocess.Popen([sys.executable, os.path.join(ROOT, "tools", "serve.py"), str(PORT), site, "--no-browser", *flags], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

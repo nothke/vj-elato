@@ -34,6 +34,7 @@ Scenarios:
   keep moves the cached clip into the clips folder (and it still plays), and a card's keep button downloads
   a clip that was not cached and turns the card local.
 - **youtube** – a YouTube link resolves through yt-dlp and plays on WebGL (skipped without yt-dlp).
+- **vimeo** – a Vimeo link that comes only in pieces is fetched whole, plays on WebGL and loops; a channel link lists its videos as cards; a card with a plain file plays through the proxy; the Beeple tab lists its stored channel, finds a clip by name and plays it (needs yt-dlp and the network).
 - **adapt** – with a faked 1.2 Mbps link the server picks a rendition below 720p.
 - **stick** – the server lists the tool folder's `clips` (no folder picker), a clip without a sibling image gets a
   grabbed thumbnail, plays as a same-origin URL on WebGL, and the star writes the collections file.
