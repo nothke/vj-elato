@@ -168,6 +168,139 @@ vec3 gen(vec2 uv, vec2 p) {
 }`,
   },
   {
+    // after a liquid light show: oil in coloured water between two sheets of glass on a projector. Drops of oil are
+    // a field of soft discs that run together where they meet (one to a cell of a grid, each wandering round its
+    // own spot); a second, finer set lies over it as bubbles or as dark ink. The wash under them is slow smoke.
+    id: 'liquid', title: 'Liquid light', sub: 'oil and ink drifting, as in a liquid light show', params: ['scale', 'flow', 'colour'],
+    extra: [{ key: 'xInk', label: 'ink', type: 'float', min: 0, max: 1, default: 0.4 },
+            { key: 'xTear', label: 'tear', type: 'float', min: 0, max: 1, default: 0 }],
+    body: `float drops(vec2 q, float t, float seed) {
+  vec2 id = floor(q), f = q - id;
+  float v = 0.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 g = vec2(float(i), float(j)), n = id + g + seed;
+    float h = hash(n);
+    if (h < 0.42) continue;                                     // some cells hold no drop
+    vec2 at = g + 0.5 + 0.34 * sin(t * (0.7 + vec2(hash(n + 3.1), hash(n + 7.7))) + 6.283 * vec2(hash(n + 1.3), hash(n + 9.2)));
+    float r = 0.13 + 0.25 * hash(n + 5.3);
+    vec2 d = f - at;
+    v += r * r / (dot(d, d) + 0.0004);
+  }
+  return v;
+}
+vec3 gen(vec2 uv, vec2 p) {
+  if (xTear > 0.0) {                                           // the picture torn sideways in zigzags, as a signal bent by hand
+    float where = smoothstep(0.72 - 0.3 * xTear, 0.85, noise(vec2(p.y * 1.4 - time * 0.35, 3.0)));          // in bands that wander up the picture
+    p.x += xTear * 0.55 * where * tri(p.y * mix(2.0, 7.0, noise(vec2(p.y * 1.3, time * 0.5))) + time * 1.1);
+  }
+  float t = time * 0.5;
+  vec2 q = p * mix(1.0, 4.5, a);
+  vec2 w = vec2(fbm(q * 0.6 + t * 0.2), fbm(q * 0.6 + vec2(5.2, 1.3) - t * 0.2)) - 0.5;
+  vec2 d = q + w * (0.1 + 0.9 * b) + vec2(0.0, t * 0.08);          // the drops are pushed about only a little, or they stop being round
+  q += w * (0.3 + 3.0 * b);
+  float big = drops(d, t, 0.0), fine = drops(d * 1.8 + 11.0, t * 1.3, 7.0);
+  float smoke = fbm(q * 0.8 - w * 1.5 + t * 0.1);
+  float h0 = c + 0.38;                                         // the middle of the slider: pinks and violets
+  vec3 col = mix(hsv(fract(h0), 0.7, 1.0), hsv(fract(h0 + 0.14), 0.85, 0.95), smoothstep(0.35, 0.65, smoke));
+  col = mix(col, vec3(1.0, 0.93, 0.96), smoothstep(0.62, 0.8, smoke) * 0.7);
+  float in1 = smoothstep(0.92, 1.08, big);
+  vec3 oil = hsv(fract(h0 - 0.14 + 0.05 * w.x), 0.4, 1.0);
+  col = mix(col, oil, in1 * 0.85);
+  col *= 1.0 - 0.16 * in1 * (1.0 - smoothstep(1.0, 1.9, big));                    // the darker ring just inside a drop's edge
+  col += vec3(1.0, 0.9, 1.0) * 0.45 * exp(-abs(big - 1.0) * 14.0);              // and the bright line of the edge itself
+  col += 0.12 * smoothstep(2.5, 7.0, big);
+  float in2 = smoothstep(0.95, 1.1, fine) * (1.0 - 0.6 * in1 * (1.0 - xInk));
+  vec3 ink = mix(mix(col, vec3(1.0), 0.45), hsv(fract(h0 - 0.26), 0.85, 0.16), smoothstep(0.05, 0.6, xInk));          // bubbles of air, or drops of dark ink
+  col = mix(col, ink, in2 * mix(0.8, 0.95, xInk));
+  col += vec3(0.9, 0.95, 1.0) * 0.3 * exp(-abs(fine - 1.0) * 18.0);
+  return col * (0.82 + 0.18 * smoothstep(1.6, 0.4, length(p)));
+}`,
+  },
+  {
+    // a ride along a rail of light through the dark: a flat track seen from just above it, winding ahead, with
+    // sleepers ticking past, hoops to fly through and streaks of light running out from where the track vanishes.
+    // The track is a plane: a pixel below the horizon is at depth 1 / (horizon - y), and the track's middle at that
+    // depth lies off to the side by rbend; the camera's own place and heading are taken out, so it always rides the rail.
+    id: 'rail', title: 'Light rail', sub: 'a ride along a rail of light through the dark', params: ['speed', 'bends', 'colour'],
+    extra: [{ key: 'xHoops', label: 'hoops', type: 'float', min: 0, max: 1, default: 0.5 },
+            { key: 'xSides', label: 'hoop sides', type: 'float', min: 3, max: 9, default: 6 },
+            { key: 'xStreaks', label: 'streaks', type: 'float', min: 0, max: 1, default: 0.5 }],
+    body: `float rbend(float s) { return sin(s * 0.11) + 0.6 * sin(s * 0.047 + 1.7); }
+vec3 gen(vec2 uv, vec2 p) {
+  float T = time * mix(3.0, 18.0, a), kc = b * b * 2.4, hor = 0.14;
+  float base = rbend(T), slope = (rbend(T + 0.5) - base) * 2.0;
+  float lean = kc * slope * 0.9, cs = cos(lean), sn = sin(lean);
+  p = vec2(p.x * cs - p.y * sn, p.x * sn + p.y * cs);                          // the camera leans into the bend
+  vec2 v = p - vec2(-kc * slope, hor);                                         // from where the track vanishes
+  float r = length(v), ang = atan(v.y, v.x);
+  vec3 col = hsv(fract(c + 0.28), 0.8, 1.0) * 0.3 * exp(-r * 2.4) + vec3(1.0) * 0.5 * exp(-r * 14.0);
+  if (xStreaks > 0.0) {                                                        // streaks of light rushing outwards
+    float n = 70.0, sid = floor(ang / 6.2832 * n), af = fract(ang / 6.2832 * n), h = hash(vec2(sid, 1.0));
+    float along = fract(r * (0.4 + 0.5 * h) - T * 0.035 * (0.5 + h) + h * 7.0);
+    float on = step(1.0 - 0.45 * xStreaks, hash(vec2(sid, 3.0)));
+    col += hsv(fract(c + 0.8 + 0.25 * h), 0.65, 1.0) * on * smoothstep(0.0, 0.3, along) * smoothstep(0.6, 0.3, along)
+         * smoothstep(0.5, 0.15, abs(af - 0.5)) * smoothstep(0.08, 0.6, r) * 0.7;
+  }
+  vec3 edge = hsv(fract(c), 0.75, 1.0), mid = hsv(fract(c + 0.33), 0.8, 1.0);  // the middle of the slider: cyan rails, a magenta middle
+  if (p.y < hor - 0.003) {
+    float z = 1.0 / (hor - p.y), x = p.x * z - kc * (rbend(T + z) - base - slope * z);
+    float fade = exp(-z * 0.03), px = 1.5 / size.y * z;
+    float on = smoothstep(1.06 + px, 1.06 - px, abs(x));
+    float bar = smoothstep(0.1, 0.04, abs(fract((z + T) * 0.35) - 0.5)) * smoothstep(0.9, 0.5, abs(x));
+    vec3 g = hsv(fract(c + 0.2), 0.7, 0.1) * (0.6 + 0.4 * cos(x * 3.1)) + mid * bar * 0.55;
+    float t = 0.006 * z + 0.012;
+    g += edge * (pow(t / (abs(abs(x) - 1.0) + t), 1.6) * 1.6) + mid * pow(t / (abs(abs(x) - 0.36) + t), 2.0) * 0.9;
+    col = mix(col, g, on) * 1.0 + edge * 0.25 * exp(-abs(abs(x) - 1.0) * 1.2) * (1.0 - on);
+    col *= mix(1.0, fade, on) ; col += hsv(fract(c + 0.28), 0.6, 1.0) * (1.0 - fade) * 0.25 * on;
+  }
+  if (xHoops > 0.0) {
+    float S = mix(70.0, 16.0, xHoops), seg = 6.2832 / floor(xSides + 0.5);
+    for (int k = 0; k < 6; k++) {
+      float zk = (float(k) + 1.0) * S - mod(T, S), n = floor(T / S) + float(k);
+      vec2 at = vec2(kc * (rbend(T + zk) - base - slope * zk), 0.0) / zk + vec2(0.0, hor + 1.3 / zk);
+      vec2 d = p - at;
+      float a2 = atan(d.x, d.y) + n * 0.9, pd = cos(floor(0.5 + a2 / seg) * seg - a2) * length(d);
+      float rad = 2.6 / zk, th = 0.0025 + 0.05 / zk;
+      col += hsv(fract(c + 0.62 + 0.09 * n), 0.75, 1.0) * pow(th / (abs(pd - rad) + th), 1.5) * exp(-zk * 0.02) * smoothstep(0.3, 1.5, zk) * 1.3;
+    }
+  }
+  return col;
+}`,
+  },
+  {
+    // op art: black and white rings with torn, toothed edges, running out of the middle (or into it) without end.
+    // The rings are bands of the logarithm of the radius, so each is the one inside it grown larger and the picture
+    // can zoom for ever; the teeth are a zigzag of noise along the angle, folded so the picture is the same in every
+    // sector and its mirror. With the fringe up, a band is lit from one colour through white to its opposite.
+    id: 'teeth', title: 'Toothed rings', sub: 'rings with torn edges pulling into the middle, an optical illusion', params: ['rings', 'teeth', 'colour'],
+    extra: [{ key: 'xFold', label: 'symmetry', type: 'float', min: 1, max: 12, default: 8 },
+            { key: 'xFlow', label: 'flow', type: 'float', min: -1, max: 1, default: 0.4 },
+            { key: 'xFringe', label: 'fringe', type: 'float', min: 0, max: 1, default: 0.5, group: 'colour' }],
+    body: `vec3 gen(vec2 uv, vec2 p) {
+  float r = length(p) + 1e-4, n = floor(xFold + 0.5);
+  float u = abs(fract(atan(p.y, p.x) / 6.2832 * n) - 0.5) * 2.0;              // 0..1 across half a sector, and back
+  float dens = mix(1.2, 5.0, a) * (1.0 + 0.25 * sin(time * 0.23));            // the rings breathe: now few and broad, now many
+  float s = log(r) * dens - time * xFlow * 1.2;
+  float ring = floor(s);
+  float fr = mix(30.0, 110.0, b) / (5.0 * n);                                  // about as many teeth round the ring whatever the symmetry
+  float j = noise(vec2(u * fr, s * 0.12 + time * 0.1)) + 0.5 * noise(vec2(u * fr * 2.3 + 9.0, s * 0.2 - time * 0.07));
+  j = abs(fract(j * 2.5) - 0.5) * 2.0;                                         // noise folded into sharp teeth
+  j *= 0.35 + 0.65 * noise(vec2(u * fr * 0.4 + 3.0, s * 0.3 + time * 0.2));   // some long, some short
+  float q = s + (0.06 + 0.42 * b) * j, w = fwidth(q) * 1.2 + 0.002;
+  float f = fract(q);
+  float lit = smoothstep(0.0, w, f) * smoothstep(0.5 + w, 0.5, f);
+  lit = mix(lit, 0.5, smoothstep(0.25, 0.6, w));                               // the very middle, where rings are finer than a pixel
+  vec3 col = vec3(lit);
+  if (xFringe > 0.0) {                                                         // one colour bleeding in at a band's inner edge, another at the outer, white between
+    float e = 0.15 + 0.6 * xFringe, x = clamp(f * 2.0, 0.0, 1.0);
+    vec3 band = mix(hsv(fract(c + 0.58), 0.95, 1.0), vec3(1.0), smoothstep(0.0, e, x));
+    band = mix(band, hsv(fract(c + 0.83), 0.95, 0.7), smoothstep(1.0 - e, 1.0, x));
+    col = band * lit * mix(1.0, smoothstep(0.0, 0.3, x) * smoothstep(1.0, 0.7, x), xFringe);
+  }
+  return col;
+}`,
+  },
+  {
     id: 'moire', title: 'Interference', sub: 'two sets of rings crossing into moiré', params: ['pitch', 'spread', 'colour'],
     extra: [{ key: 'xGround', label: 'ground', type: 'color', group: 'colour', default: '#050505' }],
     body: `vec3 gen(vec2 uv, vec2 p) {

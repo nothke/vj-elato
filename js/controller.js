@@ -1217,7 +1217,7 @@ function setTab(tab) {
   for (const el of $$('.yt-only')) el.classList.toggle('hidden', tab !== 'youtube' && !(tab === 'beeple' && el.id === 'yt-status'));
   if (tab === 'beeple') beepleRefresh();
   $('.lib-controls').classList.toggle('hidden', tab === 'url');
-  search.placeholder = tab === 'youtube' ? 'Search YouTube, or paste a YouTube playlist or Vimeo channel link, Enter' : 'Search…';
+  search.placeholder = tab === 'youtube' ? 'Search YouTube, or paste a YouTube or Vimeo link, Enter' : 'Search…';
   fillFilter();
   if (memo.f && [...filter.options].some((o) => o.value === memo.f)) filter.value = memo.f;
   render();
@@ -1924,8 +1924,11 @@ function loadSelected(deck) {
 // the tab strip scrolls sideways when the tabs do not fit; the arrows show while some are out of view
 const tabStrip = $('.tabs'), tabsLeft = $('#tabs-left'), tabsRight = $('#tabs-right');
 function updateTabNav() {
-  tabsLeft.classList.toggle('hidden', tabStrip.scrollLeft < 2);
-  tabsRight.classList.toggle('hidden', tabStrip.scrollLeft + tabStrip.clientWidth > tabStrip.scrollWidth - 2);
+  // both arrows show whenever the tabs do not fit; the one that has reached its end is greyed out, not taken away (that made the strip jump)
+  const fits = tabStrip.scrollWidth <= tabStrip.clientWidth + 2;
+  tabsLeft.classList.toggle('hidden', fits); tabsRight.classList.toggle('hidden', fits);
+  tabsLeft.disabled = tabStrip.scrollLeft < 2;
+  tabsRight.disabled = tabStrip.scrollLeft + tabStrip.clientWidth > tabStrip.scrollWidth - 2;
 }
 tabsLeft.addEventListener('click', () => tabStrip.scrollBy({ left: -tabStrip.clientWidth * 0.6, behavior: 'smooth' }));
 tabsRight.addEventListener('click', () => tabStrip.scrollBy({ left: tabStrip.clientWidth * 0.6, behavior: 'smooth' }));

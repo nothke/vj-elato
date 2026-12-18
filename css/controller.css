@@ -59,6 +59,7 @@ section { min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 .tabs { display: flex; flex-wrap: nowrap; gap: 3px; overflow-x: auto; scrollbar-width: none; flex: 1 1 0; min-width: 0; }
 /* shown only while tabs are out of view on that side */
 .tab-nav { flex: none; padding: 5px 4px; border-radius: 6px 6px 0 0; color: var(--accent); }
+.tab-nav:disabled { color: var(--muted, #666); opacity: 0.45; cursor: default; }
 .tabs::-webkit-scrollbar { display: none; }
 .tabs button { border-radius: 6px 6px 0 0; white-space: nowrap; flex: none; padding: 5px 6px; }
 /* the level the browse knob is on */

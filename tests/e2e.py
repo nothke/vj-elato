@@ -251,11 +251,11 @@ async def smoke(ctx, check, logs):
     await ctrl.evaluate(SET_MASTER, ["crossfade", "0"])
     await ctrl.click(".tabs button[data-tab=gen]")
     try:
-        await ctrl.wait_for_function("document.querySelectorAll('#results .card').length === 56 && [...document.querySelectorAll('#results .card img')].every(i => i.src.startsWith('data:') || i.src.endsWith('/catalog/gen-flight.jpg') || (i.src.includes('/vendor/butterchurn/thumbs/') && (i.loading === 'lazy' || i.naturalWidth > 0)))", timeout=60000)
+        await ctrl.wait_for_function("document.querySelectorAll('#results .card').length === 59 && [...document.querySelectorAll('#results .card img')].every(i => i.src.startsWith('data:') || i.src.endsWith('/catalog/gen-flight.jpg') || (i.src.includes('/vendor/butterchurn/thumbs/') && (i.loading === 'lazy' || i.naturalWidth > 0)))", timeout=60000)
         listed = True
     except Exception:
         listed = False
-    check("generators tab lists the seventeen generators, MilkDrop's 29 presets and the ten from ISF shaders, all with pictures", listed, await ctrl.evaluate("[...document.querySelectorAll('#results .card')].filter(c => !c.querySelector('img').src).map(c => c.dataset.key)"))
+    check("generators tab lists the twenty generators, MilkDrop's 29 presets and the ten from ISF shaders, all with pictures", listed, await ctrl.evaluate("[...document.querySelectorAll('#results .card')].filter(c => !c.querySelector('img').src).map(c => c.dataset.key)"))
     await ctrl.screenshot(path=os.path.join(OUT, "generators.png"))
     # the ones made from ISF shaders: each compiles and draws something (many are still pictures), and its first slider changes it
     isf = {}
@@ -268,7 +268,7 @@ async def smoke(ctx, check, logs):
         isf[key[8:]] = [max(a), round(diff(a, b), 2)]
     check("every ISF generator draws a picture on the player and answers its first slider", all(m > 40 and d > 0.05 for m, d in isf.values()) and len(isf) == 10, isf)
     gens = {}
-    for g in ("tunnel", "starfield", "grid", "bars", "nebula", "fractalgrid", "moire", "rug", "ridges", "rosette", "houndstooth", "keffiyeh", "moquette", "logo", "text", "flight", "plasma"):
+    for g in ("tunnel", "starfield", "grid", "bars", "nebula", "fractalgrid", "moire", "rug", "ridges", "rosette", "houndstooth", "keffiyeh", "moquette", "logo", "text", "flight", "liquid", "rail", "teeth", "plasma"):
         await ctrl.evaluate(f"document.querySelector(\"#results .card[data-key='gen:{g}'] button[data-deck=A]\").click()"); await ctrl.wait_for_timeout(700)
         a = gray(await player.screenshot()); await ctrl.wait_for_timeout(800); b = gray(await player.screenshot())
         gens[g] = [max(a), diff(a, b)]
@@ -400,7 +400,7 @@ async def smoke(ctx, check, logs):
         await ctrl.evaluate("(v) => { const f = document.querySelector('#filter'); f.value = v; f.dispatchEvent(new Event('change', { bubbles: true })); }", v); await ctrl.wait_for_timeout(300)
         counts.append(await ctrl.evaluate("document.querySelectorAll('#results .card').length"))
     thumb = await ctrl.evaluate("fetch(document.querySelector(\"#results .card[data-key='gen:milkdrop:5'] img\").src).then((r) => r.ok && r.headers.get('content-type'))")
-    check("the Generators tab filters to built in, MilkDrop and ISF, and a MilkDrop card's picture is a file drawn ahead of time", counts == [17, 29, 10, 56] and thumb == "image/jpeg", [counts, thumb])
+    check("the Generators tab filters to built in, MilkDrop and ISF, and a MilkDrop card's picture is a file drawn ahead of time", counts == [20, 29, 10, 59] and thumb == "image/jpeg", [counts, thumb])
     await pick("milkdrop:5")
     await player.wait_for_function("window.vjMilk.live() === 1 && !!window.butterchurn", timeout=40000); await ctrl.wait_for_timeout(2500)
     k1 = gray(await player.screenshot()); await ctrl.wait_for_timeout(800); k2shot = await player.screenshot(); k2 = gray(k2shot)
@@ -940,11 +940,11 @@ async def midi(ctx, check, logs):
           name.lower().startswith("wor") and k0[0][2] == 3 and not k0[1][0] and k1[0] == name and not k1[1][0] and not k2[0], [name, k0, k1, k2pre, hit, k2])
     row = await ctrl.evaluate("(() => { const t =[...document.querySelectorAll('.tabs button:not(.hidden)')].map(b => b.getBoundingClientRect().top); return Math.max(...t) - Math.min(...t); })()")
     check("the tabs stay in one row", row < 2, row)
-    nav = "[document.querySelector('#tabs-left').classList.contains('hidden'), document.querySelector('#tabs-right').classList.contains('hidden')]"
+    nav = "['#tabs-left', '#tabs-right'].map(q => { const b = document.querySelector(q); return b.classList.contains('hidden') ? 'gone' : b.disabled ? 'grey' : 'on'; })"
     n0 = await ctrl.evaluate(nav)
     await ctrl.evaluate("document.querySelector('.tabs').style.maxWidth = '200px'"); await ctrl.wait_for_timeout(300); n1 = await ctrl.evaluate(nav)
     await ctrl.click("#tabs-right"); await ctrl.wait_for_timeout(900); n2 = await ctrl.evaluate(nav)
-    check("the tab strip shows its arrows only while tabs are out of view, and they scroll it", n0 == [True, True] and n1 == [True, False] and n2[0] is False, [n0, n1, n2])
+    check("the tab strip shows both arrows while tabs are out of view, the one at its end greyed out, and they scroll it", n0 == ["gone", "gone"] and n1 == ["grey", "on"] and n2[0] == "on", [n0, n1, n2])
     # the effect cursor: SELECT walks a deck's sliders, CONTROL 1 and 2 turn the one under it and the next, KEYLOCK goes to the master
     marks = "(() => ['fx1-A', 'fx2-A'].map(c => { const l = document.querySelector('.params label.' + c); const i = l && l.querySelector('input,select'); return i ? (i.dataset.param || i.dataset.master) : null; }))()"
     await send("A.select", 127); m0 = await ctrl.evaluate(marks)
@@ -1665,7 +1665,30 @@ async def flightcard(ctx, check, logs):
     path = os.path.join(ROOT, "catalog", "gen-flight.jpg"); img.save(path, "JPEG", quality=84)
     check("the card picture is written", os.path.getsize(path) > 3000 and max(gray(shot)) > 60, [path, os.path.getsize(path)])
 
-SCENARIOS = {"vimeo": vimeo, "flightcard": flightcard, "flight": flight, "panels": panels, "scenes": scenes, "autopilot": autopilot, "fit": fit, "sound": sound, "catalog": catalog, "setup": setup, "scrub": scrub, "picture": picture, "camera": camera, "smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "lightshow": lightshow}
+async def genlook(ctx, check, logs):
+    """Not a test: pictures of one generator (VJ_GEN, default liquid) on the player, to judge its look by eye:
+    tests/_out/gen_<id>_<n>.png at rest and with each of its settings moved, and the frame rate it runs at."""
+    gid = os.environ.get("VJ_GEN", "liquid")
+    player, ctrl = await open_pages(ctx, logs)
+    await ctrl.evaluate(SET_MASTER, ["crossfade", "0"])
+    await ctrl.click(".tabs button[data-tab=gen]"); await ctrl.wait_for_selector(f"#results .card[data-key='gen:{gid}']")
+    await ctrl.evaluate(f"document.querySelector(\"#results .card[data-key='gen:{gid}'] button[data-deck=A]\").click()")
+    for _ in range(160):
+        if max(gray(await player.screenshot())) > 60: break
+        await ctrl.wait_for_timeout(250)
+    await ctrl.wait_for_timeout(3000)
+    rows = await ctrl.evaluate("[...document.querySelectorAll('.deck[data-deck=A] .params label:not(.hidden) input[type=range]')].filter(i => /^(gen[ABC]|g_)/.test(i.dataset.param) && i.offsetParent).map(i => [i.dataset.param, i.min, i.max, i.value])")
+    await player.screenshot(path=os.path.join(OUT, f"gen_{gid}_0_rest.png"))
+    for k, lo, hi, v in rows:
+        for tag, val in (("lo", lo), ("hi", hi)):
+            await ctrl.evaluate(SET_PARAM, ["A", k, val]); await ctrl.wait_for_timeout(900)
+            await player.screenshot(path=os.path.join(OUT, f"gen_{gid}_{k}_{tag}.png"))
+        await ctrl.evaluate(SET_PARAM, ["A", k, v])
+    await ctrl.wait_for_timeout(3000)
+    fps = (await ctrl.evaluate(PLAYER_STATUS)).get("fps")
+    check("pictures written", len(rows) >= 1, [rows, fps])
+
+SCENARIOS = {"genlook": genlook, "vimeo": vimeo, "flightcard": flightcard, "flight": flight, "panels": panels, "scenes": scenes, "autopilot": autopilot, "fit": fit, "sound": sound, "catalog": catalog, "setup": setup, "scrub": scrub, "picture": picture, "camera": camera, "smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "lightshow": lightshow}
 
 async def run(names, keep):
     from playwright.async_api import async_playwright
