@@ -150,6 +150,8 @@ asks once); four small bars show what is heard: **low**, **mid** and **high** ar
 the top are, **beat** jumps on a bass hit. The levels adapt to the room, loud or quiet; **sensitivity** scales them.
 
 Right-click a slider and choose what it follows and how far (a share of the slider's range, either way). The slider
+
+**LFOs.** Under the tempo are three slow waves, **lfo 1** to **lfo 3**, that a slider can follow in place of the sound: choose one in the same right-click list. Each has a shape (sine, triangle, ramp up, ramp down, square, kick, random) and a rate, either in beats of the tempo (a quarter beat to 32 beats) or in seconds (half a second to a minute). Rates in beats go by the BPM number, which you still tap or type to match the room; rates in seconds need no tempo. Several sliders can follow one LFO and then move together. A scene keeps the LFOs with its master part.
 stays where you put it: the sound moves the picture from there, and in silence the picture is back at the slider's
 value. **tempo** is a sixth source that needs no sound input: a pulse on every tapped beat. A following slider shows
 its source beside its name; reset fx lets go of them. Any plain slider of a deck or of the master effects can

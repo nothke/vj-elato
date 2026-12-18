@@ -63,7 +63,7 @@ Scenarios:
 - **fit** – a corner pulled inwards warps the player's whole output, the grid shows, arrow keys nudge a corner and
   leave the crossfader alone, a corner dragged on the output reaches the controller, ellipse and trim cut the picture,
   and the fit survives reloads of both pages.
-- **sound** – a slider set to follow the bass moves the player's picture while bass levels arrive and not in silence,
+- **sound** – a slider set to follow the bass moves the player's picture while bass levels arrive and not in silence, The three LFOs: their shapes by the clock, a slider following one moves the picture, the row and the chooser.
   the slider itself stays; one following the tempo pulses without sound; the right-click chooser; listening for real
   with Chrome's stand-in input. Following: steady beats set the tempo and the place of the beat, double stays double,
   uneven beats and silence leave it running, a tap takes over.

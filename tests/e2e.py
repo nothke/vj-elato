@@ -1299,6 +1299,27 @@ async def sound(ctx, check, logs):
     means = []
     for i in range(8): means.append(mean(gray(await player.screenshot()))); await player.wait_for_timeout(45 * i)
     check("a slider following the tempo pulses on the tapped beat without any sound", max(means) - min(means) > 4, means)
+    # the three LFOs: shapes by the clock, in beats of the tempo or in seconds; a slider follows one without sound or taps
+    lv = await ctrl.evaluate("""(() => { const t0 = 1e12; window.vjTempo.set(120, t0); const L = window.vjLfo, out = {};
+      L.set(0, 'ramp up', 'b4'); out.ramp = [L.level(0, t0), L.level(0, t0 + 1000), L.level(0, t0 + 1500)];
+      L.set(0, 'square', 's2'); out.square = [L.level(0, 4000100), L.level(0, 4001100)];
+      L.set(0, 'kick', 'b1'); out.kick = [L.level(0, t0 + 1), L.level(0, t0 + 499)];
+      L.set(0, 'sine', 'b2'); out.sine = [L.level(0, t0), L.level(0, t0 + 500)];
+      L.set(2, 'random', 'b1'); out.rand = [L.level(2, t0 + 10), L.level(2, t0 + 400), L.level(2, t0 + 510)];
+      L.set(1, 'nonsense', 'x9'); out.bad = L.get()[1]; return out; })()""")
+    near = lambda x, y: abs(x - y) < 0.02
+    check("lfo shapes: a ramp over four beats is halfway after two, a square by seconds flips, a kick falls within the beat, a sine peaks mid-turn, random holds for a beat then changes, nonsense is refused",
+          near(lv["ramp"][0], 0) and near(lv["ramp"][1], 0.5) and near(lv["ramp"][2], 0.75) and lv["square"] == [1, 0] and lv["kick"][0] > 0.95 and lv["kick"][1] < 0.01 and near(lv["sine"][0], 0) and near(lv["sine"][1], 1)
+          and lv["rand"][0] == lv["rand"][1] != lv["rand"][2] and lv["bad"] == {"shape": "triangle", "rate": "b16"}, lv)
+    await ctrl.evaluate("window.vjSound.set('A', 'brightness', '', 0); window.vjLfo.set(0, 'square', 's1'); window.vjSound.set('A', 'brightness', 'lfo1', 0.5)"); await ctrl.wait_for_timeout(300)
+    means = []
+    for i in range(10): means.append(round(mean(gray(await player.screenshot())), 1)); await player.wait_for_timeout(130)
+    check("a slider following an lfo moves the picture on the player without sound: a square wave by seconds gives two levels", max(means) - min(means) > 4 and sum(1 for m in means if abs(m - min(means)) < 1.5 or abs(m - max(means)) < 1.5) >= 8, means)
+    await ctrl.evaluate("document.querySelector('.lfos').scrollIntoView({ block: 'center' })"); await ctrl.select_option(".lfo[data-lfo='1'] .lfo-shape", "kick"); await ctrl.select_option(".lfo[data-lfo='1'] .lfo-rate", "s4"); await ctrl.wait_for_timeout(300)
+    ui = await ctrl.evaluate("[window.vjLfo.get()[1], JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => (localStorage.getItem(k) || '').includes('\"lfos\"')))).lfos[1], [...document.querySelectorAll('.lfos .meter i')].map(i => i.style.width).filter(Boolean).length, [...document.querySelectorAll('#mod-pop .mod-src button')].map(b => b.dataset.src).filter(x => x.startsWith('lfo'))]")
+    await ctrl.screenshot(path=os.path.join(OUT, "lfos.png"))
+    check("the lfo row sets shape and rate, they are kept, the meters move, and the chooser offers the three", ui[0] == {"shape": "kick", "rate": "s4"} and ui[1] == ui[0] and ui[2] == 3 and ui[3] == ["lfo1", "lfo2", "lfo3"], ui)
+    await ctrl.evaluate("window.vjSound.set('A', 'brightness', 'tempo', 0.5)")
     # the chooser: right-click a slider, pick a source; reset fx lets go of it
     await ctrl.click(".deck[data-deck=A] [data-param=contrast]", button="right")
     title = await ctrl.evaluate("document.querySelector('#mod-pop .mod-title').textContent")

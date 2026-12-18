@@ -84,7 +84,7 @@ bus.on('seek', (m) => stage.seek(m.deck, m.time));
 bus.on('deck', (m) => stage.setParams(m.deck, m.params));
 bus.on('master', (m) => { stage.setMaster(m.params); applyBlackout(); });
 bus.on('audio', (m) => stage.setAudio(m.levels, m.wave));          // what the controller hears, thirty times a second
-bus.on('mods', (m) => stage.setMods(m.mods));
+bus.on('mods', (m) => stage.setMods(m.mods, m.lfos));
 bus.on('fit', (m) => setFit(m.fit));
 bus.on('sync', (m) => {
   for (const name of ['A', 'B']) {
@@ -94,7 +94,7 @@ bus.on('sync', (m) => {
     if (s.source) stage.load(name, s.source, { ...s.meta, time: s.time, paused: s.playing === false });
   }
   stage.setMaster(m.master || {});
-  stage.setMods(m.mods || {});
+  stage.setMods(m.mods || {}, m.lfos);
   setFit(m.fit);
   applyBlackout();
 });

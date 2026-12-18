@@ -2,7 +2,7 @@ import { createBus } from './bus.js';
 import { loadCatalogs, destockdAll, destockdCollection, spelunkrAll, beepleAll, miaAll, miaCollection, miaFromApi, fmtBytes, fmtTime } from './catalog.js';
 import { supportsFolders, pickFolder, restoreFolder, requestAccess, scanFolder, scanServer, getFile, localThumb, saveCollections, COLLECTIONS_FILE } from './library.js';
 import { Stage, DEFAULT_PARAMS, DEFAULT_MASTER } from './stage.js';
-import { beatsNow } from './gl.js';
+import { beatsNow, lfoLevel, LFO_SHAPES, LFO_DEFAULTS } from './gl.js';
 import { createSound } from './sound.js';
 import { FLAT, cleanFit, isFlat } from './fit.js';
 import { createLog } from './log.js';
@@ -363,7 +363,7 @@ const sound = createSound((levels, wave) => {
   sound.state.wantWave = milkOn('A') || milkOn('B');          // the sound itself goes along only while a deck shows MilkDrop
   for (const k in meters) meters[k].style.width = Math.round((levels[k] || 0) * 100) + '%';
 }, (at) => heardBeat(at));
-function sendMods() { bus.send('mods', { mods: state.mods }); preview.setMods(state.mods); }
+function sendMods() { bus.send('mods', { mods: state.mods, lfos: state.lfos }); preview.setMods(state.mods, state.lfos); }
 function paintMods() {
   for (const el of $$('.params label[data-mod]')) delete el.dataset.mod;
   for (const [key, m] of Object.entries(state.mods)) { const el = modInput(key); if (el) el.closest('label').dataset.mod = m.src; }
@@ -396,6 +396,28 @@ async function listInputs() {
 soundBtn.addEventListener('click', () => soundSwitch(!state.sound.on));
 soundIn.addEventListener('change', () => { state.sound.device = soundIn.value; if (state.sound.on) soundSwitch(true); else persist(); });
 $('#sound-gain').addEventListener('input', (e) => { state.sound.gain = parseFloat(e.target.value); sound.setGain(state.sound.gain); showOutput(e.target); persist(); });
+// ---------- LFOs ----------
+// Three slow waves a slider can follow like it follows the sound (right-click it): state.lfos[i] = { shape, rate },
+// worked out in each stage from the clock (gl.js lfoLevel), so nothing is sent per frame. Rates in beats go by the
+// BPM number, which can still be tapped or typed to match the room; rates in seconds need no tempo at all.
+const LFO_RATES = [['b0.25', '1/4 beat'], ['b0.5', '1/2 beat'], ['b1', '1 beat'], ['b2', '2 beats'], ['b4', '4 beats'], ['b8', '8 beats'], ['b16', '16 beats'], ['b32', '32 beats'],
+  ['s0.5', '0.5 s'], ['s1', '1 s'], ['s2', '2 s'], ['s4', '4 s'], ['s8', '8 s'], ['s15', '15 s'], ['s30', '30 s'], ['s60', '60 s']];
+const cleanLfos = (l) => LFO_DEFAULTS.map((d, i) => { const x = (Array.isArray(l) && l[i]) || {}; return { shape: LFO_SHAPES.includes(x.shape) ? x.shape : d.shape, rate: LFO_RATES.some((r) => r[0] === x.rate) ? x.rate : d.rate }; });
+state.lfos = cleanLfos();
+const lfoEls = $$('.lfos .lfo');
+for (const el of lfoEls) {
+  const i = +el.dataset.lfo, shape = $('.lfo-shape', el), rate = $('.lfo-rate', el);
+  for (const s of LFO_SHAPES) shape.add(new Option(s, s));
+  for (const [v, label] of LFO_RATES) rate.add(new Option(label, v));
+  const changed = () => { state.lfos[i] = { shape: shape.value, rate: rate.value }; sendMods(); persist(); };
+  shape.addEventListener('change', changed); rate.addEventListener('change', changed);
+}
+function showLfos() { for (const el of lfoEls) { const l = state.lfos[+el.dataset.lfo]; $('.lfo-shape', el).value = l.shape; $('.lfo-rate', el).value = l.rate; } }
+setInterval(() => {          // the little meters; skipped while the row is out of sight
+  if (document.hidden || !lfoEls[0] || !lfoEls[0].offsetParent) return;
+  for (const el of lfoEls) $('.meter i', el).style.width = Math.round(lfoLevel(state.lfos[+el.dataset.lfo], +el.dataset.lfo, state.master) * 100) + '%';
+}, 50);
+window.vjLfo = { get: () => state.lfos, set: (i, shape, rate) => { state.lfos[i] = cleanLfos(state.lfos.map((l, k) => (k === i ? { shape, rate } : l)))[i]; showLfos(); sendMods(); persist(); }, level: (i, at) => lfoLevel(state.lfos[i], i, state.master, at) };      // for tests
 // what a slider follows: right-click it
 const modPop = $('#mod-pop'), modAmt = $('#mod-amt');
 let modFor = null;
@@ -453,7 +475,7 @@ function syncInputs() {
   paintScenes();
   paintBypass();
   paintFit();
-  paintMods(); preview.setMods(state.mods); $('#sound-gain').value = state.sound.gain; showOutput($('#sound-gain')); sound.setGain(state.sound.gain);
+  paintMods(); showLfos(); preview.setMods(state.mods, state.lfos); $('#sound-gain').value = state.sound.gain; showOutput($('#sound-gain')); sound.setGain(state.sound.gain);
   const { scale, ...rest } = state.master; preview.setMaster(rest);
   $('#live-preview').checked = state.live; preview.setEnabled(state.live);
 }
@@ -469,7 +491,7 @@ function persist() {
       const d = state.decks[name];
       decks[name] = { clip: serializeClip(d.clip), params: d.params, playing: d.playing };
     }
-    try { localStorage.setItem(STORE_KEY, JSON.stringify({ decks, master: state.master, live: state.live, skipSegments: state.skipSegments, show: state.show, mods: state.mods, sound: state.sound, fit: { ...state.fit, grid: false }, auto: state.auto, scenes: state.scenes, sceneScope: state.sceneScope })); } catch { /* storage blocked */ }
+    try { localStorage.setItem(STORE_KEY, JSON.stringify({ decks, master: state.master, live: state.live, skipSegments: state.skipSegments, show: state.show, mods: state.mods, lfos: state.lfos, sound: state.sound, fit: { ...state.fit, grid: false }, auto: state.auto, scenes: state.scenes, sceneScope: state.sceneScope })); } catch { /* storage blocked */ }
   }, 300);
 }
 function loadPersisted() {
@@ -676,7 +698,7 @@ function sendSync() {
     const d = state.decks[name];
     decks[name] = { params: d.params, source: d.source, meta: d.clip ? clipMeta(d.clip) : null, playing: d.playing, time: d.lastTime || preview.videos[name].currentTime || 0 };
   }
-  bus.send('sync', { decks, master: state.master, mods: state.mods, fit: state.fit });
+  bus.send('sync', { decks, master: state.master, mods: state.mods, lfos: state.lfos, fit: state.fit });
   state.playerHasState = true;
   state.playerNeedsSync = ['A', 'B'].some((n) => state.decks[n].clip && !state.decks[n].source);
 }
@@ -874,7 +896,7 @@ function paintScenes() {
   for (const c of $$('[data-scope]', sceneRow)) c.checked = !!state.sceneScope[c.dataset.scope];
 }
 function sceneSnapshot(name) {
-  const s = { name: name || '', gen: {}, mods: { ...state.mods } };
+  const s = { name: name || '', gen: {}, mods: { ...state.mods }, lfos: state.lfos.map((l) => ({ ...l })) };
   for (const n of ['A', 'B']) {
     const p = state.decks[n].params, clip = state.decks[n].clip;
     s[n] = {};
@@ -919,6 +941,7 @@ function recallScene(i, parts = state.sceneScope) {
       setMaster(k, v);
     }
     showTempo();
+    if (s.lfos) { state.lfos = cleanLfos(s.lfos); showLfos(); }          // the LFOs go with the master part
   }
   // what follows the sound, part by part
   for (const which of ['A', 'B', 'M']) {
@@ -2307,6 +2330,7 @@ function escapeHtml(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&am
     state.skipSegments = saved.skipSegments !== false;
     if (saved.show) state.show = { ...state.show, ...saved.show };
     if (saved.mods) state.mods = saved.mods;
+    if (saved.lfos) state.lfos = cleanLfos(saved.lfos);
     if (saved.auto) state.auto = { ...state.auto, ...saved.auto };
     if (saved.scenes) state.scenes = cleanScenes(saved.scenes);
     if (saved.sceneScope) state.sceneScope = { ...state.sceneScope, ...saved.sceneScope };

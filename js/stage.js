@@ -14,7 +14,7 @@
 // times out leaves the current picture untouched and reports the error, so a
 // bad link never turns the projector black.
 
-import { createRenderer, crossfadeWeights, rotateFill, strobeLit, beatsNow } from './gl.js';
+import { createRenderer, crossfadeWeights, rotateFill, strobeLit, beatsNow, lfoLevel } from './gl.js';
 import { TV_DEFAULTS } from './tv.js';
 import { GEN_DEFAULTS, GEN_BY_ID, drawText, drawLogo, genExtraValues } from './generators.js';
 import { createMilk, milkCard } from './milk.js';
@@ -494,7 +494,8 @@ export class Stage {
   // is; each frame is drawn with the value moved by amt of the slider's range times the level.
   // "tempo" needs no sound: a pulse on every tapped beat. Sound that stops arriving counts as silence.
   setAudio(levels, wave) { this.audio = levels; this.wave = wave || null; this.audioAt = performance.now(); }          // wave: 1024 bytes of the sound itself, for MilkDrop
-  setMods(mods) {
+  setMods(mods, lfos) {
+    if (lfos) this.lfos = lfos;          // the three LFOs' shapes and rates (gl.js lfoLevel); sources 'lfo1'..'lfo3'
     this.mods = { A: [], B: [], M: [] };
     for (const [key, m] of Object.entries(mods || {})) {
       const [which, name] = key.split('.');
@@ -507,7 +508,9 @@ export class Stage {
     const heard = this.audio && performance.now() - this.audioAt < 500 ? this.audio : null;
     let out = params;
     for (const m of list) {
-      const level = m.src === 'tempo' ? Math.pow(1 - ((beatsNow(this.master) % 1) + 1) % 1, 3) : heard ? (heard[m.src] || 0) : 0;
+      const level = m.src === 'tempo' ? Math.pow(1 - ((beatsNow(this.master) % 1) + 1) % 1, 3)
+        : m.src[0] === 'l' && m.src[1] === 'f' ? lfoLevel(this.lfos && this.lfos[m.src[3] - 1], m.src[3] - 1, this.master)
+        : heard ? (heard[m.src] || 0) : 0;
       if (!level || typeof params[m.key] !== 'number') continue;
       const span = m.max - m.min;
       let v = params[m.key] + m.amt * level * span;

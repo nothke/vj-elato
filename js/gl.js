@@ -1027,6 +1027,26 @@ export function strobeLit(master, time) {
 }
 // beats since the tapped one, whole and fraction
 export const beatsNow = (master, at = Date.now()) => (at - (master.beatAt || 0)) / 60000 * (master.bpm || 120);
+// The three LFOs: slow waves a slider can follow in place of the sound. One is { shape, rate }: rate 'b4' = a turn
+// every four beats of the tempo (the BPM number, tapped or typed, whether or not a beat is running), 's2' = every
+// two seconds whatever the tempo. Both go by the wall clock, so the player and the preview draw the same moment.
+// The level is 0..1; 'kick' is the old tempo pulse, 'random' holds a new value each turn.
+export const LFO_SHAPES = ['sine', 'triangle', 'ramp up', 'ramp down', 'square', 'kick', 'random'];
+export const LFO_DEFAULTS = [{ shape: 'sine', rate: 'b4' }, { shape: 'triangle', rate: 'b16' }, { shape: 'random', rate: 'b1' }];
+export function lfoLevel(lfo, i, master, at = Date.now()) {
+  if (!lfo) return 0;
+  const n = parseFloat(String(lfo.rate).slice(1)) || 1;
+  const turns = String(lfo.rate)[0] === 's' ? at / 1000 / n : beatsNow(master, at) / n, k = Math.floor(turns), ph = turns - k;
+  switch (lfo.shape) {
+    case 'triangle': return 1 - Math.abs(2 * ph - 1);
+    case 'ramp up': return ph;
+    case 'ramp down': return 1 - ph;
+    case 'square': return ph < 0.5 ? 1 : 0;
+    case 'kick': return Math.pow(1 - ph, 3);
+    case 'random': { const x = Math.sin((k % 100003) * 127.1 + i * 311.7) * 43758.5453; return x - Math.floor(x); }
+    default: return 0.5 - 0.5 * Math.cos(2 * Math.PI * ph);
+  }
+}
 export function crossfadeWeights(x, blend) {
   x = Math.min(1, Math.max(0, x || 0));
   if (!blend || blend === 'normal') return [1 - x, x];
