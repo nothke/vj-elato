@@ -418,24 +418,40 @@ def ytdlp_site(url):
     """Which of the sites read through yt-dlp a video address belongs to: "youtube", "vimeo" or None."""
     return "youtube" if youtube_id(url) else "vimeo" if vimeo_id(url) else None
 
+# The embed page wants to know which page it is embedded in: without a referer Vimeo answers 403 (seen from 2026-12-19;
+# four days before it did not ask). An owner may allow a video to be embedded on chosen sites only; then any other
+# referer gets 401. So each of these is tried in turn: Vimeo's own, then the site of the one channel the tool lists
+# (beeple's, whose older loops are limited to it). A video limited to some other site cannot be had; nor can any
+# video with an old yt-dlp, which gets 401 whatever is sent.
+VIMEO_REFERERS = ["https://vimeo.com/", "https://www.beeple-crap.com/"]
+def vimeo_error(msg):
+    if "impersonat" in msg.lower(): return "Vimeo refused this copy of yt-dlp; it needs a recent one (the yt-dlp that comes with the tool's zip works)"
+    if "401" in msg: return "Vimeo will not hand this video out: its owner limits where it may be shown (or this yt-dlp is too old for Vimeo)"
+    return msg[:200]
 def vimeo_info(vid):
     key = "vimeo:" + vid
     with _yt_lock:
         hit = _yt_cache.get(key)
         if hit and time.time() - hit[1] < 3600: return hit[0]
     num, _, h = vid.partition("/")
-    cmd = [*YTDLP, "--no-playlist", "--no-warnings", "-J", f"https://player.vimeo.com/video/{num}" + (f"?h={h}" if h else "")]
-    try:
-        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=150)
-    except subprocess.TimeoutExpired:
-        return {"error": "yt-dlp timed out"}
-    if r.returncode != 0 or not r.stdout.strip():
-        msg = (r.stderr or "").strip().splitlines()
-        return {"error": (msg[-1] if msg else "yt-dlp failed")[:200]}
-    try: info = json.loads(r.stdout)
-    except Exception: return {"error": "yt-dlp returned no JSON"}
-    with _yt_lock: _yt_cache[key] = (info, time.time())
-    return info
+    last = "yt-dlp failed"
+    for ref in VIMEO_REFERERS:
+        cmd = [*YTDLP, "--no-playlist", "--no-warnings", "--referer", ref, "-J", f"https://player.vimeo.com/video/{num}" + (f"?h={h}" if h else "")]
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=150)
+        except subprocess.TimeoutExpired:
+            return {"error": "yt-dlp timed out"}
+        if r.returncode != 0 or not r.stdout.strip():
+            msg = (r.stderr or "").strip().splitlines()
+            last = msg[-1] if msg else last
+            if "401" in last or "403" in last: continue          # refused for this referer: the next may do
+            break
+        try: info = json.loads(r.stdout)
+        except Exception: return {"error": "yt-dlp returned no JSON"}
+        info["_referer"] = ref
+        with _yt_lock: _yt_cache[key] = (info, time.time())
+        return info
+    return {"error": vimeo_error(last)}
 
 def vimeo_candidates(info):
     """The plain MP4 files up to YT_MAX, tallest first. Vimeo does not give their bitrate: it is taken
@@ -462,7 +478,7 @@ def vimeo_pieces(info, vid):
         if not h or h > YT_MAX or not str(f.get("vcodec", "")).startswith("avc1") or not str(f.get("protocol", "")).startswith("m3u8"): continue
         if not best or (h, f.get("tbr") or 0) > (best["height"], best["tbr"]):
             best = {"id": f.get("format_id"), "height": h, "fps": f.get("fps") or 30, "tbr": f.get("tbr") or h * 4.5, "video_only": True,
-                    "url": f"ytdlp:vimeo:{vid}:bv[height={h}][vcodec^=avc1][protocol^=m3u8]"}
+                    "url": f"ytdlp:vimeo:{vid}:bv[height={h}][vcodec^=avc1][protocol^=m3u8]", "referer": info.get("_referer")}
     return best
 
 def pieces_download(source, dest):
@@ -470,8 +486,10 @@ def pieces_download(source, dest):
     MP4 file by itself (no ffmpeg). Returns the size; raises OSError with yt-dlp's last line when it fails."""
     _, _, rest = source.partition("ytdlp:vimeo:")
     vid, _, fmt = rest.partition(":")
+    known = _yt_cache.get("vimeo:" + vid)
+    referer = (known and known[0].get("_referer")) or VIMEO_REFERERS[0]          # the one the video answered to when it was resolved
     num, _, h = vid.partition("/")
-    cmd = [*YTDLP, "--no-playlist", "--no-warnings", "-q", "--no-part", "--force-overwrites", "--fixup", "never", "-f", fmt,
+    cmd = [*YTDLP, "--no-playlist", "--no-warnings", "-q", "--no-part", "--force-overwrites", "--fixup", "never", "--referer", referer, "-f", fmt,
            "-o", dest.replace("%", "%%"), f"https://player.vimeo.com/video/{num}" + (f"?h={h}" if h else "")]
     try: r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900)
     except subprocess.TimeoutExpired: raise OSError("yt-dlp timed out")
