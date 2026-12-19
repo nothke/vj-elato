@@ -2,6 +2,14 @@ This is an early version. The tool is changing quickly, and things such as the f
 
 ## What's new
 
+**In 0.8**
+
+- **LFOs**: three slow waves under the tempo that any slider can follow, chosen by right-click like the sound sources. Seven shapes; rates in beats of the tempo or in seconds, so they also work without tapping.
+- **Vimeo**: a Vimeo link loads like a YouTube link, and a Vimeo channel, user or showcase link pasted into the YouTube tab's search box lists its videos.
+- **Beeple tab**: the 281 free VJ loops of beeple's Vimeo channel, released by him under Creative Commons for any use, with pictures, lengths and a filter. Needs the local server; the first load of a clip takes some seconds.
+- **Four generators**: liquid light (oil and ink, as in a liquid light show), light rail (a ride along a rail of light with hoops and streaks), toothed rings (op art rings with torn edges) and a wireframe gecko that walks while the camera circles it.
+- The controller fills a large window down to its bottom, and its decks are no longer cut off in a narrow one; the tab arrows grey out at their end instead of vanishing.
+
 **In 0.7**
 
 - **A flight generator**, "We have Beoavia at home", by nothke: a plane over endless hills with a head-up display, flown from its rows on the deck (pitch, bank, throttle), with settings for the terrain, the haze and the sun. It lowers its own resolution on a slow machine.
