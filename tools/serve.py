@@ -43,6 +43,7 @@ background; a file is listed as cached only once complete. Least recently used c
 are removed to make room. Only files this proxy wrote are ever deleted.
 """
 import hashlib, http.client, json, os, re, shutil, ssl, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser
+from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 VALUE_FLAGS = {"--cache-gb", "--reserve-mb", "--cache-dir", "--yt-max", "--fake-speed", "--home", "--library", "--stick", "--unplug-flag"}
@@ -478,16 +479,91 @@ def vimeo_pieces(info, vid):
         if not h or h > YT_MAX or not str(f.get("vcodec", "")).startswith("avc1") or not str(f.get("protocol", "")).startswith("m3u8"): continue
         if not best or (h, f.get("tbr") or 0) > (best["height"], best["tbr"]):
             best = {"id": f.get("format_id"), "height": h, "fps": f.get("fps") or 30, "tbr": f.get("tbr") or h * 4.5, "video_only": True,
-                    "url": f"ytdlp:vimeo:{vid}:bv[height={h}][vcodec^=avc1][protocol^=m3u8]", "referer": info.get("_referer")}
+                    "url": f"ytdlp:vimeo:{vid}:{f.get('format_id')}", "referer": info.get("_referer")}
     return best
 
-def pieces_download(source, dest):
-    """Fetches a "ytdlp:vimeo:<id>:<format>" source whole into `dest` with yt-dlp, which joins the pieces into one
-    MP4 file by itself (no ffmpeg). Returns the size; raises OSError with yt-dlp's last line when it fails."""
+def hls_plan(fmt, referer):
+    """The pieces of a stream's playlist, in order, as [url, first byte or None, size], the opening piece first; None
+    when it is not a finished list of plain fragmented-MP4 pieces. A piece's size is asked for ahead (a HEAD each), so
+    that the whole file's size is known before any of it is here."""
+    head = {"User-Agent": UA, "Referer": referer}
+    with urllib.request.urlopen(urllib.request.Request(fmt["url"], headers=head), timeout=30, context=ssl_context()) as r:
+        text = r.read(2_000_000).decode("utf-8", "replace")
+    if "#EXT-X-KEY" in text or "#EXT-X-STREAM-INF" in text or "#EXT-X-ENDLIST" not in text or "#EXT-X-MAP" not in text: return None
+    plan, rng, after = [], None, {}
+    def piece(uri, br):
+        url = urllib.parse.urljoin(fmt["url"], uri)
+        if not br: return [url, None, None]
+        n, _, off = br.partition("@")
+        off = int(off) if off else after.get(url, 0)
+        after[url] = off + int(n)
+        return [url, off, int(n)]
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("#EXT-X-MAP:"):
+            m, b = re.search(r'URI="([^"]+)"', line), re.search(r'BYTERANGE="([^"]+)"', line)
+            if not m: return None
+            plan.append(piece(m[1], b and b[1]))
+        elif line.startswith("#EXT-X-BYTERANGE:"): rng = line.split(":", 1)[1]
+        elif line and not line.startswith("#"): plan.append(piece(line, rng)); rng = None
+    if len(plan) < 2: return None
+    def size(p):
+        if p[2] is None:
+            with urllib.request.urlopen(urllib.request.Request(p[0], headers=head, method="HEAD"), timeout=20, context=ssl_context()) as r:
+                p[2] = int(r.headers.get("Content-Length") or 0)
+        return p[2]
+    with ThreadPoolExecutor(6) as ex: sizes = list(ex.map(size, plan))
+    return plan if all(sizes) else None
+
+def hls_fetch(plan, referer, dest, grow):
+    """Writes the pieces of `plan` into `dest` one after another, four being fetched at a time; `grow["have"]` says how
+    much of the file is there, for whoever plays it while it arrives."""
+    head = {"User-Agent": UA, "Referer": referer}
+    def get(p):
+        h = dict(head)
+        if p[1] is not None: h["Range"] = f"bytes={p[1]}-{p[1] + p[2] - 1}"
+        for attempt in range(3):
+            try:
+                with urllib.request.urlopen(urllib.request.Request(p[0], headers=h), timeout=30, context=ssl_context()) as r: data = r.read()
+                if len(data) == p[2]: return data
+            except Exception:
+                if attempt == 2: raise
+            time.sleep(0.4 * (attempt + 1))
+        raise OSError("a piece came with another size than announced")
+    with ThreadPoolExecutor(4) as ex, open(dest, "wb") as f:
+        waiting = []
+        for i in range(len(plan) + 4):
+            if i < len(plan): waiting.append(ex.submit(get, plan[i]))
+            if i >= 3 and waiting:                             # the oldest of at most four: written when it is whole
+                f.write(waiting.pop(0).result()); f.flush()
+                grow["have"] = f.tell()
+        while waiting:
+            f.write(waiting.pop(0).result()); f.flush()
+            grow["have"] = f.tell()
+    return os.path.getsize(dest)
+
+def pieces_download(source, dest, grow=None):
+    """Fetches a "ytdlp:vimeo:<id>:<format id>" source whole into `dest`. First by itself, from the addresses yt-dlp
+    gave when the video was resolved: the pieces are fragmented MP4 and join into a file a browser plays, and `grow`
+    (total, have) lets the proxy hand the file on while it arrives. If that cannot be done, yt-dlp fetches it (a second
+    start of yt-dlp, about ten seconds on a slow disk before the first byte). Returns the size; raises OSError."""
     _, _, rest = source.partition("ytdlp:vimeo:")
     vid, _, fmt = rest.partition(":")
     known = _yt_cache.get("vimeo:" + vid)
     referer = (known and known[0].get("_referer")) or VIMEO_REFERERS[0]          # the one the video answered to when it was resolved
+    stream = next((f for f in (known[0].get("formats") or []) if f.get("format_id") == fmt and f.get("url")), None) if known else None
+    if stream:
+        try:
+            plan = hls_plan(stream, referer)
+            if plan:
+                if grow is not None: grow["total"] = sum(p[2] for p in plan)
+                t0 = time.time()
+                size = hls_fetch(plan, referer, dest, grow if grow is not None else {})
+                speed.record(stream["url"], size, time.time() - t0)
+                return size
+        except Exception as e:
+            logev("warn", "vimeo.pieces", f"own fetch of {vid} failed ({e}); yt-dlp takes over")
+        if grow is not None: grow["total"] = None; grow["have"] = 0
     num, _, h = vid.partition("/")
     cmd = [*YTDLP, "--no-playlist", "--no-warnings", "-q", "--no-part", "--force-overwrites", "--fixup", "never", "--referer", referer, "-f", fmt,
            "-o", dest.replace("%", "%%"), f"https://player.vimeo.com/video/{num}" + (f"?h={h}" if h else "")]
@@ -513,9 +589,22 @@ def resolve_vimeo(url):
             "stall": bool(bps and chosen["tbr"] * 1000 * STALL_MARGIN > bps * 8),
             "segments": [], "whole": chosen["url"].startswith("ytdlp:"), "url": chosen["url"], "key": f"https://vimeo.com/{vid}"}
 
+_resolving, _resolving_lock = {}, threading.Lock()
 def resolve_video(url):
-    """A YouTube or Vimeo video address resolved to a stream; see resolve_youtube for what comes back."""
-    return resolve_vimeo(url) if vimeo_id(url) else resolve_youtube(url)
+    """A YouTube or Vimeo video address resolved to a stream; see resolve_youtube for what comes back. A video that
+    is being resolved already (a card opened, then loaded) is waited for, not asked for a second time: the answer is
+    then in the cache."""
+    key = vimeo_id(url) or youtube_id(url) or url
+    with _resolving_lock:
+        ev = _resolving.get(key)
+        mine = ev is None
+        if mine: ev = _resolving[key] = threading.Event()
+    if not mine: ev.wait(200)
+    try: return resolve_vimeo(url) if vimeo_id(url) else resolve_youtube(url)
+    finally:
+        if mine:
+            with _resolving_lock: _resolving.pop(key, None)
+            ev.set()
 
 def vimeo_list(q, n=200):
     """The videos of a Vimeo channel, user, showcase or group, or the one video an address names."""
@@ -570,6 +659,57 @@ def mia_search(q, offset=0):
     _mia_cache[key] = (out, time.time())
     return out
 
+# Public Footage (publicfootagearchive.com): US government film cut by the shot, public domain, with a search that
+# matches words against what is in the picture. Their pages' own addresses, asked from here because they send no CORS
+# headers. Nothing of it is stored: an answer is remembered for an hour so that a search repeated costs them nothing.
+PFA = "https://publicfootagearchive.com"
+PFA_IN = ("", "stock-shots", "spies", "iron-curtain")
+_pfa_cache = {}
+_pfa_films = None
+def pfa_json(path):
+    req = urllib.request.Request(PFA + path, headers={"User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=30, context=ssl_context()) as r:
+        return json.load(r)
+_pfa_shown = None
+def pfa_films():
+    """The site's films by slug, and (`_pfa_shown`) the shots it shows for each: what the tab lists before a search."""
+    global _pfa_films, _pfa_shown
+    if _pfa_films is None:
+        try: films = pfa_json("/data/films.json")
+        except Exception: return {}                    # asked again at the next call
+        _pfa_films = {f["slug"]: {"title": f.get("title") or "", "year": f.get("year") or ""} for f in films}
+        shown, seen = [], set()
+        for f in films:
+            for s in f.get("shots") or []:
+                c = pfa_clip(s, _pfa_films, f.get("collection") or "")
+                if c and c["id"] not in seen: seen.add(c["id"]); shown.append(c)
+        _pfa_shown = shown
+    return _pfa_films
+def pfa_clip(s, films, collection=""):
+    sid = str(s.get("id") or "")
+    if not re.fullmatch(r"[A-Za-z0-9-]{1,60}", sid): return None
+    film = films.get(sid.rsplit("-", 1)[0]) or {}
+    return {"id": sid, "caption": s.get("caption") or "", "length": s.get("length"), "film": film.get("title") or "", "year": film.get("year") or "",
+            "collection": collection, "videoUrl": f"{PFA}/download/{sid}", "thumbnailUrl": f"{PFA}/media/{sid}.jpg"}
+def pfa_browse():
+    pfa_films()
+    return {"clips": _pfa_shown} if _pfa_shown is not None else {"error": "Public Footage did not answer"}
+def pfa_search(q, within=""):
+    if not q: return {"error": "empty query"}
+    if within not in PFA_IN: within = ""
+    key = (q.lower(), within)
+    hit = _pfa_cache.get(key)
+    if hit and time.time() - hit[1] < 3600: return hit[0]
+    try: shots = pfa_json(f"/api/search?in={within}&q={urllib.parse.quote(q)}")
+    except Exception as e:
+        logev("warn", "pfa.search", f"{q[:60]}: {e}")
+        return {"error": f"Public Footage search failed: {e}"}
+    films = pfa_films()
+    clips = [c for c in (pfa_clip(s, films, within) for s in (shots if isinstance(shots, list) else [])) if c]
+    out = {"query": q, "in": within, "clips": clips}
+    _pfa_cache[key] = (out, time.time())
+    return out
+
 # SponsorBlock: community-marked ranges (sponsor reads, intros, outros, non-music parts of
 # music videos ...) from the public API, keyed by video id. Short timeout; never blocks playback.
 SB_CATEGORIES = ["sponsor", "selfpromo", "intro", "outro", "interaction", "music_offtopic", "preview", "filler"]
@@ -601,6 +741,7 @@ class Cache:
         self.index_path = os.path.join(folder, "index.json")
         self.entries = {}
         self.fetching = {}           # key -> thread
+        self.growing = {}            # key -> a file fetched in pieces whose size is known ahead: played while it arrives
         self.fetch_on_play = True
         try: os.makedirs(folder, exist_ok=True)
         except OSError: pass                      # stick absent at start: created on first use
@@ -699,12 +840,19 @@ class Cache:
                 if not self.make_room(60_000_000): print(f"  cache: no room for {url[:60]}"); return
                 rel = self.path_for(url, title); full = os.path.join(self.dir, rel); part = full[:-4] + ".fetching.mp4"
                 os.makedirs(os.path.dirname(full), exist_ok=True)
-                try: size = pieces_download(source, part)
+                grow = self.growing[k] = {"part": part, "full": full, "total": None, "have": 0, "ended": False}
+                try: size = pieces_download(source, part, grow)
                 except Exception:
+                    grow["ended"] = True
                     try: os.remove(part)
                     except OSError: pass
                     raise
-                os.replace(part, full)
+                for attempt in range(40):                   # someone playing it while it arrived may hold the file open for a moment
+                    try: os.replace(part, full); break
+                    except PermissionError:
+                        if attempt == 39: raise
+                        time.sleep(0.1)
+                grow["ended"] = True
                 with self.lock:
                     self.entries[k] = {"url": url, "file": rel.replace("\\", "/"), "bytes": size, "added": time.time(), "lastUsed": time.time(), "complete": True, **({"title": title} if title else {})}
                     self.save()
@@ -988,6 +1136,39 @@ class Handler(SimpleHTTPRequestHandler):
         self._remaining = end - start + 1
         return f
 
+    def send_growing(self, grow):
+        """Answers a Range from a file that is still being fetched and whose final size is known: the headers at once,
+        the bytes as they come. The file is opened anew for each chunk, so that it can be renamed when it is whole."""
+        size = grow["total"]
+        m = re.match(r"bytes=(\d*)-(\d*)", self.headers.get("Range", ""))
+        if m and m.group(1): start = int(m.group(1)); end = int(m.group(2)) if m.group(2) else (start + PIECE - 1 if PIECE else size - 1)
+        elif m and m.group(2): start = max(0, size - int(m.group(2))); end = size - 1
+        else: start, end = 0, size - 1
+        end = min(end, size - 1)
+        if start > end: self.send_error(416); return
+        self.send_response(206 if m else 200)
+        self.send_header("Content-Type", "video/mp4")
+        if m: self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.send_header("Content-Length", str(end - start + 1))
+        self.send_header("Accept-Ranges", "bytes")
+        self.end_headers()
+        pos, idle = start, time.time()
+        try:
+            while pos <= end:
+                have = size if grow["ended"] and os.path.isfile(grow["full"]) else grow["have"]
+                if have <= pos:
+                    if grow["ended"] or not grow["total"] or time.time() - idle > 120: break       # it failed or stalled: the browser asks again
+                    time.sleep(0.05); continue
+                path = grow["full"] if grow["ended"] and os.path.isfile(grow["full"]) else grow["part"]
+                try:
+                    with open(path, "rb") as f:
+                        f.seek(pos); chunk = f.read(min(CHUNK, end + 1 - pos, have - pos))
+                except OSError: time.sleep(0.05); continue      # renamed between the look and the open
+                if not chunk: time.sleep(0.05); continue
+                self.wfile.write(chunk); pos += len(chunk); idle = time.time()
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError): pass
+        if pos <= end: self.close_connection = True             # cut short: the length promised was not sent
+
     def copyfile(self, src, dst):
         n = getattr(self, "_remaining", None)
         if n is None: return super().copyfile(src, dst)
@@ -1057,6 +1238,10 @@ class Handler(SimpleHTTPRequestHandler):
         if u.path == "/proxy/mia-search":
             qs = urllib.parse.parse_qs(u.query)
             return self.json(mia_search(qs.get("q", [""])[0].strip(), int(qs.get("offset", ["0"])[0])))
+        if u.path == "/proxy/pfa-browse": return self.json(pfa_browse())
+        if u.path == "/proxy/pfa-search":
+            qs = urllib.parse.parse_qs(u.query)
+            return self.json(pfa_search(qs.get("q", [""])[0].strip(), qs.get("in", [""])[0]))
         if u.path == "/proxy/list":
             return self.json({"entries": [{"url": e["url"], "file": "cache/" + e["file"], "bytes": e["bytes"], "lastUsed": e.get("lastUsed"), "title": e.get("title")} for e in (cache.entries.values() if cache else []) if e.get("complete")]})
         return super().do_GET()
@@ -1154,7 +1339,10 @@ class Handler(SimpleHTTPRequestHandler):
             if not cache.complete_file(url):
                 cache.fetch(url, source, title)
                 k, t0 = cache.key(url), time.time()
-                while k in cache.fetching and time.time() - t0 < 600: time.sleep(0.25)
+                while k in cache.fetching and time.time() - t0 < 600:
+                    grow = cache.growing.get(k)
+                    if grow and grow["total"] and not grow["ended"]: return self.send_growing(grow)      # its size is known: played while it arrives
+                    time.sleep(0.1)
                 if not cache.complete_file(url):
                     logev("error", "vimeo.pieces", f"could not fetch {url[:80]} whole")
                     self.send_error(502, "Vimeo: could not fetch this video"); return

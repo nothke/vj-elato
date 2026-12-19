@@ -599,7 +599,7 @@ async def vimeo(ctx, check, logs):
     await ctrl.fill("#url-input", VIMEO_PIECES); await ctrl.click("#url-load-a")
     await ctrl.wait_for_function("/\\d+p\\d*|Vimeo:/.test(document.querySelector('#url-status').textContent)", timeout=200000)
     status = await ctrl.evaluate("document.querySelector('#url-status').textContent")
-    check("a Vimeo link is resolved by yt-dlp (title and height shown; this one is fetched whole first)", "SETTING SUN" in status and re.search(r"\d+p", status) is not None and "fetched whole" in status, status)
+    check("a Vimeo link is resolved by yt-dlp (title and height shown; this one comes in pieces)", "SETTING SUN" in status and re.search(r"\d+p", status) is not None and "comes in pieces" in status, status)
     await ctrl.wait_for_function(DECK_READY, arg="A", timeout=300000); await ctrl.wait_for_timeout(2500)
     st = await ctrl.evaluate(PLAYER_STATUS); t1 = st["decks"]["A"]["time"]
     await ctrl.wait_for_timeout(1500); t2 = (await ctrl.evaluate(PLAYER_STATUS))["decks"]["A"]["time"]
@@ -626,6 +626,15 @@ async def vimeo(ctx, check, logs):
     cards = await ctrl.evaluate("[...document.querySelectorAll('#results .card')].map(c => [c.querySelector('.name').textContent, (c.querySelector('img') || {}).src || '', c.textContent])")
     opts = await ctrl.evaluate("[...document.querySelector('#filter').options].map(o => o.textContent)")
     check("the Beeple tab shows with the server and lists the stored channel with pictures, years and lengths, and a filter by length", shown and len(cards) >= 250 and "vimeocdn.com" in cards[0][1] and "beeple" in cards[3][2] and len(opts) == 3, [shown, len(cards), cards[3], opts])
+    # yt-dlp is slow to start: a card the mouse rests on is resolved ahead, so that A / B find the answer waiting
+    try:
+        async with ctrl.expect_request(lambda r: "proxy/resolve" in r.url, timeout=6000) as req:
+            box = await ctrl.evaluate("(() => { const r = document.querySelector('#results .card:not(:has(.local))').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()")
+            await ctrl.mouse.move(box[0] - 30, box[1]); await ctrl.mouse.move(box[0], box[1], steps=4)
+        ahead = (await req.value).url
+    except Exception as e: ahead = repr(e)
+    await ctrl.mouse.move(2, 2)
+    check("a card the mouse rests on has its video resolved ahead", "proxy/resolve" in ahead and "vimeo" in ahead, ahead[-70:])
     await ctrl.fill("#search", "dark valley"); await ctrl.wait_for_timeout(600)
     found = await ctrl.evaluate("[...document.querySelectorAll('#results .card .name')].map(e => e.textContent)")
     await ctrl.evaluate("document.querySelector('#results .card button[data-deck=A]').click()")
@@ -798,6 +807,36 @@ async def mia(ctx, check, logs):
         await ctrl.wait_for_function("document.querySelectorAll('#results .card').length >= 5", timeout=90000)
         subs = await ctrl.evaluate("[...document.querySelectorAll('#results .card .sub')].slice(0,3).map(e => e.textContent)")
         check("describe-a-shot search returns ranked picture matches", all("match" in s for s in subs), subs)
+
+async def footage(ctx, check, logs):
+    """Public Footage tab (network): the tab shows with the local server, a described shot brings cards from
+    publicfootagearchive.com's own search, a collection narrows the same words, and a card plays through the proxy."""
+    player, ctrl = await open_pages(ctx, logs)
+    await ctrl.wait_for_function("!document.querySelector('.tabs button[data-tab=pfa]').classList.contains('hidden')", timeout=20000)
+    await ctrl.click(".tabs button[data-tab=pfa]"); await ctrl.wait_for_timeout(400)
+    await ctrl.wait_for_function("document.querySelectorAll('#results .card').length >= 100", timeout=60000)
+    n0 = await ctrl.evaluate("document.querySelectorAll('#results .card').length")
+    opts = await ctrl.evaluate("[...document.querySelector('#filter').options].map(o => [o.value, o.textContent])")
+    pic = await ctrl.evaluate("document.querySelector('#results .card img').src")
+    check("the tab opens on the shots the site shows for its films, with pictures, and its collections with their counts", n0 >= 100 and "/media/" in pic and [o[0] for o in opts] == ["", "stock-shots", "spies", "iron-curtain"] and all("(" in o[1] for o in opts), f"{n0} cards, {opts}")
+    await ctrl.select_option("#filter", "iron-curtain"); await ctrl.wait_for_timeout(400)
+    n1 = await ctrl.evaluate("document.querySelectorAll('#results .card').length")
+    await ctrl.select_option("#filter", ""); await ctrl.fill("#search", "berlin"); await ctrl.wait_for_timeout(500)
+    n2 = await ctrl.evaluate("document.querySelectorAll('#results .card').length")
+    check("a collection and typed words narrow that list without asking the site", 0 < n1 < n0 and 0 < n2 < n0, f"{n1} in the collection, {n2} for berlin")
+    await ctrl.fill("#search", "smokestacks"); await ctrl.press("#search", "Enter")
+    await ctrl.wait_for_function("(() => { const c = document.querySelector('#results .card .name'); return c && /smoke/i.test(c.textContent); })()", timeout=90000)
+    n = await ctrl.evaluate("document.querySelectorAll('#results .card').length")
+    first = await ctrl.evaluate("(() => { const c = document.querySelector('#results .card'); return [c.dataset.key, c.querySelector('img').src, c.querySelector('.name').textContent, c.querySelector('.sub').textContent]; })()")
+    check("a described shot brings cards with the site's pictures, captions and lengths", n >= 5 and first[0].startswith("pfa:") and "/media/" in first[1] and len(first[2]) > 20 and ":" in first[3], f"{n} cards, {first}")
+    await ctrl.select_option("#filter", "spies")
+    await ctrl.wait_for_function("(k) => { const c = document.querySelector('#results .card'); return c && c.dataset.key !== k; }", arg=first[0], timeout=90000)
+    sub = await ctrl.evaluate("document.querySelector('#results .card .sub').textContent")
+    check("picking a collection asks again within it, and its films are named", "(" in sub and "Stock shot" not in sub, sub)
+    await ctrl.evaluate("document.querySelector('#results .card button[data-deck=B]').click()")
+    await ctrl.wait_for_function(DECK_READY, arg="B", timeout=90000); await ctrl.wait_for_timeout(1500)
+    st = await ctrl.evaluate(PLAYER_STATUS)
+    check("a Public Footage clip plays through the proxy on WebGL", st["decks"]["B"]["mode"] == "gl" and not st["decks"]["B"]["error"] and (st["decks"]["B"]["duration"] or 0) > 0.5, f"mode={st['decks']['B']['mode']} err={st['decks']['B']['error']} {st['decks']['B']['duration']}")
 
 async def midi(ctx, check, logs):
     """The MIDI engine driven with synthetic messages from the Mixtrack Pro map: faders, soft takeover,
@@ -1736,7 +1775,7 @@ async def layout(ctx, check, logs):
     check("under the decks no more than a margin is left unused, at every window size", all(g["spare"] <= 14 for g in got.values()), {k: g["spare"] for k, g in got.items()})
     check("the page ends at the bottom of the window", all(abs(g["body"] - g["win"][1]) <= 1 and g["mixer"] <= g["win"][1] + 1 for g in got.values()), {k: [g["body"], g["mixer"]] for k, g in got.items()})
 
-SCENARIOS = {"layout": layout, "genlook": genlook, "vimeo": vimeo, "flightcard": flightcard, "flight": flight, "panels": panels, "scenes": scenes, "autopilot": autopilot, "fit": fit, "sound": sound, "catalog": catalog, "setup": setup, "scrub": scrub, "picture": picture, "camera": camera, "smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "lightshow": lightshow}
+SCENARIOS = {"footage": footage, "layout": layout, "genlook": genlook, "vimeo": vimeo, "flightcard": flightcard, "flight": flight, "panels": panels, "scenes": scenes, "autopilot": autopilot, "fit": fit, "sound": sound, "catalog": catalog, "setup": setup, "scrub": scrub, "picture": picture, "camera": camera, "smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "lightshow": lightshow}
 
 async def run(names, keep):
     from playwright.async_api import async_playwright
@@ -1789,8 +1828,8 @@ def main():
     with Watchdog(deadline_s=deadline, max_mb=1500, trace=os.environ.get("VJ_MEMTRACE") == "1") as dog:
         # smoke/reload/crop run against plain static hosting (as on GitHub Pages: no proxy),
         # the proxy scenario against the full local server
-        for flags, group in ((["--no-proxy"], [n for n in names if n not in ("proxy", "youtube", "vimeo", "adapt", "stick", "search", "unplug", "logging")]),
-                             (["--cache-gb", "1", "--unplug-flag", os.path.join(OUT, "unplugged.flag")], [n for n in names if n in ("proxy", "youtube", "vimeo", "stick", "search", "unplug", "logging", "mia")]),
+        for flags, group in ((["--no-proxy"], [n for n in names if n not in ("proxy", "youtube", "vimeo", "adapt", "stick", "search", "unplug", "logging", "footage")]),
+                             (["--cache-gb", "1", "--unplug-flag", os.path.join(OUT, "unplugged.flag")], [n for n in names if n in ("proxy", "youtube", "vimeo", "stick", "search", "unplug", "logging", "mia", "footage")]),
                              (["--cache-gb", "1", "--fake-speed", "youtube=1.2"], [n for n in names if n == "adapt"])):
             if not group or dog.fired: continue
             srv = subprocess.Popen([sys.executable, os.path.join(ROOT, "tools", "serve.py"), str(PORT), site, "--no-browser", *flags], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

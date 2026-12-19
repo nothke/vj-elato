@@ -1,5 +1,5 @@
 import { createBus } from './bus.js';
-import { loadCatalogs, destockdAll, destockdCollection, spelunkrAll, beepleAll, miaAll, miaCollection, miaFromApi, fmtBytes, fmtTime } from './catalog.js';
+import { loadCatalogs, destockdAll, destockdCollection, spelunkrAll, beepleAll, miaAll, miaCollection, miaFromApi, pfaFromApi, fmtBytes, fmtTime } from './catalog.js';
 import { supportsFolders, pickFolder, restoreFolder, requestAccess, scanFolder, scanServer, getFile, localThumb, saveCollections, COLLECTIONS_FILE } from './library.js';
 import { Stage, DEFAULT_PARAMS, DEFAULT_MASTER } from './stage.js';
 import { beatsNow, lfoLevel, LFO_SHAPES, LFO_DEFAULTS } from './gl.js';
@@ -1239,8 +1239,9 @@ function setTab(tab) {
   $('#url-panel').classList.toggle('hidden', tab !== 'url');
   for (const el of $$('.yt-only')) el.classList.toggle('hidden', tab !== 'youtube' && !(tab === 'beeple' && el.id === 'yt-status'));
   if (tab === 'beeple') beepleRefresh();
+  if (tab === 'pfa') pfaBrowse();
   $('.lib-controls').classList.toggle('hidden', tab === 'url');
-  search.placeholder = tab === 'youtube' ? 'Search YouTube, or paste a YouTube or Vimeo link, Enter' : 'Search…';
+  search.placeholder = tab === 'youtube' ? 'Search YouTube, or paste a YouTube or Vimeo link, Enter' : tab === 'pfa' ? 'Filter these, or describe a shot and press Enter to search all of it' : 'Search…';
   fillFilter();
   if (memo.f && [...filter.options].some((o) => o.value === memo.f)) filter.value = memo.f;
   render();
@@ -1266,6 +1267,9 @@ function fillFilter() {
   } else if (state.tab === 'beeple' && state.catalogs && state.catalogs.beeple) {
     const all = [...state.beepleNew, ...state.catalogs.beeple.items], short = all.filter((i) => i.d && i.d <= BEEPLE_SHORT).length;
     add('all', `All clips (${all.length})`); add('short', `Loops up to ${BEEPLE_SHORT} s (${short})`); add('long', `Longer pieces (${all.length - short})`);
+  } else if (state.tab === 'pfa') {
+    const n = (k) => (state.pfaShown ? ` (${state.pfaShown.filter((c) => !k || c.collection === k).length})` : '');
+    add('', 'All films' + n('')); add('stock-shots', 'Stock shots' + n('stock-shots')); add('spies', 'Spies' + n('spies')); add('iron-curtain', 'Iron Curtain' + n('iron-curtain'));
   } else if (state.tab === 'spelunkr' && state.catalogs) {
     add('all', 'All channels');
     for (const c of state.catalogs.spelunkr.channels) add('ch:' + c.id, `${c.emoji} ${c.name} (${c.items.length})`);
@@ -1287,7 +1291,7 @@ function fillFilter() {
   if (was && [...filter.options].some((o) => o.value === was)) filter.value = was;
 }
 search.addEventListener('input', debounce(render, 120));
-filter.addEventListener('change', render);
+filter.addEventListener('change', () => { if (state.tab === 'pfa' && pfaSearched()) pfaSearch(search.value.trim()); else render(); });      // a search on show is asked again within the collection picked
 
 function currentClips() {
   const q = search.value.trim().toLowerCase();
@@ -1334,6 +1338,10 @@ function currentClips() {
       if (!state.online && !localEntry(c)) continue;
       if (!terms.length || match(`${c.title} ${c.year || ''}`.toLowerCase())) out.push(c);
     }
+  } else if (state.tab === 'pfa') {
+    // what the site shows for each film, narrowed as you type like any stored list; Enter sends the words to its search
+    if (pfaSearched()) { for (const c of state.pfaResults) out.push(c); }
+    else for (const c of state.pfaShown || []) { if ((!f || c.collection === f) && (!terms.length || match(`${c.title} ${c.sub}`.toLowerCase()))) out.push(c); }
   } else if (state.tab === 'youtube') {
     for (const e of state.ytResults) out.push({ key: (e.site === 'vimeo' ? 'vimeo:' : 'yt:') + e.id, source: e.site || 'youtube', youtube: true, title: e.title, url: e.url || `https://www.youtube.com/watch?v=${e.id}`, thumb: e.thumb || '', duration: e.duration, sub: `${e.channel || ''}${e.duration ? ' · ' + fmtTime(e.duration) : ''}`, blocked: e.blocked || state.ytBlocked[e.id] || '' });
   } else if (state.tab === 'cam') {
@@ -1479,6 +1487,7 @@ function render() {
     return;
   }
   if (state.tab === 'mia' && filter.value === 'describe' && !clips.length) { results.innerHTML = `<div class="notice">${state.miaStatus || 'Describe a shot in the search box and press Enter: "a crowd cheering", "neon sign at night", "hands on a keyboard".'}</div>`; return; }
+  if (state.tab === 'pfa' && !clips.length) { results.innerHTML = `<div class="notice">${escapeHtml(pfaSearched() ? state.pfaStatus || 'No matches.' : !state.online ? 'Offline: Public Footage is not reachable. Clips of it that were cached or kept are in the Library tab.' : !state.pfaShown ? state.pfaNote || 'asking Public Footage for its films…' : 'None of the shots listed here match. Press Enter to send these words to publicfootagearchive.com\'s own search, which looks through all of its shots by what is in the picture.')}</div>`; return; }
   if (state.tab === 'url') { results.innerHTML = '<div class="notice">Paste a direct link to a video, a picture or an animated GIF, or a YouTube or Vimeo link when running from the stick (resolved by yt-dlp). Through the local server streams get the WebGL effects; on the web they play as a plain layer with the basic filters.</div>'; return; }
   if (state.tab === 'youtube' && !clips.length) { results.innerHTML = `<div class="notice">${!state.online ? 'Offline: YouTube is not reachable. Cached YouTube clips are in the Library tab.' : state.proxy && state.proxy.youtube ? 'Type a search above and press Enter, or take a Random IMG. Results come from yt-dlp, no account needed. A click resolves the video for the current link speed and plays it through the proxy; it is cached on the stick with fetch on play.' : 'YouTube needs the local server with yt-dlp (run from the stick).'}</div>`; return; }
   if (state.tab === 'cam' && !clips.length) { results.innerHTML = `<div class="notice">${escapeHtml(state.camNote || (state.cameras ? 'No camera found. Plug one in (a webcam, a capture stick, or a phone running a webcam app) and it shows up here.' : 'Looking for cameras…'))}</div>`; return; }
@@ -1508,13 +1517,15 @@ function card(c) {
     <img loading="lazy" src="${local ? '' : ((c.gen && !c.thumb ? genThumbs[c.gen] : c.thumb) || '')}" alt="">
     ${local ? '<span class="local">stick</span>' : ''}${c.blocked ? `<span class="blocked-note">${escapeHtml(c.blocked)} · cannot play</span>` : ''}
     <div class="actions"><div class="decks"><button data-deck="A" ${off || 'title="Load to deck A"'}>A</button><button data-deck="B" ${off || 'title="Load to deck B"'}>B</button></div><div class="extra">${local ? `<button class="star${starred ? ' on' : ''}" title="Starred collection on the stick">${ICON_STAR}</button>` : ''}${keepBtn}</div></div>
-    <div class="meta"><div class="name">${escapeHtml(c.source === 'destockd' ? c.film : c.title)}</div><div class="sub">${escapeHtml(sub)}</div></div>`;
+    <div class="meta"><div class="name"${c.caption ? ` title="${escapeHtml(c.caption)}"` : ''}>${escapeHtml(c.source === 'destockd' ? c.film : c.title)}</div><div class="sub">${escapeHtml(sub)}</div></div>`;
   if (local) {
     const img = $('img', el);
     // stick thumbnails are loaded when the card scrolls into view
     thumbObserver.observe(img);
     img._load = () => thumbFor(c).then((u) => { if (u) img.src = u; });
   }
+  el._clip = c;
+  if (c.youtube) { el.addEventListener('mouseenter', () => warmSoon(c)); el.addEventListener('mouseleave', () => clearTimeout(warmTimer)); }
   el.addEventListener('click', async (e) => {
     const keep = e.target.closest('button.keep');
     if (keep) { keepClip(c, keep); return; }
@@ -1522,7 +1533,7 @@ function card(c) {
     if (star) { await toggleOwn('Starred', local.path); star.classList.toggle('on', inOwn('Starred', local.path)); return; }
     const b = e.target.closest('button[data-deck]');
     // a click beside the buttons only opens the card (what a mouse over it shows anyway) and puts the knob's cursor on it
-    if (!b || c.blocked) { cursor = cards().indexOf(el); setLevel(c.blocked ? 'cards' : 'actions'); return; }
+    if (!b || c.blocked) { cursor = cards().indexOf(el); setLevel(c.blocked ? 'cards' : 'actions'); warm(c); return; }
     if (c.youtube && !c.segments) loadYoutube(b.dataset.deck, c.url, $('#yt-status')); else loadClip(b.dataset.deck, c);
     if (browseLevel === 'actions') setLevel('cards');
   });
@@ -1589,7 +1600,7 @@ async function loadYoutube(deck, url, status) {
       return;
     }
     const segs = info.segments || [];
-    status.textContent = `${info.title} · ${info.height}p${info.fps > 30 ? info.fps : ''}${info.speedMbps ? ` · link ${info.speedMbps} Mbps` : ''}${info.stall ? ' · may stall, lowest rendition' : ''}${info.whole ? ' · fetched whole before it plays' : ''}${segs.length ? ` · ${segs.length} skip${segs.length > 1 ? 's' : ''}` : ''}`;
+    status.textContent = `${info.title} · ${info.height}p${info.fps > 30 ? info.fps : ''}${info.speedMbps ? ` · link ${info.speedMbps} Mbps` : ''}${info.stall ? ' · may stall, lowest rendition' : ''}${info.whole ? ' · comes in pieces, plays while it arrives' : ''}${segs.length ? ` · ${segs.length} skip${segs.length > 1 ? 's' : ''}` : ''}`;
     loadClip(deck, { key: (info.site === 'vimeo' ? 'vimeo:' : 'yt:') + info.id, source: info.site || 'youtube', youtube: true, title: info.title, url: info.key, thumb: info.thumbnail || '', duration: info.duration, bytes: info.tbr && info.duration ? info.tbr * 125 * info.duration : null, stall: info.stall, segments: segs });
   } catch (e) { status.textContent = site + ': ' + e.message; }
 }
@@ -1641,6 +1652,54 @@ async function miaSearch(q) {
   } catch (e) { state.miaStatus = 'Search failed: ' + e.message; render(); }
 }
 state.miaResults = []; state.miaStatus = '';
+// Public Footage: the same kind of search on publicfootagearchive.com, within all of it or one of its collections.
+// What a search brought is kept for the session, so going back to one asks nobody.
+const pfaSeen = new Map();
+async function pfaSearch(q) {
+  if (!q) return;
+  const within = state.tab === 'pfa' ? filter.value : state.pfaIn || '', key = within + '|' + q.toLowerCase();
+  state.pfaQuery = q; state.pfaIn = within;
+  if (pfaSeen.has(key)) { state.pfaResults = pfaSeen.get(key); state.pfaStatus = state.pfaResults.length ? '' : 'No matches.'; render(); return; }
+  state.pfaStatus = 'searching Public Footage…'; state.pfaResults = []; render();
+  try {
+    const r = await fetch(new URL(`proxy/pfa-search?in=${encodeURIComponent(within)}&q=${encodeURIComponent(q)}`, location.href));
+    const d = await r.json();
+    if (state.pfaQuery !== q || state.pfaIn !== within) return;          // a newer search went out meanwhile
+    if (d.error) { state.pfaStatus = d.error; render(); return; }
+    state.pfaResults = (d.clips || []).map(pfaFromApi);
+    pfaSeen.set(key, state.pfaResults);
+    state.pfaStatus = state.pfaResults.length ? '' : 'No matches.';
+    render();
+  } catch (e) { state.pfaStatus = 'Search failed: ' + e.message; render(); }
+}
+state.pfaResults = []; state.pfaStatus = '';
+// the words in the box are the ones last sent off: the cards are that search's (another collection picked asks again)
+const pfaSearched = () => { const q = search.value.trim(); return !!q && q === state.pfaQuery; };
+// the tab's own list: the shots the site shows for each of its films, asked for once a session
+state.pfaShown = null;
+async function pfaBrowse() {
+  if (state.pfaShown || state.pfaAsking || !state.online || !state.proxy || state.serverLost) return;
+  state.pfaAsking = true; state.pfaNote = '';
+  try {
+    const d = await (await fetch(new URL('proxy/pfa-browse', location.href))).json();
+    if (d.error) state.pfaNote = d.error; else state.pfaShown = (d.clips || []).map(pfaFromApi);
+  } catch (e) { state.pfaNote = 'Public Footage did not answer: ' + e.message; }
+  state.pfaAsking = false;
+  if (state.tab === 'pfa') { fillFilter(); render(); }
+}
+// yt-dlp takes ten seconds and more to start before a YouTube or Vimeo video can play. A card that is opened (the mouse
+// resting on it, a click, the knob's press) has its video resolved ahead, so that A / B find the answer waiting. One at
+// a time, and of the cards opened meanwhile only the last: each run keeps a processor busy for those seconds.
+const warmed = new Set();
+let warmBusy = false, warmNext = null, warmTimer = 0;
+function warm(c) {
+  if (!c || !c.youtube || c.blocked || warmed.has(c.key) || !state.online || !state.proxy || !state.proxy.youtube || state.serverLost || localEntry(c)) return;
+  if (warmBusy) { warmNext = c; return; }
+  warmBusy = true; warmed.add(c.key);
+  fetch(new URL('proxy/resolve?url=' + encodeURIComponent(c.url), location.href)).then((r) => r.json()).then((d) => { if (d.error) warmed.delete(c.key); }, () => warmed.delete(c.key))
+    .finally(() => { warmBusy = false; const n = warmNext; warmNext = null; if (n) warm(n); });
+}
+const warmSoon = (c) => { clearTimeout(warmTimer); warmTimer = setTimeout(() => warm(c), 600); };
 // The name an iPhone gave a video sent straight to YouTube (2009-2012): searching one at random
 // brings up raw, unedited clips of everyday life. The results are shown to pick from, not played blind.
 $('#yt-random').addEventListener('click', () => {
@@ -1651,6 +1710,7 @@ search.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   if (state.tab === 'youtube') youtubeSearch(search.value.trim());
   if (state.tab === 'mia' && filter.value === 'describe') miaSearch(search.value.trim());
+  if (state.tab === 'pfa') pfaSearch(search.value.trim());
 });
 $('#skip-segments').addEventListener('change', (e) => { state.skipSegments = e.target.checked; persist(); });
 
@@ -1748,6 +1808,7 @@ function renderProxy() {
   const p = state.proxy;
   $('.tabs button[data-tab=youtube]').classList.toggle('hidden', !(p && p.youtube));
   $('.tabs button[data-tab=beeple]').classList.toggle('hidden', !(p && p.youtube));          // Vimeo plays only through the local server with yt-dlp
+  $('.tabs button[data-tab=pfa]').classList.toggle('hidden', !p);                             // their search and files send no CORS headers: local server only
   $('#server-status').classList.toggle('hidden', !state.serverLost);
   $('#stick-status').classList.toggle('hidden', state.serverLost || !p || p.stickPresent !== false);
   if (p && p.stickPath) $('#stick-status').title = `${p.stickPath} is not reachable. Plug the stick back in: the library and any stalled stick clips recover on their own.`;
@@ -1921,6 +1982,7 @@ function pendingSearch() {
   const q = search.value.trim();
   if (state.tab === 'youtube') return q && q !== state.ytQuery ? q : null;
   if (state.tab === 'mia' && filter.value === 'describe') return q && q !== state.miaQuery ? q : null;
+  if (state.tab === 'pfa') return q && q !== state.pfaQuery ? q : null;
   return null;
 }
 function browseEnter() {
@@ -1928,11 +1990,11 @@ function browseEnter() {
   if (browseLevel === 'tabs') { setLevel('cards'); return; }
   if (browseLevel === 'filter') { pickFilter(pickAt); return; }
   if (browseLevel === 'actions') { const b = cardButtons(cards()[cursor])[actionAt]; if (b) b.click(); return; }
-  if (cursor >= 0) { if (!cards()[cursor].classList.contains('blocked')) setLevel('actions'); return; }      // a clip that cannot play does not open
+  if (cursor >= 0) { if (!cards()[cursor].classList.contains('blocked')) { setLevel('actions'); warm(cards()[cursor]._clip); } return; }      // a clip that cannot play does not open
   const el = rowItems()[rowAt];
   if (el.tagName === 'BUTTON') el.click();
   else if (el === filter) setLevel('filter');
-  else if (el === search && pendingSearch()) { if (state.tab === 'youtube') youtubeSearch(pendingSearch()); else miaSearch(pendingSearch()); }
+  else if (el === search && pendingSearch()) { if (state.tab === 'youtube') youtubeSearch(pendingSearch()); else if (state.tab === 'pfa') pfaSearch(pendingSearch()); else miaSearch(pendingSearch()); }
 }
 function browseBack() {
   if (browseLevel === 'actions' || browseLevel === 'filter') setLevel('cards');

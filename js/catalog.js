@@ -41,6 +41,15 @@ export function miaFromApi(c) {
   };
 }
 
+// Public Footage (publicfootagearchive.com): a shot found by their search, as the local server hands it on
+export function pfaFromApi(c) {
+  return {
+    key: `pfa:${c.id}`, source: 'pfa', title: c.caption || c.id, caption: c.caption, duration: c.length, collection: c.collection || '',
+    url: c.videoUrl, thumb: c.thumbnailUrl,
+    sub: `${c.film ? c.film + (c.year ? ' (' + c.year + ')' : '') : 'Stock shot ' + c.id}${c.length ? ' · ' + fmtTime(c.length) : ''}`,
+  };
+}
+
 export const shotName = (n) => 'shot_' + String(n).padStart(3, '0');
 
 export function destockdClip(cat, filmIndex, shot, bytes) {
