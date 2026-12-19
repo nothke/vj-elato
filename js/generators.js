@@ -324,6 +324,44 @@ vec3 gen(vec2 uv, vec2 p) {
 }`,
   },
   {
+    // the lit front of a building: rows of LED pixels, a new colour spreading along every row from a place of its own
+    // until the whole sign has turned, then the next colour. Every eighth colour is white, the one before it a rainbow.
+    id: 'ledsign', title: 'LED sign', sub: 'rows of LED pixels on a shop front, one colour after another spreading along them', params: ['rows', 'pace', 'colour'],
+    extra: [{ key: 'xPixels', label: 'pixels in a row', type: 'float', min: 12, max: 140, default: 60 },
+            { key: 'xSnake', label: 'one strip', type: 'bool', default: false },
+            { key: 'xGlow', label: 'glow', type: 'float', min: 0, max: 1, default: 0.5, group: 'colour' }],
+    body: `vec3 signCol(float k, float u) {
+  float i = mod(k, 8.0);
+  if (i > 6.5) return vec3(1.0, 0.97, 0.9);
+  if (i > 5.5) return hsv(fract(c + u * 0.7 + k * 0.13), 0.85, 1.0);
+  float h = i < 0.5 ? 0.42 : i < 1.5 ? 0.15 : i < 2.5 ? 0.99 : i < 3.5 ? 0.8 : i < 4.5 ? 0.63 : 0.5;
+  return hsv(fract(h + c - 0.5), 0.9, 1.0);
+}
+vec3 gen(vec2 uv, vec2 p) {
+  float rows = floor(mix(3.0, 16.0, a) + 0.5), cols = floor(xPixels + 0.5);
+  float band = 0.62;                                             // the rows take this share of the height, the rest is dark front
+  float y = (uv.y - 0.5) / band + 0.5;
+  vec2 g = vec2(uv.x * cols, y * rows), id = floor(g), f = g - id;
+  float T = time * mix(0.12, 0.9, b), k = floor(T), ph = T - k;
+  float u = (id.x + 0.5) / cols, turned;
+  if (xSnake) {                                                  // one strip laid to and fro: the colour runs its whole length
+    float along = (id.y + (mod(id.y, 2.0) < 0.5 ? u : 1.0 - u)) / rows;
+    turned = step(along, ph * 1.25);
+  } else {                                                       // every row from its own spot, at its own speed, both ways
+    float at = hash(vec2(id.y, k) + 3.7), sp = 0.9 + 1.3 * hash(vec2(id.y, k) + 9.1), wait = 0.25 * hash(vec2(id.y, k) + 5.5);
+    turned = step(abs(u - at), max(ph - wait, 0.0) * sp);
+    turned = max(turned, step(0.985, hash(id + k * 7.3)) * step(0.1, ph));          // a few pixels ahead of the rest
+  }
+  vec3 led = mix(signCol(k - 1.0, u), signCol(k, u), turned);
+  led *= 0.82 + 0.18 * hash(id + 2.2);                           // no two pixels quite alike
+  float inside = step(0.0, y) * step(y, 1.0);
+  vec2 q = abs(f - 0.5);
+  float px = cols / size.x, lit = smoothstep(0.42, 0.42 - px * 1.5 - 0.02, q.x) * smoothstep(0.24, 0.2, q.y) * inside;
+  float halo = exp(-q.y * q.y * 14.0) * (0.5 + 0.5 * smoothstep(0.5, 0.3, q.x)) * inside;
+  return led * (lit + xGlow * 0.3 * halo) + led * xGlow * 0.05 * exp(-abs(y - 0.5) * 3.0);
+}`,
+  },
+  {
     id: 'moire', title: 'Interference', sub: 'two sets of rings crossing into moiré', params: ['pitch', 'spread', 'colour'],
     extra: [{ key: 'xGround', label: 'ground', type: 'color', group: 'colour', default: '#050505' }],
     body: `vec3 gen(vec2 uv, vec2 p) {

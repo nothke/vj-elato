@@ -616,7 +616,7 @@ function updateDeckStatus(name, s, m = {}) {
 // (blur included) also exists in the shader, so nothing is disabled on a WebGL deck.
 const GL_ONLY = new Set(['pixelate', 'rgbShift', 'posterize', 'threshold', 'mirror', 'kaleido', 'palette', 'edges', 'halftone', 'dither', 'ledWall', 'ripple', 'spiral', 'glitch',
   'ascii', 'riso', 'warp', 'radialBlur', 'stretch', 'stretchGrid', 'interference', 'grain', 'lumalines', 'scanMod', 'fisheye', 'photocopy', 'glow', 'rays', 'glass', 'colorCast', 'relief', 'drift', 'bump', 'hatch', 'tiles', 'lens', 'displace', 'card', 'neon', 'sparkle', 'crossPush', 'crossKey', 'crossTint', 'crossMosh', 'crossMoshBlock', 'crossMoshBy', 'crossMoshBloom']);
-const GL_MASTER = new Set(['feedback', 'fbZoom', 'fbRotate', 'fbHue', 'fbKey', 'fbX', 'fbY', 'fbTilt', 'fbBlur', 'camSmear', 'vhs', 'vhsTrack', 'vhsDetail', 'crt', 'crtCurve', 'crtType', 'crtConv', 'tvSignal', 'tvVHold', 'tvHHold', 'tvGhost', 'tvDelay', 'tvHum', 'tvBright']);
+const GL_MASTER = new Set(['feedback', 'fbZoom', 'fbRotate', 'fbHue', 'fbKey', 'fbX', 'fbY', 'fbTilt', 'fbBlur', 'camSmear', 'vhs', 'vhsTrack', 'vhsDetail', 'vhsLoss', 'vhsWave', 'vhsRing', 'crt', 'crtCurve', 'crtType', 'crtConv', 'tvSignal', 'tvVHold', 'tvHHold', 'tvGhost', 'tvDelay', 'tvHum', 'tvBright']);
 function setAvailable(input, on, why) {
   input.disabled = !on;
   const label = input.closest('label') || input;

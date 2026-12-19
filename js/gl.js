@@ -937,6 +937,7 @@ in vec2 vUv; out vec4 o;
 uniform sampler2D tex;      // the mixed picture, premultiplied
 uniform float vhs, track, time;
 uniform float detail;       // the camera's detail circuit: a bright rim beside dark edges; works without the tape too
+uniform float loss, wave, ring;          // three more faults of tape and cable, each works alone: lines that lose their colour, the picture's lines swaying, echoes beside edges
 uniform uint field;
 
 const float LINES = 240.0;
@@ -970,6 +971,8 @@ void main() {
   float shift = vhs * (0.0012 * jit + 0.0008 * sin(yTop * 9.0 + time * 2.3))
               + band * 0.06 * (rnd(line, field, 2u) - 0.3)
               + sw * (0.035 + 0.02 * jit);
+  // edge wave: the lines sway sideways, a slow bend down the picture with a quick ragged part on top
+  if (wave > 0.0) shift += wave * (0.012 * sin(yTop * 17.0 + time * 3.1) * sin(yTop * 5.3 - time * 1.3) + 0.006 * (rnd(line / 2u, field / 2u, 21u) - 0.5));
   vec2 uv = vec2(vUv.x - shift, vUv.y);
 
   // luma a little soft; chroma far softer, late and a line low
@@ -985,6 +988,16 @@ void main() {
     float edge = detail * (0.9 * (Y - n1) + 0.3 * (n2 - n1));
     Y = max(Y + (edge < 0.0 ? edge * 0.6 : edge), 0.0);
   }
+  // ringing: after a step in brightness the line overshoots and swings, dying away to the right of the edge
+  if (ring > 0.0) {
+    float acc = 0.0;
+    for (int i = 1; i <= 6; i++) {
+      float d = float(i) * 0.0045;
+      float step_ = dot(pic(uv - vec2(d, 0.0)).rgb, TO_Y) - dot(pic(uv - vec2(d + 0.0045, 0.0)).rgb, TO_Y);          // an edge this far to the left
+      acc += step_ * cos(float(i) * 2.2) * exp(-float(i) * 0.45);
+    }
+    Y = max(Y - ring * 1.4 * acc, 0.0);
+  }
   vec2 iq = vec2(0.0);
   for (int i = 0; i < 5; i++) {
     vec3 s = pic(uv + vec2((float(i) - 3.0) * vhs * 5.0 * px.x, vhs * px.y)).rgb;
@@ -998,6 +1011,8 @@ void main() {
   uint cx = uint(vUv.x * 40.0);
   iq += (vec2(rnd(cx, row + 4u, field), rnd(cx, row + 5u, field)) - 0.5) * 0.06 * vhs;
   iq *= (1.0 - 0.15 * vhs) * (1.0 - band);
+  // chroma loss: lines, in runs of a few, come out grey, new ones every field
+  if (loss > 0.0 && rnd(line / 3u, field, 22u) < loss * 0.55) iq *= rnd(line, field, 23u) * 0.25;
 
   // dropouts: white dashes, rare on the tape, thick in the band and on the switching lines
   if (rnd(line, field, 9u) < 0.004 * vhs + 0.5 * band + 0.3 * sw) {
@@ -1629,6 +1644,7 @@ void main() { float v = (1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross))) * vBri
     gl.uniform1f(u.vhs, Math.min(1, Math.max(0, master.vhs || 0)));
     gl.uniform1f(u.track, Math.min(1, Math.max(0, master.vhsTrack || 0)));
     gl.uniform1f(u.detail, Math.min(2, Math.max(0, master.vhsDetail || 0)));
+    gl.uniform1f(u.loss, master.vhsLoss || 0); gl.uniform1f(u.wave, master.vhsWave || 0); gl.uniform1f(u.ring, master.vhsRing || 0);
     gl.uniform1f(u.time, time % 3600);
     gl.uniform1ui(u.field, Math.floor(time * 59.94) >>> 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -1718,7 +1734,7 @@ void main() { float v = (1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross))) * vBri
     if ((master.camSmear || 0) > 0) {
       if (camItems.every((it) => it.prog)) { drawCam(shown, master); shown = camFbo.t; } else for (const it of [...camItems].reverse()) want(it, true);
     }
-    if ((master.vhs || 0) > 0 || (master.vhsTrack || 0) > 0 || (master.vhsDetail || 0) > 0) {
+    if ((master.vhs || 0) > 0 || (master.vhsTrack || 0) > 0 || (master.vhsDetail || 0) > 0 || (master.vhsLoss || 0) > 0 || (master.vhsWave || 0) > 0 || (master.vhsRing || 0) > 0) {
       if (vhsItem.prog) { drawVhs(shown, master, time); shown = vhsFbo.t; } else want(vhsItem, true);
     }
     const plan = tv.update(master, time);

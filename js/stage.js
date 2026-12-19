@@ -46,7 +46,7 @@ export const DEFAULT_MASTER = {
   bypass: false,       // the output without the master effects, the sliders left as they are
   fbKey: 0, fbX: 0, fbY: 0, fbTilt: 0, fbBlur: 0,     // feedback: luma key, vanishing point, camera tilt, blur in the loop
   camSmear: 0,                                        // old video camera: lights smear down their column
-  vhs: 0, vhsTrack: 0, vhsDetail: 0,                  // worn tape, its mistracking band, the camera's bright rim on edges
+  vhs: 0, vhsTrack: 0, vhsDetail: 0, vhsLoss: 0, vhsWave: 0, vhsRing: 0,                  // worn tape, its mistracking band, the camera's bright rim on edges
   crt: 0, crtCurve: 0, crtType: 0, crtConv: 0,        // picture tube: scanlines and mask, bulge, kind of tube, convergence error
   ...TV_DEFAULTS,      // the TV set: tvSignal, tvVHold, tvHHold, tvGhost, tvDelay, tvHum, tvBright
 };

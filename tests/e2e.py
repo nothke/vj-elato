@@ -146,7 +146,15 @@ async def smoke(ctx, check, logs):
     await ctrl.evaluate(SET_MASTER, ["vhs", "0"]); await ctrl.evaluate(SET_MASTER, ["vhsTrack", "0"]); await ctrl.evaluate(SET_MASTER, ["vhsDetail", "2"]); await ctrl.wait_for_timeout(600)
     rimmed = [gray(await player.screenshot()) for _ in range(2)]
     check("VHS detail alone draws rims on the paused picture and holds still", diff(plain, rimmed[0]) > 0.3 and diff(rimmed[0], rimmed[1]) < 0.2, [diff(plain, rimmed[0]), diff(rimmed[0], rimmed[1])])
-    await ctrl.evaluate(SET_MASTER, ["vhsDetail", "0"]); await ctrl.evaluate(SET_PARAM, ["A", "brightness", "2"]); await ctrl.wait_for_timeout(500)
+    await ctrl.evaluate(SET_MASTER, ["vhsDetail", "0"])
+    more = {}
+    for k in ("vhsLoss", "vhsWave", "vhsRing"):
+        await ctrl.evaluate(SET_MASTER, [k, "1"]); await ctrl.wait_for_timeout(600)
+        more[k] = round(diff(plain, gray(await player.screenshot())), 2)
+        await player.screenshot(path=os.path.join(OUT, f"{k}.png")); await ctrl.evaluate(SET_MASTER, [k, "0"])
+    await ctrl.wait_for_timeout(400)
+    check("wave and ringing each change the paused picture by themselves, colour loss is drawn, and all three off leave it untouched", more["vhsWave"] > 0.3 and more["vhsRing"] > 0.2 and diff(plain, gray(await player.screenshot())) < 0.3, more)
+    await ctrl.evaluate(SET_PARAM, ["A", "brightness", "2"]); await ctrl.wait_for_timeout(500)
     lit = gray(await player.screenshot())
     await ctrl.evaluate(SET_MASTER, ["camSmear", "1"]); await ctrl.wait_for_timeout(600)
     smeared = gray(await player.screenshot())
@@ -251,11 +259,11 @@ async def smoke(ctx, check, logs):
     await ctrl.evaluate(SET_MASTER, ["crossfade", "0"])
     await ctrl.click(".tabs button[data-tab=gen]")
     try:
-        await ctrl.wait_for_function("document.querySelectorAll('#results .card').length === 60 && [...document.querySelectorAll('#results .card img')].every(i => i.src.startsWith('data:') || i.src.endsWith('/catalog/gen-flight.jpg') || (i.src.includes('/vendor/butterchurn/thumbs/') && (i.loading === 'lazy' || i.naturalWidth > 0)))", timeout=60000)
+        await ctrl.wait_for_function("document.querySelectorAll('#results .card').length === 61 && [...document.querySelectorAll('#results .card img')].every(i => i.src.startsWith('data:') || i.src.endsWith('/catalog/gen-flight.jpg') || (i.src.includes('/vendor/butterchurn/thumbs/') && (i.loading === 'lazy' || i.naturalWidth > 0)))", timeout=60000)
         listed = True
     except Exception:
         listed = False
-    check("generators tab lists the twenty-one generators, MilkDrop's 29 presets and the ten from ISF shaders, all with pictures", listed, await ctrl.evaluate("[...document.querySelectorAll('#results .card')].filter(c => !c.querySelector('img').src).map(c => c.dataset.key)"))
+    check("generators tab lists the twenty-two generators, MilkDrop's 29 presets and the ten from ISF shaders, all with pictures", listed, await ctrl.evaluate("[...document.querySelectorAll('#results .card')].filter(c => !c.querySelector('img').src).map(c => c.dataset.key)"))
     await ctrl.screenshot(path=os.path.join(OUT, "generators.png"))
     # the ones made from ISF shaders: each compiles and draws something (many are still pictures), and its first slider changes it
     isf = {}
@@ -268,7 +276,7 @@ async def smoke(ctx, check, logs):
         isf[key[8:]] = [max(a), round(diff(a, b), 2)]
     check("every ISF generator draws a picture on the player and answers its first slider", all(m > 40 and d > 0.05 for m, d in isf.values()) and len(isf) == 10, isf)
     gens = {}
-    for g in ("tunnel", "starfield", "grid", "bars", "nebula", "fractalgrid", "moire", "rug", "ridges", "rosette", "houndstooth", "keffiyeh", "moquette", "logo", "text", "flight", "liquid", "rail", "teeth", "gecko", "plasma"):
+    for g in ("tunnel", "starfield", "grid", "bars", "nebula", "fractalgrid", "moire", "rug", "ridges", "rosette", "houndstooth", "keffiyeh", "moquette", "logo", "text", "flight", "liquid", "rail", "teeth", "gecko", "ledsign", "plasma"):
         await ctrl.evaluate(f"document.querySelector(\"#results .card[data-key='gen:{g}'] button[data-deck=A]\").click()"); await ctrl.wait_for_timeout(700)
         a = gray(await player.screenshot()); await ctrl.wait_for_timeout(800); b = gray(await player.screenshot())
         gens[g] = [max(a), diff(a, b)]
@@ -400,7 +408,7 @@ async def smoke(ctx, check, logs):
         await ctrl.evaluate("(v) => { const f = document.querySelector('#filter'); f.value = v; f.dispatchEvent(new Event('change', { bubbles: true })); }", v); await ctrl.wait_for_timeout(300)
         counts.append(await ctrl.evaluate("document.querySelectorAll('#results .card').length"))
     thumb = await ctrl.evaluate("fetch(document.querySelector(\"#results .card[data-key='gen:milkdrop:5'] img\").src).then((r) => r.ok && r.headers.get('content-type'))")
-    check("the Generators tab filters to built in, MilkDrop and ISF, and a MilkDrop card's picture is a file drawn ahead of time", counts == [21, 29, 10, 60] and thumb == "image/jpeg", [counts, thumb])
+    check("the Generators tab filters to built in, MilkDrop and ISF, and a MilkDrop card's picture is a file drawn ahead of time", counts == [22, 29, 10, 61] and thumb == "image/jpeg", [counts, thumb])
     await pick("milkdrop:5")
     await player.wait_for_function("window.vjMilk.live() === 1 && !!window.butterchurn", timeout=40000); await ctrl.wait_for_timeout(2500)
     k1 = gray(await player.screenshot()); await ctrl.wait_for_timeout(800); k2shot = await player.screenshot(); k2 = gray(k2shot)
