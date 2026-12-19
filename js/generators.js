@@ -301,6 +301,29 @@ vec3 gen(vec2 uv, vec2 p) {
 }`,
   },
   {
+    // the wireframe gecko (gecko.js): the stage draws it on a canvas from the generator's clock, the shader shows
+    // that picture, white as drawn, with a halo in the slider's colour.
+    id: 'gecko', title: 'Wireframe gecko', sub: 'a gecko of wires and nodes walking, the camera circling it', params: ['pace', 'wobble', 'colour'], uses: 'gecko',
+    extra: [{ key: 'xZoom', label: 'distance', type: 'float', min: 0.3, max: 2, default: 0.6 },
+            { key: 'xOrbit', label: 'orbit', type: 'float', min: -0.2, max: 0.2, default: 0.03 },
+            { key: 'xElev', label: 'height', type: 'float', min: 0, max: 80, default: 28 },
+            { key: 'xTongue', label: 'tongue', type: 'bool', default: true },
+            { key: 'xGlow', label: 'glow', type: 'float', min: 0, max: 1, default: 0.5, group: 'colour' }],
+    body: `vec3 gen(vec2 uv, vec2 p) {
+  if (hasImg < 0.5) return vec3(0.0);
+  float v = texture(img, uv).r, halo = 0.0;
+  if (xGlow > 0.0) {
+    vec2 px = size.y / 360.0 / imgSize;
+    for (int i = 0; i < 12; i++) {
+      float an = float(i) * 2.399963, r = 1.5 + 1.1 * float(i);          // twelve taps on a spiral
+      halo += texture(img, uv + vec2(cos(an), sin(an)) * r * px).r;
+    }
+    halo /= 12.0;
+  }
+  return vec3(v) + hsv(fract(c), 0.85, 1.0) * halo * xGlow * 2.0;
+}`,
+  },
+  {
     id: 'moire', title: 'Interference', sub: 'two sets of rings crossing into moiré', params: ['pitch', 'spread', 'colour'],
     extra: [{ key: 'xGround', label: 'ground', type: 'color', group: 'colour', default: '#050505' }],
     body: `vec3 gen(vec2 uv, vec2 p) {

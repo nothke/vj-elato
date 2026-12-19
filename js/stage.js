@@ -19,6 +19,7 @@ import { TV_DEFAULTS } from './tv.js';
 import { GEN_DEFAULTS, GEN_BY_ID, drawText, drawLogo, genExtraValues } from './generators.js';
 import { createMilk, milkCard } from './milk.js';
 import { createFlight, hillShape, ground } from './flight.js';
+import { geckoMesh } from './gecko.js';
 
 export const DEFAULT_PARAMS = {
   opacity: 1, speed: 1, loop: true, fit: 'contain', blend: 'normal',
@@ -70,6 +71,10 @@ const LOAD_TIMEOUT = { file: 15000, url: 45000, cam: 30000 };
 
 const DECK_KEPT = new Set(['opacity', 'speed', 'loop', 'fit', 'blend', 'cropX', 'cropY', 'genA', 'genB', 'genC', 'genText', 'bypass']);
 const MASTER_KEPT = ['crossfade', 'blackout', 'scale', 'bpm', 'beatAt', 'bypass'];
+
+// The gecko generator's sliders as gecko.js wants them: pace is the step rate, doubling to either side of the middle.
+const geckoLook = (p, x) => ({ stepHz: 0.85 * Math.pow(1.9, ((p.genA ?? 0.5) - 0.5) * 2), wobble: (p.genB ?? 0.5) * 2, zoom: Number(x.xZoom) || 1,
+  orbit: Number(x.xOrbit) || 0, camElev: Number(x.xElev) || 0, tongue: Number(x.xTongue) ? 1 : 0 });
 
 export class Stage {
   // opts: { videos: {A, B}, canvas, layout: (stage) => ({ canvas: [w, h], fbo: [w, h], panes: {out, A?, B?} }), onEvent?, milk? }
@@ -363,6 +368,8 @@ export class Stage {
       }
     }
     const time = this._genTime(name), x = genExtraValues(d.gen.id, p, time);
+    // the gecko (gecko.js) is lines: the renderer asks for them at the size it draws, the pose a function of the clock alone
+    const wires = g.uses === 'gecko' ? (w, h) => geckoMesh(time, w, h, geckoLook(p, x)) : null;
     // The flight generator: this stage flies a plane (flight.js) by the generator's settings, a step each frame
     // unless paused, and draws from where it is. The player's plane is the real one; the preview's is set right
     // from it with every status (setFlight).
@@ -385,7 +392,7 @@ export class Stage {
       if (light > 0) hud = { pos: ps.pos, rot: ps.rot, vel: ps.vel, agl: ps.pos[1] - ground(ps.pos[0], ps.pos[2], hills), alpha: ps.alpha, stall: ps.stall, grounded: ps.grounded,
         real: ps.real, input: ps.input, time: now / 1000, light, hue: Number(x.hudHue) || 0 };
     }
-    return { id: d.gen.id, time, a: p.genA, b: p.genB, c: p.genC, x, image, cam, res, hills, hud };
+    return { id: d.gen.id, time, a: p.genA, b: p.genB, c: p.genC, x, image, wires, cam, res, hills, hud };
   }
   // The player's plane (flight.js get()), for a stage that follows it: this stage's own is put where that one is.
   setFlight(name, state) {
@@ -400,7 +407,8 @@ export class Stage {
     if (g.uses === 'text') { const cv = drawText(document.createElement('canvas'), GEN_DEFAULTS.genText); image = { el: cv, w: cv.width, h: cv.height, stamp: 'thumb-text' }; }
     if (g.uses === 'logo') { const cv = drawLogo(document.createElement('canvas')); image = { el: cv, w: cv.width, h: cv.height, stamp: 'logo' }; }
     if (g.uses === 'milk') { const cv = milkCard(document.createElement('canvas'), 5); image = { el: cv, w: 640, h: 360, stamp: 'milkcard:thumb' }; }
-    const px = this.renderer.genThumb({ id, time: 4.2, a: 0.5, b: 0.5, c: 0.5, image }, w, h);
+    const wires = g.uses === 'gecko' ? (tw, th) => geckoMesh(21, tw, th, { zoom: 0.62, yaw0: 60 }) : null;
+    const px = this.renderer.genThumb({ id, time: 4.2, a: 0.5, b: 0.5, c: 0.5, image, wires }, w, h);
     if (!px) return '';
     const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
     cv.getContext('2d').putImageData(new ImageData(px, w, h), 0, 0);

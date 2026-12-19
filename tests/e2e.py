@@ -251,11 +251,11 @@ async def smoke(ctx, check, logs):
     await ctrl.evaluate(SET_MASTER, ["crossfade", "0"])
     await ctrl.click(".tabs button[data-tab=gen]")
     try:
-        await ctrl.wait_for_function("document.querySelectorAll('#results .card').length === 59 && [...document.querySelectorAll('#results .card img')].every(i => i.src.startsWith('data:') || i.src.endsWith('/catalog/gen-flight.jpg') || (i.src.includes('/vendor/butterchurn/thumbs/') && (i.loading === 'lazy' || i.naturalWidth > 0)))", timeout=60000)
+        await ctrl.wait_for_function("document.querySelectorAll('#results .card').length === 60 && [...document.querySelectorAll('#results .card img')].every(i => i.src.startsWith('data:') || i.src.endsWith('/catalog/gen-flight.jpg') || (i.src.includes('/vendor/butterchurn/thumbs/') && (i.loading === 'lazy' || i.naturalWidth > 0)))", timeout=60000)
         listed = True
     except Exception:
         listed = False
-    check("generators tab lists the twenty generators, MilkDrop's 29 presets and the ten from ISF shaders, all with pictures", listed, await ctrl.evaluate("[...document.querySelectorAll('#results .card')].filter(c => !c.querySelector('img').src).map(c => c.dataset.key)"))
+    check("generators tab lists the twenty-one generators, MilkDrop's 29 presets and the ten from ISF shaders, all with pictures", listed, await ctrl.evaluate("[...document.querySelectorAll('#results .card')].filter(c => !c.querySelector('img').src).map(c => c.dataset.key)"))
     await ctrl.screenshot(path=os.path.join(OUT, "generators.png"))
     # the ones made from ISF shaders: each compiles and draws something (many are still pictures), and its first slider changes it
     isf = {}
@@ -268,7 +268,7 @@ async def smoke(ctx, check, logs):
         isf[key[8:]] = [max(a), round(diff(a, b), 2)]
     check("every ISF generator draws a picture on the player and answers its first slider", all(m > 40 and d > 0.05 for m, d in isf.values()) and len(isf) == 10, isf)
     gens = {}
-    for g in ("tunnel", "starfield", "grid", "bars", "nebula", "fractalgrid", "moire", "rug", "ridges", "rosette", "houndstooth", "keffiyeh", "moquette", "logo", "text", "flight", "liquid", "rail", "teeth", "plasma"):
+    for g in ("tunnel", "starfield", "grid", "bars", "nebula", "fractalgrid", "moire", "rug", "ridges", "rosette", "houndstooth", "keffiyeh", "moquette", "logo", "text", "flight", "liquid", "rail", "teeth", "gecko", "plasma"):
         await ctrl.evaluate(f"document.querySelector(\"#results .card[data-key='gen:{g}'] button[data-deck=A]\").click()"); await ctrl.wait_for_timeout(700)
         a = gray(await player.screenshot()); await ctrl.wait_for_timeout(800); b = gray(await player.screenshot())
         gens[g] = [max(a), diff(a, b)]
@@ -400,7 +400,7 @@ async def smoke(ctx, check, logs):
         await ctrl.evaluate("(v) => { const f = document.querySelector('#filter'); f.value = v; f.dispatchEvent(new Event('change', { bubbles: true })); }", v); await ctrl.wait_for_timeout(300)
         counts.append(await ctrl.evaluate("document.querySelectorAll('#results .card').length"))
     thumb = await ctrl.evaluate("fetch(document.querySelector(\"#results .card[data-key='gen:milkdrop:5'] img\").src).then((r) => r.ok && r.headers.get('content-type'))")
-    check("the Generators tab filters to built in, MilkDrop and ISF, and a MilkDrop card's picture is a file drawn ahead of time", counts == [20, 29, 10, 59] and thumb == "image/jpeg", [counts, thumb])
+    check("the Generators tab filters to built in, MilkDrop and ISF, and a MilkDrop card's picture is a file drawn ahead of time", counts == [21, 29, 10, 60] and thumb == "image/jpeg", [counts, thumb])
     await pick("milkdrop:5")
     await player.wait_for_function("window.vjMilk.live() === 1 && !!window.butterchurn", timeout=40000); await ctrl.wait_for_timeout(2500)
     k1 = gray(await player.screenshot()); await ctrl.wait_for_timeout(800); k2shot = await player.screenshot(); k2 = gray(k2shot)
@@ -1709,7 +1709,26 @@ async def genlook(ctx, check, logs):
     fps = (await ctrl.evaluate(PLAYER_STATUS)).get("fps")
     check("pictures written", len(rows) >= 1, [rows, fps])
 
-SCENARIOS = {"genlook": genlook, "vimeo": vimeo, "flightcard": flightcard, "flight": flight, "panels": panels, "scenes": scenes, "autopilot": autopilot, "fit": fit, "sound": sound, "catalog": catalog, "setup": setup, "scrub": scrub, "picture": picture, "camera": camera, "smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "lightshow": lightshow}
+LAYOUT_SIZES = ((1280, 720), (1366, 768), (1920, 1080), (2560, 1440), (1080, 1920), (900, 1200))
+LAYOUT_READ = """(() => { const r = (q) => { const e = document.querySelector(q); return e ? e.getBoundingClientRect() : null; };
+  const ms = r('.mixer-scroll'), decks = [...document.querySelectorAll('.deck')].map(d => d.getBoundingClientRect()), top = r('.mixer-top'), m = r('#mixer'), strip = r('.preview-strip'), master = r('.top-side .master');
+  return { win: [innerWidth, innerHeight], body: Math.round(document.body.getBoundingClientRect().bottom), mixer: Math.round(m.bottom), top: Math.round(top.height), strip: [Math.round(strip.width), Math.round(strip.height)], master: Math.round(master.height),
+    scroll: [Math.round(ms.top), Math.round(ms.bottom)], decks: decks.map(d => [Math.round(d.left), Math.round(d.top), Math.round(d.bottom)]),
+    spare: Math.round(ms.bottom - Math.max(...decks.map(d => d.bottom))), scrolls: [...document.querySelectorAll('.deck-scroll')].map(e => e.scrollHeight - e.clientHeight) }; })()"""
+async def layout(ctx, check, logs):
+    """The controller in windows of several sizes: the mixer's column is used down to the bottom of the window,
+    whatever the size (on a large screen the decks' lists are shorter than the room under them)."""
+    player, ctrl = await open_pages(ctx, logs)
+    got = {}
+    for w, h in LAYOUT_SIZES:
+        await ctrl.set_viewport_size({"width": w, "height": h}); await ctrl.wait_for_timeout(700)
+        got[f"{w}x{h}"] = await ctrl.evaluate(LAYOUT_READ)
+        await ctrl.screenshot(path=os.path.join(OUT, f"layout_{w}x{h}.png"))
+        print("   ", f"{w}x{h}", got[f"{w}x{h}"])
+    check("under the decks no more than a margin is left unused, at every window size", all(g["spare"] <= 14 for g in got.values()), {k: g["spare"] for k, g in got.items()})
+    check("the page ends at the bottom of the window", all(abs(g["body"] - g["win"][1]) <= 1 and g["mixer"] <= g["win"][1] + 1 for g in got.values()), {k: [g["body"], g["mixer"]] for k, g in got.items()})
+
+SCENARIOS = {"layout": layout, "genlook": genlook, "vimeo": vimeo, "flightcard": flightcard, "flight": flight, "panels": panels, "scenes": scenes, "autopilot": autopilot, "fit": fit, "sound": sound, "catalog": catalog, "setup": setup, "scrub": scrub, "picture": picture, "camera": camera, "smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "lightshow": lightshow}
 
 async def run(names, keep):
     from playwright.async_api import async_playwright

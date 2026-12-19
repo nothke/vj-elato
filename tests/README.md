@@ -19,7 +19,7 @@ Scenarios:
   tape, its detail rim on its own, the camera smear on a brightened picture, the CRT tube with its tube types and colour fringes, and the feedback blur, vanishing point and key each change it, and a
   reset leaves it untouched, each of the 32 deck looks (palette, edges, halftone … displace), the three cross effects (the other deck pushes, cuts and tints this one, with its own effects on; greyed out while the other deck is empty or a stream), the Generators filter (built in, MilkDrop, ISF), MilkDrop (a card and a ready-made still per preset, a card on a deck that shows MilkDrop only changes the preset, its library is fetched only when picked, it draws and moves on the player, another preset is another picture, the controller does not load it, and a deck that loads something else lets it go), the transition mosh (a still picture carried along by the other deck's movement, holding still when that deck stops), bloom (the picture goes on pouring after the other deck has stopped) and melt (by the deck's own movement, usable beside a stream)
   changes it and leaves it untouched at zero, LED wall and halftone layer, strobe blinks, four taps set the tempo and the strobe tied to it blinks by the beat, the crossfader is linear, reset fx resets,
-  the generators tab lists the twenty generators and the ten made from ISF shaders with thumbnails, every ISF one draws and answers its first slider, a generator's settings show as rows (colour, switch, choice, point) that change the picture and sit in the knobs' list, a knob on a colour turns its hue, each draws a moving picture, a paused one holds still and
+  the generators tab lists the twenty-one generators and the ten made from ISF shaders with thumbnails, every ISF one draws and answers its first slider, a generator's settings show as rows (colour, switch, choice, point) that change the picture and sit in the knobs' list, a knob on a colour turns its hue, each draws a moving picture, a paused one holds still and
   answers its slider and a deck look, the text generator draws what is typed, the preview's CSS videos are cut off at
   the output pane, and a second player window is named on the pill.
 - **many_streams.py** (its own script, `python tests/many_streams.py`) – six long videos play through the proxy until the
@@ -63,6 +63,7 @@ Scenarios:
 - **fit** – a corner pulled inwards warps the player's whole output, the grid shows, arrow keys nudge a corner and
   leave the crossfader alone, a corner dragged on the output reaches the controller, ellipse and trim cut the picture,
   and the fit survives reloads of both pages.
+- **layout** – the controller at six window sizes, small to 2560 x 1440, wide and tall: the decks reach the bottom of the window and none is cut off.
 - **sound** – a slider set to follow the bass moves the player's picture while bass levels arrive and not in silence, The three LFOs: their shapes by the clock, a slider following one moves the picture, the row and the chooser.
   the slider itself stays; one following the tempo pulses without sound; the right-click chooser; listening for real
   with Chrome's stand-in input. Following: steady beats set the tempo and the place of the beat, double stays double,

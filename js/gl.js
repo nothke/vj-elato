@@ -1279,14 +1279,64 @@ void main() { float a = (1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross))) * alph
     gl.disable(gl.BLEND);
     gl.bindVertexArray(vao);
   }
-  // g: { id, time, a, b, c, image?: { el, w, h, stamp } }; slot: whose picture texture to use
+  // A generator made of lines (the gecko, gecko.js): g.wires(w, h) gives triangles, a vertex being its place, where it
+  // lies across its line (for a soft edge) and its brightness. They are drawn white on black into a target of their
+  // own, the brighter winning where they cross, and the generator's shader then reads that as its picture.
+  const WIRE_VERT = `#version 300 es
+in vec2 pos; in float across; in float bright;
+out float vAcross; out float vBright;
+void main() { vAcross = across; vBright = bright; gl_Position = vec4(pos, 0.0, 1.0); }`;
+  const WIRE_FRAG = `#version 300 es
+precision mediump float;
+in float vAcross; in float vBright; out vec4 o;
+uniform float soft;
+void main() { float v = (1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross))) * vBright; o = vec4(v, v, v, 1.0); }`;
+  let wireProg = null, wireVao = null, wireBuf = null;
+  const wireFbo = {};
+  function drawWires(slot, w, h, mesh) {
+    if (wireProg === null) {
+      try {
+        const p = gl.createProgram();
+        gl.attachShader(p, compile(gl.VERTEX_SHADER, WIRE_VERT)); gl.attachShader(p, compile(gl.FRAGMENT_SHADER, WIRE_FRAG));
+        gl.bindAttribLocation(p, 0, 'pos'); gl.bindAttribLocation(p, 1, 'across'); gl.bindAttribLocation(p, 2, 'bright');
+        gl.linkProgram(p);
+        if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+        wireProg = { p, u: uniformsOf(p) };
+        wireVao = gl.createVertexArray(); wireBuf = gl.createBuffer();
+        gl.bindVertexArray(wireVao); gl.bindBuffer(gl.ARRAY_BUFFER, wireBuf);
+        gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 16, 0);
+        gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 16, 8);
+        gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 16, 12);
+        gl.bindVertexArray(vao);
+      } catch (e) { console.error('wire shader failed', e); wireProg = false; }
+    }
+    if (!wireProg) return null;
+    let t = wireFbo[slot];
+    if (!t || t.w !== w || t.h !== h) { if (t) { gl.deleteTexture(t.t); gl.deleteFramebuffer(t.fb); } t = wireFbo[slot] = target(w, h); }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb);
+    gl.viewport(0, 0, w, h);
+    gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.bindVertexArray(wireVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, wireBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, mesh.data.subarray(0, mesh.n * 4), gl.STREAM_DRAW);
+    gl.useProgram(wireProg.p);
+    gl.uniform1f(wireProg.u.soft, mesh.soft);
+    gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); gl.blendFunc(gl.ONE, gl.ONE);
+    gl.drawArrays(gl.TRIANGLES, 0, mesh.n);
+    gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND);
+    gl.bindVertexArray(vao);
+    return t;
+  }
+  // g: { id, time, a, b, c, image?: { el, w, h, stamp }, wires?: (w, h) => mesh }; slot: whose picture texture to use
   function drawGen(fbo, slot, g) {
     const prog = GEN_BY_ID[g.id] ? genProgram(g.id) : null;
     if (!prog) return false;
     const im = genImg[slot];
     let has = false;
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, im.t);
-    if (g.image) {
+    const wired = g.wires ? drawWires(slot, fbo.w, fbo.h, g.wires(fbo.w, fbo.h)) : null;
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, wired ? wired.t : im.t);
+    if (wired) has = true;
+    else if (g.image) {
       if (im.stamp !== g.image.stamp) {
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
         try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, g.image.el); im.stamp = g.image.stamp; }
@@ -1301,7 +1351,7 @@ void main() { float a = (1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross))) * alph
     const u = prog.u;
     gl.uniform1i(u.img, 0);
     gl.uniform1f(u.hasImg, has ? 1 : 0);
-    gl.uniform2f(u.imgSize, has ? g.image.w : 1, has ? g.image.h : 1);
+    gl.uniform2f(u.imgSize, wired ? wired.w : has ? g.image.w : 1, wired ? wired.h : has ? g.image.h : 1);
     gl.uniform2f(u.size, fbo.w, fbo.h);
     gl.uniform1f(u.time, g.time);
     gl.uniform1f(u.a, g.a ?? 0.5); gl.uniform1f(u.b, g.b ?? 0.5); gl.uniform1f(u.c, g.c ?? 0.5);
