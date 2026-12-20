@@ -2,6 +2,14 @@ This is an early version. The tool is changing quickly, and things such as the f
 
 ## What's new
 
+**In 0.9**
+
+- **Vimeo works again.** Vimeo changed what it asks of a player after 0.8 came out, and no Vimeo video or Beeple clip loaded any more. A video whose owner limits where it may be shown now says so.
+- **Vimeo and Beeple clips start sooner**: a clip that Vimeo gives only in pieces plays while it arrives instead of after the whole of it has come, so long ones no longer run out of time. A YouTube or Vimeo card you rest the mouse on, or open with the knob, has its video looked up ahead, which takes ten seconds and more off the wait after A or B.
+- **Public Footage tab**: US government film of the 1930s to 70s cut by the shot, public domain, from publicfootagearchive.com. It opens on the shots the site shows for each of its films, by collection; describe a shot and press Enter to search all of it by what is in the picture. Needs the local server.
+- **LED sign generator**: rows of LED pixels with colour after colour spreading along them, as on a casino front.
+- **Three more tape faults** in the master effects: colour loss (lines drop to grey), wave (lines sway sideways) and ringing (ghost edges beside sharp ones).
+
 **In 0.8**
 
 - **LFOs**: three slow waves under the tempo that any slider can follow, chosen by right-click like the sound sources. Seven shapes; rates in beats of the tempo or in seconds, so they also work without tapping.
