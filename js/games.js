@@ -25,6 +25,15 @@ export const GAMES = [
     id: 'demo', title: 'Gem walk', sub: 'a little PS1-style game: a walker collecting gems on a meadow; the mid knob steers, the pitch fader walks, the jog turns the camera',
     params: ['walk speed', 'camera height', 'colour'],
   },
+  {
+    id: 'choose_character', title: 'Choose your character', sub: 'the intro of a PS1 game: nine characters in a ring, each with a weird idle; the first slider picks one and the camera swings to it, the pitch fader zooms, the bass knob is their tempo, the jog turns the camera',
+    params: ['character', 'weirdness', 'colour'],
+    extra: [
+      // the style of the one in focus: own is its default; each keeps the one it was given
+      { key: 'style', label: 'style', type: 'long', values: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], labels: ['own', 'owl', 'chicken', 'ghost', 'windmill', 'disco', 'noodle', 'glitch', 'balloon', 'spring'], default: 0 },
+      { key: 'face', label: 'face', type: 'float', min: 0, max: 1, default: 0 },          // the camera from the whole body in to the face
+    ],
+  },
 ];
 
 // the look, under every game's own settings

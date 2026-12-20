@@ -259,11 +259,11 @@ async def smoke(ctx, check, logs):
     await ctrl.evaluate(SET_MASTER, ["crossfade", "0"])
     await ctrl.click(".tabs button[data-tab=gen]")
     try:
-        await ctrl.wait_for_function("document.querySelectorAll('#results .card').length === 62 && [...document.querySelectorAll('#results .card img')].every(i => i.src.startsWith('data:') || i.src.endsWith('/catalog/gen-flight.jpg') || (i.src.includes('/vendor/butterchurn/thumbs/') && (i.loading === 'lazy' || i.naturalWidth > 0)))", timeout=60000)
+        await ctrl.wait_for_function("document.querySelectorAll('#results .card').length === 63 && [...document.querySelectorAll('#results .card img')].every(i => i.src.startsWith('data:') || i.src.endsWith('/catalog/gen-flight.jpg') || (i.src.includes('/vendor/butterchurn/thumbs/') && (i.loading === 'lazy' || i.naturalWidth > 0)))", timeout=60000)
         listed = True
     except Exception:
         listed = False
-    check("generators tab lists the twenty-two generators, the game, MilkDrop's 29 presets and the ten from ISF shaders, all with pictures", listed, await ctrl.evaluate("[...document.querySelectorAll('#results .card')].filter(c => !c.querySelector('img').src).map(c => c.dataset.key)"))
+    check("generators tab lists the twenty-two generators, the two games, MilkDrop's 29 presets and the ten from ISF shaders, all with pictures", listed, await ctrl.evaluate("[...document.querySelectorAll('#results .card')].filter(c => !c.querySelector('img').src).map(c => c.dataset.key)"))
     await ctrl.screenshot(path=os.path.join(OUT, "generators.png"))
     # the ones made from ISF shaders: each compiles and draws something (many are still pictures), and its first slider changes it
     isf = {}
