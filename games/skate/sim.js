@@ -16,6 +16,9 @@
 //   stickY (pitch fader)  tuck (+, faster) or stand up and drag (-, slower)
 //   throttle (bass knob)  how hard it leans when it carves by itself
 //   jog                   the camera round the skater, coming back behind after a while
+// The view itself (chase, trackside, first person ...) is the view's: the sim keeps only what it
+// must agree on, the jog's turn and the auto camera's cuts (every four bars once a tempo is known,
+// every eight seconds until then).
 
 export const L = 11.038;          // the length of one piece of road (road.glb, along its x)
 export const CURB = 4.7;          // from the middle to where the board meets the curb (the road is 10.4 wide)
@@ -47,7 +50,7 @@ const ease = (dt, rate) => 1 - Math.exp(-dt * rate);
 export function createSim() {
   let s;
   function restart() {
-    s = { t: 0, s: 0, d: LANE, psi: 0, v: 7, lean: 0, leanVel: 0, roll: 0, camD: LANE, camYaw: 0, jogIdle: 10, scrape: -10, carveT: 0 };
+    s = { t: 0, s: 0, d: LANE, psi: 0, v: 7, lean: 0, leanVel: 0, roll: 0, camD: LANE, camYaw: 0, jogIdle: 10, scrape: -10, carveT: 0, cut: 0 };
   }
   restart();
 
@@ -101,7 +104,9 @@ export function createSim() {
     const jog = input.jog || 0;
     if (jog) { s.camYaw = wrap(s.camYaw + jog * 0.03); s.jogIdle = 0; }
     else { s.jogIdle += dt; if (s.jogIdle > 3) s.camYaw *= 1 - ease(dt, 0.8); }
+    const beat = input.tempo && input.tempo.beat;
+    s.cut = beat != null ? Math.floor(beat / 16) : Math.floor(s.t / 8);
   }
-  const state = () => ({ t: s.t, s: s.s, d: s.d, psi: s.psi, v: s.v, lean: s.lean, leanVel: s.leanVel, roll: s.roll, camD: s.camD, camYaw: s.camYaw, scrape: s.scrape });
+  const state = () => ({ t: s.t, s: s.s, d: s.d, psi: s.psi, v: s.v, lean: s.lean, leanVel: s.leanVel, roll: s.roll, camD: s.camD, camYaw: s.camYaw, scrape: s.scrape, cut: s.cut });
   return { step, state, restart };
 }

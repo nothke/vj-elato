@@ -42,11 +42,27 @@ export const GAMES = [
     alpha: 'env',          // below 1 the game is laid over the other deck (generators.js, gl.js)
   },
   {
-    id: 'skate', title: 'Downhill', sub: 'a skater rolling down an endless bending road, leaning into the turns; it steers itself, or in manual the mid knob is the lean; the pitch fader tucks or drags, the jog turns the camera',
+    id: 'skate', title: 'Downhill', sub: 'a skater rolling down an endless bending road, leaning into the turns; it steers itself, or in manual the mid knob is the lean; the pitch fader tucks or drags, the jog turns the camera; eleven camera views and an auto that cuts between them; the sky is see-through over the other deck',
     params: ['speed', 'carve', 'camera'],
     extra: [
       { key: 'manual', label: 'manual', type: 'bool', default: false },          // off: it steers itself; on: the mid knob leans it
+      // where the camera is (view.js); auto cuts between them every four bars
+      { key: 'view', label: 'view', type: 'long', values: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], labels: ['chase', 'filmer', 'lead', 'side', 'board', 'face', 'first person', 'trackside', 'aerial', 'drone', 'orbit', 'auto'], default: 0 },
+      { key: 'angle', label: 'angle', type: 'float', min: -180, max: 180, default: 0 },          // the camera round what it looks at: 0 behind, 180 in front (first person: where it looks)
+      { key: 'sky', label: 'sky', type: 'float', min: 0, max: 1, default: 0 },          // 0: see-through, the other deck behind; 1: the grey sky and its haze
     ],
+    alpha: 'sky',          // below 1 the game is laid over the other deck (generators.js, gl.js)
+  },
+  {
+    id: 'blunt_rotation', title: 'Blunt rotation', sub: 'the nine from Choose your character slumped on three couches in a graffitied basement, a joint going round them: puff, hold, breathe out (or cough), pass; the pitch fader zooms, the bass knob is half, normal or double time, the jog turns the camera; it moves to the tempo',
+    params: ['turn', 'stoned', 'colour'],
+    extra: [
+      { key: 'env', label: 'environment', type: 'float', min: 0, max: 1, default: 1 },          // everything but the characters, the joint and the smoke faded out to see-through
+      { key: 'hotbox', label: 'hotbox', type: 'float', min: 0, max: 1, default: 0.5 },          // how much of the smoke hangs in the room as haze
+      { key: 'follow', label: 'follow', type: 'float', min: 0, max: 1, default: 0 },          // the camera from the wide shot onto the one holding it
+      { key: 'dir', label: 'reverse', type: 'bool', default: false },          // passed the other way round
+    ],
+    alpha: 'env',          // below 1 the game is laid over the other deck (generators.js, gl.js)
   },
 ];
 

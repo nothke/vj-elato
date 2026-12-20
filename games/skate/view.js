@@ -39,10 +39,11 @@ function hill(s, d) {
 export async function createView({ THREE, scene, camera, renderer, load, ps1 }) {
   const [roadG, boardG, treesG, drumG, riderG] = await Promise.all(['road.glb', 'skate.glb', 'trees.glb', 'drum.glb', '../choose_character/fafs.glb'].map((f) => load(f).catch((e) => { console.error('skate: ' + f, e); return null; })));
 
-  // ---- the sky, the light
-  const sky = new THREE.Color(0xa9b8c4);
-  scene.background = sky;
-  scene.fog = new THREE.Fog(sky, 45, 210);
+  // ---- the sky, the light. The sky slider: at 1 a grey sky and the haze into it; below it the sky is
+  // cleared to see-through (the deck lays the game over the other one, gl.js) and the haze darkens
+  // with it, to black at 0, so the far road fades out rather than ending
+  const SKY = new THREE.Color(0xa9b8c4), sky = new THREE.Color();
+  scene.fog = new THREE.Fog(SKY.clone(), 45, 210);
   const hemi = new THREE.HemisphereLight(0xdfe8ff, 0x4a5a32, 1.5); scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff1d8, 1.6); scene.add(sun); scene.add(sun.target);
 
@@ -279,9 +280,9 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
     hc.fillStyle = '#000'; hc.fillText(str, x + 1.5, y + 1.5);
     hc.fillStyle = col; hc.fillText(str, x, y);
   }
-  function drawHud(s, aspect, manual) {
+  function drawHud(s, aspect, manual, name) {
     const H = 180, W = Math.round(H * aspect), kmh = Math.round(s.v * 3.6), km = (s.s / 1000).toFixed(1);
-    const k = [W, kmh, km, manual].join();
+    const k = [W, kmh, km, manual, name].join();
     if (k === hudKey) return;
     hudKey = k;
     if (hud.width !== W || hud.height !== H) { hud.width = W; hud.height = H; }
@@ -290,13 +291,108 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
     text('KM/H', 12 + hc.measureText(String(kmh)).width, H - 14, 8, '#ffffff');
     text(km + ' KM', 10, H - 40, 8, '#ffffff');
     text(manual ? 'MANUAL' : 'AUTO', W - 10, H - 14, 9, manual ? '#ff7a4a' : '#9fe0ff', 'right');
+    if (name) text('CAM ' + name, 10, 18, 9, '#ffffff');
     hudTex.needsUpdate = true;
+  }
+
+  // ---- the cameras. Each puts the camera somewhere from the state alone (so both stages agree) and
+  // says what it looks at; angle (and the jog) turns it round that, 0 behind, 180 in front.
+  //   chase         behind and above on the road, following its bends
+  //   filmer        a filmer on a board just behind, low, wide and a little shaky, as in a skate video
+  //   lead          in front on the road, rolling ahead and looking back
+  //   side          alongside, level with the skater, a tracking shot
+  //   board         down at the wheels, on the board and the feet
+  //   face          close on the face, wherever the head turns
+  //   first person  from the eyes, down the road (the head hidden); angle turns the look
+  //   trackside     on tripods along the verge, the skater rolling up and past, the lens zoomed to keep
+  //                 it framed, then a cut to the next one down the road, each side in turn
+  //   aerial        straight down from high above
+  //   drone         high up ahead, swinging slowly from side to side
+  //   orbit         circling round the skater
+  //   auto          cuts between them, every four bars (eight seconds until a tempo is known)
+  const VIEWS = ['CHASE', 'FILMER', 'LEAD', 'SIDE', 'BOARD', 'FACE', 'FIRST PERSON', 'TRACKSIDE', 'AERIAL', 'DRONE', 'ORBIT'];
+  const AUTO = [0, 7, 4, 3, 5, 2, 8, 1, 6, 9, 10, 7, 5, 1];          // the auto camera's order
+  const POST = 70;          // the trackside tripods' spacing
+  const head = () => rig.bones[sane('spine.006')];
+  const hq = new THREE.Quaternion(), hFront = new THREE.Vector3(), hUp = new THREE.Vector3(), face = new THREE.Vector3(), tgt = new THREE.Vector3();
+  let shown = -1, shownAt = -10, clock = 0;
+  // the camera at dist from the target, turned th from the world's +z (th = the board's heading: behind)
+  function around(target, th, dist, y) { cam.set(target.x - sin(th) * dist, y, target.z - cos(th) * dist); }
+  // the camera turned by yaw round a point on the ground (the road-following views)
+  function swing(cx, cz, yaw) {
+    if (!yaw) return;
+    const dx = cam.x - cx, dz = cam.z - cz, cy = cos(yaw), sy = sin(yaw);
+    cam.x = cx + dx * cy + dz * sy; cam.z = cz - dx * sy + dz * cy;
+  }
+  function lens(fov, near) {
+    if (Math.abs(camera.fov - fov) > 1e-3 || Math.abs(camera.near - near) > 1e-4) { camera.fov = fov; camera.near = near; camera.updateProjectionMatrix(); }
+  }
+  function shoot(s, p, view) {
+    const c = p.genC ?? 0.4, z = 0.6 + 0.9 * c;          // the camera slider: nearer or further, in every view
+    const yaw = ((p.g_angle ?? 0) * Math.PI) / 180 + (s.camYaw || 0), h = heading(s.s) + s.psi;
+    const facing = 1 - Math.min(1, Math.abs(Math.atan2(sin(yaw), cos(yaw))));          // 1 behind, 0 from the side round to the front
+    let fov = 60, near = 0.1, roll = 0;
+    look.set(pos.x, pos.y + 0.9, pos.z);
+    if (view === 0) {          // chase
+      const back = (3.2 + 5 * c + 0.12 * s.v) * (0.8 + 0.2 * z), up = 1.4 + 2.4 * c;
+      at(s.s - back, s.camD * 0.85, cam, up); swing(pos.x, pos.z, yaw);
+      at(s.s + 3 + 0.3 * s.v, s.d * 0.6 + s.camD * 0.4, ahead, 0.9);
+      look.lerp(ahead, 0.55 * facing); look.y = pos.y + 0.9 + (ahead.y - pos.y) * 0.4 * facing;
+      roll = -0.08 * s.lean;
+    } else if (view === 1) {          // filmer
+      at(s.s - 1.6 * z, s.d + 0.5 * z, cam, 0.5 + 0.05 * sin(s.t * 2.3)); swing(pos.x, pos.z, yaw);
+      cam.x += 0.04 * sin(s.t * 3.1 + 1); cam.y += 0.03 * sin(s.t * 4.7); cam.z += 0.04 * sin(s.t * 2.7);
+      look.y = pos.y + 0.8; fov = 88; near = 0.05; roll = -0.12 * s.lean + 0.03 * sin(s.t * 1.7);
+    } else if (view === 2) {          // lead
+      at(s.s + 3.2 * z + 0.1 * s.v, s.camD * 0.85, cam, 1.1 + 0.5 * c); swing(pos.x, pos.z, yaw);
+      look.y = pos.y + 0.85; fov = 55; roll = 0.05 * s.lean;
+    } else if (view === 3) {          // side: from the middle of the road's side, so the skater is between the camera and the verge
+      at(s.s + 0.4, s.camD - 3.6 * z, cam, 0.95); swing(pos.x, pos.z, yaw);
+      at(s.s + 1.2, s.d, look, 0.8); fov = 55;
+    } else if (view === 4) {          // board: from its front, off the toe side
+      skater.localToWorld(tgt.set(0, 0.12, 0.05));
+      around(tgt, h + 2.3 + yaw, 1.05 * z, pos.y + 0.16);
+      look.copy(tgt); fov = 50; near = 0.03;
+    } else if ((view === 5 || view === 6) && head()) {          // face, first person: from the head bone
+      const hb = head();
+      hb.bone.getWorldQuaternion(hq).multiply(hb.Wi);          // the rig's axes as the head carries them now
+      hFront.set(0, 0, 1).applyQuaternion(hq); hUp.set(0, 1, 0).applyQuaternion(hq);
+      hb.bone.getWorldPosition(face).addScaledVector(hUp, 0.1).addScaledVector(hFront, 0.04);
+      if (view === 5) {
+        const th = Math.atan2(-hFront.x, -hFront.z) + yaw;          // in front of the face
+        around(face, th, 0.75 * z, face.y + 0.04);
+        look.copy(face); fov = 45; near = 0.03;
+      } else {
+        cam.copy(face).addScaledVector(hFront, 0.1).addScaledVector(hUp, 0.02);
+        const th = h + yaw, dy = height(s.s + 10) - height(s.s);
+        look.set(cam.x + sin(th) * 10, cam.y + dy - 1.2, cam.z + cos(th) * 10);
+        fov = 85; near = 0.05; roll = -0.6 * s.lean;
+      }
+    } else if (view === 7) {          // trackside
+      const k = Math.floor((s.s + 22) / POST), side = k % 2 ? 1 : -1;
+      at(k * POST + 26, side > 0 ? 8.2 : -7.4, cam, 1.55 + 0.16);
+      const dist = cam.distanceTo(look);
+      fov = Math.min(60, Math.max(9, (2 * Math.atan(2.2 / dist) * 180) / Math.PI));
+    } else if (view === 8) {          // aerial
+      cam.set(pos.x - sin(h) * 2, pos.y + 10 * z, pos.z - cos(h) * 2); swing(pos.x, pos.z, yaw);
+      look.y = pos.y; fov = 50;
+    } else if (view === 9) {          // drone
+      around(pos, h + Math.PI * 0.82 + 0.7 * sin(s.t * 0.11) + yaw, 10 * z, pos.y + 4.5 * z + 1.2 * sin(s.t * 0.07));
+      look.y = pos.y + 1;
+    } else {          // orbit (and face or first person without a rig)
+      around(pos, h + s.t * 0.35 + yaw, 3.6 * z, pos.y + 1.3 + 0.4 * sin(s.t * 0.21));
+      look.y = pos.y + 0.85;
+    }
+    lens(fov, near);
+    camera.position.copy(cam);
+    camera.lookAt(look);
+    if (roll) camera.rotateZ(roll);
   }
 
   // ---- every frame
   const pos = new THREE.Vector3(), ahead = new THREE.Vector3(), cam = new THREE.Vector3(), look = new THREE.Vector3();
   function update(s, dt, p) {
-    s = s || { t: 0, s: 0, d: 2.6, psi: 0, v: 7, lean: 0, leanVel: 0, roll: 0, camD: 2.6, camYaw: 0, scrape: -10 };
+    s = s || { t: 0, s: 0, d: 2.6, psi: 0, v: 7, lean: 0, leanVel: 0, roll: 0, camD: 2.6, camYaw: 0, scrape: -10, cut: 0 };
     const kc = Math.floor(s.s / L);
     if (anchor === null || Math.abs(kc - anchor) > REANCHOR) reanchor(kc);
     // the pool: every piece from BEHIND back to the rest ahead laid, the ones fallen out of it taken
@@ -318,26 +414,27 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
     skater.rotation.set(Math.atan(-slope), heading(s.s) + s.psi, 0);
     lean.rotation.z = s.lean;
     const jolt = Math.max(0, 1 - (s.t - s.scrape) / 0.8);
+    let view = Math.round(p.g_view ?? 0);
+    if (!(view >= 0 && view < VIEWS.length)) view = AUTO[(((s.cut || 0) % AUTO.length) + AUTO.length) % AUTO.length];
+    const hb = head();
+    if (hb) hb.bone.scale.setScalar(view === 6 ? 0.001 : 1);          // first person: the head out of the way
     pose(s.lean, s.leanVel, s.t, s.v, jolt);
+    skater.updateMatrixWorld(true);
 
-    // the camera: behind on the road, sliding across after the skater, a little higher and further
-    // the further the camera slider; the jog takes it round
-    const c = p.genC ?? 0.4, back = 3.2 + 5 * c + 0.12 * s.v, up = 1.4 + 2.4 * c;
-    at(s.s - back, s.camD * 0.85, cam, up);
-    if (s.camYaw) {
-      const dx = cam.x - pos.x, dz = cam.z - pos.z, cy = cos(s.camYaw), sy = sin(s.camYaw);
-      cam.x = pos.x + dx * cy + dz * sy; cam.z = pos.z - dx * sy + dz * cy;
-    }
-    at(s.s + 3 + 0.3 * s.v, s.d * 0.6 + s.camD * 0.4, ahead, 0.9);
-    look.copy(pos).lerp(ahead, 0.55 * (1 - Math.min(1, Math.abs(s.camYaw)))); look.y = pos.y + 0.9 + (ahead.y - pos.y) * 0.4;
-    camera.position.copy(cam);
-    camera.lookAt(look);
-    camera.rotateZ(-0.08 * s.lean);
+    // the sky
+    const skyK = Math.min(1, Math.max(0, p.g_sky ?? 0));
+    sky.copy(SKY).multiplyScalar(skyK); scene.fog.color.copy(sky);
+    if (skyK >= 1) scene.background = sky;
+    else { scene.background = null; renderer.setClearColor(SKY, skyK); }          // the grey coming up over the other deck as the slider goes to 1
+
+    shoot(s, p, view);
     sun.position.set(pos.x + 30, pos.y + 60, pos.z + 20); sun.target.position.copy(pos);
-    // the lettering, sized to the view
+    // the lettering, sized to the view; the camera's name for two seconds after it changes
+    clock += dt;
+    if (view !== shown) { shown = view; shownAt = clock; }
     const h = 2 * Math.tan((camera.fov * Math.PI) / 360);
     hudMesh.scale.set(h * camera.aspect, h, 1);
-    drawHud(s, camera.aspect, !!p.g_manual);
+    drawHud(s, camera.aspect, !!p.g_manual, clock - shownAt < 2 ? VIEWS[view] : '');
   }
   function dispose() { hudTex.dispose(); skirt.dispose(); }
   return { update, dispose };
