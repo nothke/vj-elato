@@ -43,7 +43,7 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
   // ---- the sky, the light. The sky slider: at 1 a grey sky and the haze into it; below it the sky is
   // cleared to see-through (the deck lays the game over the other one, gl.js) and the haze darkens
   // with it, to black at 0, so the far road fades out rather than ending
-  const SKY = new THREE.Color(0xa9b8c4), sky = new THREE.Color();
+  const SKY = new THREE.Color(0xa9b8c4), SNOWSKY = new THREE.Color(0xd8e0ea), skyNow = new THREE.Color(), sky = new THREE.Color();
   scene.fog = new THREE.Fog(SKY.clone(), 45, 210);
   const hemi = new THREE.HemisphereLight(0xdfe8ff, 0x4a5a32, 1.5); scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff1d8, 1.6); scene.add(sun); scene.add(sun.target);
@@ -192,12 +192,63 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
   // board's right) > body (shifted so the ankles sit over the deck) > fafs
   const skater = new THREE.Group(); skater.rotation.order = 'YXZ'; scene.add(skater);
   const lean = new THREE.Group(); skater.add(lean);
+  // ---- the snow slider: from the skate on a spring road to a snowboard on a snowed-in one. The
+  // textures go white on top of their PS1 shading (ps1.js), keeping enough of their light and dark
+  // to read as packed snow with the road's tracks in it: the verges' grass (anything green) all the
+  // way, the road most of the way, the trees and the drum frosted. The board grows into a snowboard,
+  // flatter and longer, riding sunk in the snow with its wheels under it; the stance a little wider.
+  // Snow falls round the camera.
+  const snowAmt = { value: 0 };
+  function snowy(m, k, green) {
+    if (!m || m.userData.snowy) return;
+    m.userData.snowy = true;
+    const prev = m.onBeforeCompile;
+    m.onBeforeCompile = (sh, r) => {
+      prev.call(m, sh, r);
+      sh.uniforms.snowAmt = snowAmt; sh.uniforms.snowK = { value: k }; sh.uniforms.snowG = { value: green };
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float snowAmt, snowK, snowG;')
+        .replace('diffuseColor *= sampledDiffuseColor;', `diffuseColor *= sampledDiffuseColor;
+    if (snowAmt > 0.0) {
+      float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+      float grassy = snowG * smoothstep(0.0, 0.06, diffuseColor.g - max(diffuseColor.b, diffuseColor.r * 0.9));
+      vec3 snowC = vec3(0.80, 0.84, 0.90) * (0.86 + 0.5 * (lum - 0.4));
+      diffuseColor.rgb = mix(diffuseColor.rgb, snowC, clamp(snowAmt * mix(snowK, 1.0, grassy), 0.0, 1.0));
+    }`);
+    };
+    m.customProgramCacheKey = () => 'ps1-snow';
+    m.needsUpdate = true;
+  }
+  snowy(roadMat, 0.82, 1);
+  for (const kd of kinds) snowy(kd.material, 0.5, 0);
+  if (drum) snowy(drum.material, 0.35, 0);
+  const FLAKES = 900, flakeBox = 36, flakeH = 18;
+  const flakeG = new THREE.BufferGeometry(), flakeP = new Float32Array(FLAKES * 3), flakeSeed = new Float32Array(FLAKES * 3);
+  { const r = mulberry32(99); for (let i = 0; i < FLAKES * 3; i++) flakeSeed[i] = r(); }
+  flakeG.setAttribute('position', new THREE.BufferAttribute(flakeP, 3));
+  const flakes = new THREE.Points(flakeG, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false }));
+  flakes.frustumCulled = false; flakes.visible = false; scene.add(flakes);
+  const wrapIn = (v, size) => ((v % size) + size) % size - size / 2;
+  function snowfall(t, k) {
+    flakes.visible = k > 0.02; flakes.material.opacity = Math.min(1, k * 1.4);
+    if (!flakes.visible) return;
+    const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
+    for (let i = 0; i < FLAKES; i++) {
+      const a = flakeSeed[i * 3], b = flakeSeed[i * 3 + 1], c = flakeSeed[i * 3 + 2], fall = t * (0.9 + 0.6 * c);
+      const x = a * flakeBox + 0.4 * sin(t * (0.5 + c) + b * 9), z = b * flakeBox + 0.4 * cos(t * (0.4 + a) + c * 9), y = c * flakeH - fall;
+      flakeP[i * 3] = cx + wrapIn(x - cx, flakeBox); flakeP[i * 3 + 1] = cy + wrapIn(y - cy, flakeH); flakeP[i * 3 + 2] = cz + wrapIn(z - cz, flakeBox);
+    }
+    flakeG.attributes.position.needsUpdate = true;
+  }
+  let snowNow = 0;
+
   // the board hangs from its tail (TAIL behind its middle), so an ollie's pop pitches it up about there
+  let board = null;
   const TAIL = 0.3, deck = new THREE.Group(); deck.position.z = -TAIL; lean.add(deck);
   if (boardG) {
     const b = boardG.scene;
     b.traverse((o) => { if (o.isMesh) o.position.set(0, 0, 0); });          // the file has it off to the side
-    b.position.set(0, 0.081, TAIL); deck.add(b);
+    b.position.set(0, 0.081, TAIL); deck.add(b); board = b;
   }
   const rider = new THREE.Group(); rider.position.y = DECK; rider.rotation.y = -Math.PI / 2; lean.add(rider);
   const body = new THREE.Group(); rider.add(body);
@@ -234,10 +285,13 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
   // its tail, nose high, the legs springing straight), the front foot dragging it level as the knees
   // come up to the chest at the top, then the legs reaching down for the landing and soaking it up.
   // Its board's height and pitch, how much more the knees bend (the front one more in the pop), and
-  // the arms thrown up.
-  const ol = { h: 0, pitch: 0, knee: 0, front: 0, arms: 0, back: 0 };
-  function ollie(u) {
-    ol.h = ol.pitch = ol.knee = ol.front = ol.arms = ol.back = 0;
+  // the arms thrown up. A kickflip (flip) is the same with the front foot flicked out off the nose on
+  // the way up, the board spinning a whole turn round its length under the feet (the heel edge going
+  // down first, as it does for a regular rider), the feet held up out of its way (gap) until they
+  // catch it level at the top and ride it down.
+  const ol = { h: 0, pitch: 0, knee: 0, front: 0, arms: 0, back: 0, spin: 0, gap: 0, kick: 0 };
+  function ollie(u, flip) {
+    ol.h = ol.pitch = ol.knee = ol.front = ol.arms = ol.back = ol.spin = ol.gap = ol.kick = 0;
     if (!(u >= 0 && u < OLLIE.end)) return ol;
     const a = u - OLLIE.pop, air = OLLIE.land - OLLIE.pop;
     if (a < 0) { const c = smooth(u / OLLIE.pop); ol.knee = 0.45 * c; ol.back = 0.25 * c; ol.arms = -0.25 * c; return ol; }
@@ -249,6 +303,14 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
       ol.front = 0.35 * Math.max(0, -ol.pitch) / 0.5;
       ol.arms = 0.55 * sin(Math.PI * f);
       ol.back = 0.15 * sin(Math.PI * f);
+      if (flip) {
+        const w = (x) => Math.min(1, Math.max(0, x));
+        ol.spin = -TAU * smooth((a - 0.06) / 0.3);
+        ol.gap = 0.14 * sin(Math.PI * w((a - 0.03) / 0.4));
+        ol.kick = sin(Math.PI * w((a - 0.02) / 0.2));
+        ol.pitch *= 0.7;
+        ol.arms += 0.2 * ol.kick;
+      }
     } else {
       const l = (u - OLLIE.land) / (OLLIE.end - OLLIE.land);
       ol.knee = 0.5 * sin(Math.PI * l); ol.back = 0.2 * sin(Math.PI * l); ol.arms = -0.2 * sin(Math.PI * l);
@@ -263,10 +325,12 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
     // the legs: knees bent over the toes, feet a little over shoulder width along the board; deeper
     // the harder it leans and the faster it goes
     const knee = 0.62 + 0.3 * toe + 0.4 * heel + 0.2 * tuck + 0.03 * wob(0.7, 0) + o.knee;
-    for (const [side, k] of [['.L', Math.min(1.3, knee + o.front)], ['.R', Math.min(1.3, knee)]]) {
+    for (const [side, k] of [['.L', Math.min(1.3, Math.max(0.1, knee + o.front - 0.7 * o.kick))], ['.R', Math.min(1.3, knee)]]) {
       turn('thigh' + side, -k); turn('shin' + side, 1.9 * k); turn('foot' + side, -0.9 * k);
     }
-    turn('thigh.L', 0, 0.2, 0.19); turn('thigh.R', 0, -0.05, -0.19);          // spread, the front knee turned to the nose
+    const spread = 0.19 + 0.08 * snowNow;          // a snowboard's stance a little wider
+    turn('thigh.L', 0, 0.2, spread); turn('thigh.R', 0, -0.05, -spread);          // spread, the front knee turned to the nose
+    if (o.kick) turn('thigh.L', -0.35 * o.kick, 0, 0.35 * o.kick);          // the kickflip's flick: the front foot out forward off the nose
     turn('thigh.L', 0.25 * toe - 0.2 * heel); turn('thigh.R', 0.25 * toe - 0.2 * heel);
     // the hips and the back: bent forward, more on the heel side (sitting back, the chest over
     // the knees) and in a tuck; the shoulders opened to the nose
@@ -294,7 +358,7 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
       const a = fl.bone.getWorldPosition(va), b = fr.bone.getWorldPosition(vb);
       rider.worldToLocal(a); rider.worldToLocal(b);
       body.position.set(-(a.x + b.x) / 2, rig.ankleY - Math.min(a.y, b.y), -(a.z + b.z) / 2);
-      body.position.y += o.h + Math.max(0, -o.pitch) * 0.12;          // up with the board, and off its raised deck
+      body.position.y += o.h + Math.max(0, -o.pitch) * 0.12 + o.gap;          // up with the board, off its raised deck, over its flip
     }
   }
   const va = new THREE.Vector3(), vb = new THREE.Vector3();
@@ -428,7 +492,14 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
     at(s.s, s.d, pos);
     const slope = (height(s.s + 0.5) - height(s.s - 0.5));
     skater.position.copy(pos);
-    skater.position.y += 0.0025 * sin(s.roll * 9.3) + 0.0015 * sin(s.roll * 23.1);          // the grain of the tarmac
+    // the snow slider: the board from a skate to a snowboard, sunk in the snow up to its deck
+    snowNow = Math.min(1, Math.max(0, p.g_snow ?? 0));
+    const sn = snowNow, sz = 1 + 0.95 * sn;
+    if (board) { board.scale.set(1 + 0.3 * sn, 1 - 0.4 * sn, sz); board.position.set(0, 0.081 * (1 - sn), TAIL * sz); }
+    deck.position.z = -TAIL * sz;
+    rider.position.y = DECK + (0.022 - DECK) * sn;
+    snowAmt.value = sn;
+    skater.position.y += (1 - 0.8 * sn) * (0.0025 * sin(s.roll * 9.3) + 0.0015 * sin(s.roll * 23.1));          // the grain of the tarmac
     skater.rotation.set(Math.atan(-slope), heading(s.s) + s.psi, 0);
     lean.rotation.z = s.lean;
     const jolt = Math.max(0, 1 - (s.t - s.scrape) / 0.8);
@@ -437,24 +508,28 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
     const hb = head();
     if (hb) hb.bone.scale.setScalar(view === 6 ? 0.001 : 1);          // first person: the head out of the way
     // the ollie: the board up and pitched about its tail
-    ollie(s.t - (s.ollie ?? -10));
+    ollie(s.t - (s.ollie ?? -10), !!s.flip);
     deck.position.y = ol.h; deck.rotation.x = ol.pitch;
+    if (board) board.rotation.z = ol.spin;
     pose(s.lean, s.leanVel, s.t, s.v, jolt);
     skater.updateMatrixWorld(true);
 
     // the sky
     const skyK = Math.min(1, Math.max(0, p.g_sky ?? 0));
-    sky.copy(SKY).multiplyScalar(skyK); scene.fog.color.copy(sky);
+    skyNow.copy(SKY).lerp(SNOWSKY, snowNow);
+    sky.copy(skyNow).multiplyScalar(skyK); scene.fog.color.copy(sky);
     if (skyK >= 1) scene.background = sky;
-    else { scene.background = null; renderer.setClearColor(SKY, skyK); }          // the grey coming up over the other deck as the slider goes to 1
+    else { scene.background = null; renderer.setClearColor(skyNow, skyK); }
+    hemi.groundColor.setRGB(0.29 + 0.5 * snowNow, 0.35 + 0.45 * snowNow, 0.2 + 0.65 * snowNow);          // the light off the ground: grass, then snow          // the grey coming up over the other deck as the slider goes to 1
 
     shoot(s, p, view);
+    snowfall(s.t, snowNow);
     sun.position.set(pos.x + 30, pos.y + 60, pos.z + 20); sun.target.position.copy(pos);
     // the lettering, sized to the view; the camera's name for two seconds after it changes
     clock += dt;
     if (view !== shown) { shown = view; shownAt = clock; }
     drawHud(s, p, !!p.g_manual, clock - shownAt < 2 ? VIEWS[view] : '');
   }
-  function dispose() { hud.dispose(); skirt.dispose(); }
+  function dispose() { flakeG.dispose(); flakes.material.dispose(); hud.dispose(); skirt.dispose(); }
   return { update, dispose };
 }

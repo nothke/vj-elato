@@ -18,7 +18,9 @@
 //   jog                   the camera round the skater, coming back behind after a while
 // Ollies: the ollie switch pops one each time it is flipped, either way; the ollies slider pops them
 // by themselves, on the bar (each bar by its chance; every four seconds until a tempo is known), timed
-// so the tail snaps on the bar line. The state keeps when the last began (ollie); the view draws it
+// so the tail snaps on the bar line. A kickflip is an ollie with the board flicked round its length
+// on the way up: the kickflip switch pops one, and kickflips is the share of the slider's that are.
+// The state keeps when the last began (ollie) and whether it flips (flip); the view draws it
 // from that alone (OLLIE: the crouch, the pop, the flight, the landing). In the air the board does
 // not grip: it turns on only by the spin it took off with, a little less than it carved.
 // The view itself (chase, trackside, first person ...) is the view's: the sim keeps only what it
@@ -60,7 +62,7 @@ const hash = (n) => { let x = Math.imul(n | 0, 0x9e3779b1); x ^= x >>> 15; x = M
 export function createSim() {
   let s;
   function restart() {
-    s = { t: 0, s: 0, d: LANE, psi: 0, v: 7, lean: 0, leanVel: 0, roll: 0, camD: LANE, camYaw: 0, jogIdle: 10, scrape: -10, carveT: 0, cut: 0, ollie: -10, olSwitch: null, olBar: null };
+    s = { t: 0, s: 0, d: LANE, psi: 0, v: 7, lean: 0, leanVel: 0, roll: 0, camD: LANE, camYaw: 0, jogIdle: 10, scrape: -10, carveT: 0, cut: 0, ollie: -10, flip: false, olSwitch: null, kfSwitch: null, olBar: null };
   }
   restart();
 
@@ -77,11 +79,13 @@ export function createSim() {
     const v = s.v, kRoad = curve(s.s);
     // an ollie: by the switch, or by itself on the bar
     const sw = !!params.g_ollie, free = s.t - s.ollie > OLLIE.end;
-    if (s.olSwitch !== null && sw !== s.olSwitch && free) s.ollie = s.t;
-    s.olSwitch = sw;
+    const kf = !!params.g_kickflip;
+    if (s.olSwitch !== null && sw !== s.olSwitch && free) { s.ollie = s.t; s.flip = false; }
+    else if (s.kfSwitch !== null && kf !== s.kfSwitch && free) { s.ollie = s.t; s.flip = true; }
+    s.olSwitch = sw; s.kfSwitch = kf;
     const chance = params.g_ollies ?? 0.3, beat = input.tempo && input.tempo.beat, bpm = (input.tempo && input.tempo.bpm) || 120;
     const bar = beat != null ? Math.floor((beat + OLLIE.pop * bpm / 60) / 4) : Math.floor(s.t / 4);
-    if (s.olBar !== null && bar !== s.olBar && chance > 0 && hash(bar) < chance && s.t - s.ollie > OLLIE.end) s.ollie = s.t;
+    if (s.olBar !== null && bar !== s.olBar && chance > 0 && hash(bar) < chance && s.t - s.ollie > OLLIE.end) { s.ollie = s.t; s.flip = hash(bar * 7 + 3) < (params.g_kickflips ?? 0.4); }
     s.olBar = bar;
     const ou = s.t - s.ollie, air = ou > OLLIE.pop && ou < OLLIE.land;
 
@@ -125,6 +129,6 @@ export function createSim() {
     else { s.jogIdle += dt; if (s.jogIdle > 3) s.camYaw *= 1 - ease(dt, 0.8); }
     s.cut = beat != null ? Math.floor(beat / 16) : Math.floor(s.t / 8);
   }
-  const state = () => ({ t: s.t, s: s.s, d: s.d, psi: s.psi, v: s.v, lean: s.lean, leanVel: s.leanVel, roll: s.roll, camD: s.camD, camYaw: s.camYaw, scrape: s.scrape, cut: s.cut, ollie: s.ollie });
+  const state = () => ({ t: s.t, s: s.s, d: s.d, psi: s.psi, v: s.v, lean: s.lean, leanVel: s.leanVel, roll: s.roll, camD: s.camD, camYaw: s.camYaw, scrape: s.scrape, cut: s.cut, ollie: s.ollie, flip: s.flip });
   return { step, state, restart };
 }

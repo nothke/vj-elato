@@ -45,12 +45,15 @@ export const GAMES = [
     alpha: 'env',          // below 1 the game is laid over the other deck (generators.js, gl.js)
   },
   {
-    id: 'skate', title: 'Downhill', sub: 'a skater rolling down an endless bending road, leaning into the turns; it steers itself, or in manual the mid knob is the lean; the pitch fader tucks or drags, the jog turns the camera; it ollies on the bar by itself, or when the ollie switch is flipped; eleven camera views and an auto that cuts between them; the sky is see-through over the other deck',
+    id: 'skate', title: 'Downhill', sub: 'a skater rolling down an endless bending road, leaning into the turns; it steers itself, or in manual the mid knob is the lean; the pitch fader tucks or drags, the jog turns the camera; it ollies and kickflips on the bar by itself, or when their switches are flipped; eleven camera views and an auto that cuts between them; the sky is see-through over the other deck; the snow slider turns it into a snowboard on a snowed-in road',
     params: ['speed', 'carve', 'camera'],
     extra: [
       { key: 'manual', label: 'manual', type: 'bool', default: false },          // off: it steers itself; on: the mid knob leans it
+      { key: 'snow', label: 'snow', type: 'float', min: 0, max: 1, default: 0 },          // from a skate on a spring road to a snowboard on a snowed-in one, snow falling
       { key: 'ollie', label: 'ollie!', type: 'bool', default: false },          // each flip, either way, pops an ollie
       { key: 'ollies', label: 'ollies', type: 'float', min: 0, max: 1, default: 0.3 },          // ollies by themselves, on the bar: the chance of one each bar
+      { key: 'kickflip', label: 'kickflip!', type: 'bool', default: false },          // each flip, either way, pops a kickflip
+      { key: 'kickflips', label: 'kickflips', type: 'float', min: 0, max: 1, default: 0.4 },          // of the ollies it does by itself, the share that are kickflips
       // where the camera is (view.js); auto cuts between them every four bars
       { key: 'view', label: 'view', type: 'long', values: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], labels: ['chase', 'filmer', 'lead', 'side', 'board', 'face', 'first person', 'trackside', 'aerial', 'drone', 'orbit', 'auto'], default: 0 },
       { key: 'angle', label: 'angle', type: 'float', min: -180, max: 180, default: 0 },          // the camera round what it looks at: 0 behind, 180 in front (first person: where it looks)
