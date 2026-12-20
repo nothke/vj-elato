@@ -41,6 +41,13 @@ export const GAMES = [
     ],
     alpha: 'env',          // below 1 the game is laid over the other deck (generators.js, gl.js)
   },
+  {
+    id: 'skate', title: 'Downhill', sub: 'a skater rolling down an endless bending road, leaning into the turns; it steers itself, or in manual the mid knob is the lean; the pitch fader tucks or drags, the jog turns the camera',
+    params: ['speed', 'carve', 'camera'],
+    extra: [
+      { key: 'manual', label: 'manual', type: 'bool', default: false },          // off: it steers itself; on: the mid knob leans it
+    ],
+  },
 ];
 
 // the look, under every game's own settings
