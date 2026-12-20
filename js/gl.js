@@ -32,6 +32,7 @@ const DECK_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv; out vec4 o;
 uniform sampler2D tex;
+uniform float srcAlpha;       // 1: the picture's own alpha is the deck's (a see-through game), 0: opaque
 uniform sampler2D otherTex;   // the other deck as it was last drawn, its own effects on it: what the cross effects read
 uniform vec2 texSize, outSize;
 uniform float fitCover, zoom, saturate, contrast, brightness, time;
@@ -296,6 +297,7 @@ void main() {
     t -= glassG * vec2(1.0 / ta, 1.0) * 0.22 * glass;
   }
   vec4 c = sampleTex(t);
+  float srcA = c.a;
   float lineMask = 1.0;
   if (lumalines > 0.0) {            // ridge lines, front to back: the first line this pixel sits on is drawn, anything under a ridge is hidden
     float n = mix(90.0, 24.0, lumalines), h = 1.0 / n, amp = 3.5 * h;
@@ -525,7 +527,7 @@ void main() {
     float lo = luma(oth.rgb) * oth.a, level = abs(crossKey) * 0.9;
     keep = smoothstep(level - 0.1, level + 0.1, crossKey > 0.0 ? lo : 1.0 - lo);
   }
-  o = vec4(clamp(col, 0.0, 1.0), keep);
+  o = vec4(clamp(col, 0.0, 1.0), keep * mix(1.0, srcA, srcAlpha));
 }`;
 
 // Transition mosh: a deck's picture stops being renewed and is carried along by the OTHER deck's
@@ -605,6 +607,7 @@ uniform float fbTilt;       // the loop's camera turned sideways: one side of th
 uniform float fbBlur;       // softening inside the loop, in output pixels (x3); it compounds every pass
 uniform vec2 fbCentre;      // the vanishing point, as an offset from the middle of the picture
 uniform int blend;
+uniform int aOver;          // 1: A is laid over B (A a see-through game, keyed), not under it
 uniform vec2 outSize;
 
 vec4 prevAt(vec2 t) {
@@ -635,6 +638,7 @@ void main() {
   vec4 b = texture(texB, vUv); b.a *= wB;
   vec3 col = a.rgb * a.a * (1.0 - b.a) + mix(b.rgb, blendFn(a.rgb, b.rgb), a.a) * b.a;   // premultiplied
   float al = a.a + b.a * (1.0 - a.a);
+  if (aOver == 1) { col = b.rgb * b.a * (1.0 - a.a) + a.rgb * a.a; al = b.a + a.a * (1.0 - b.a); }
 
   if (feedback > 0.0) {
     float ca = outSize.x / outSize.y;
@@ -1484,6 +1488,12 @@ void main() { float v = (1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross))) * vBri
     drawHud(t, hud);
     return t.t;
   }
+  // how far a deck is a see-through game: 0 opaque, up to 1 as its alpha slider goes from 1 to 0.9
+  function keyed(name, d) {
+    const def = d && d.active && d.gen && GEN_BY_ID[d.gen.id];
+    if (!def || !def.alpha) return 0;
+    return Math.min(1, Math.max(0, (1 - (d.params['g_' + def.alpha] ?? 1)) * 10));
+  }
   function drawDeck(name, params, has, time, gen) {
     let genTex = null;
     if (has && gen) {
@@ -1508,6 +1518,7 @@ void main() { float v = (1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross))) * vBri
     if (gen) gl.uniform2f(u.texSize, W, H); else gl.uniform2f(u.texSize, videoSize[name][0], videoSize[name][1]);
     gl.uniform2f(u.outSize, W, H);
     gl.uniform1f(u.fitCover, params.fit === 'cover' ? 1 : 0);
+    gl.uniform1f(u.srcAlpha, gen && GEN_BY_ID[gen.id] && GEN_BY_ID[gen.id].alpha ? 1 : 0);
     const cx = Math.min(0.45, params.cropX || 0), cy = Math.min(0.45, params.cropY || 0);
     const ta = gen ? W / H : (videoSize[name][0] * (1 - 2 * cx)) / (videoSize[name][1] * (1 - 2 * cy));
     gl.uniform1f(u.zoom, (params.zoom || 1) * rotateFill(params.rotate || 0, W / H, ta, params.fit === 'cover'));
@@ -1701,8 +1712,14 @@ void main() { float v = (1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross))) * vBri
     deckOut.B = moshOn.B && moshReady ? drawMosh('B', decks.B.params) : deckFbo.B.t;
 
     const [mA, mB] = crossfadeWeights(master.crossfade, decks.B.params.blend);
-    const wA = (decks.A.params.opacity ?? 1) * mA;
-    const wB = (decks.B.params.opacity ?? 1) * mB;
+    let wA = (decks.A.params.opacity ?? 1) * mA;
+    let wB = (decks.B.params.opacity ?? 1) * mB;
+    // a see-through game (keyed) lies over the other deck, which is then at its own opacity
+    // underneath, whatever the crossfader says: the crossfader fades the game in and out over it.
+    // From its alpha slider's 1 to 0.9 the other comes up, so nothing jumps.
+    const kA = keyed('A', decks.A), kB = keyed('B', decks.B);
+    if (kB > 0 && !kA) wA += ((decks.A.params.opacity ?? 1) - wA) * kB;
+    if (kA > 0 && !kB) wB += ((decks.B.params.opacity ?? 1) - wB) * kA;
     const prev = ping[pingIndex], next = ping[1 - pingIndex];
     gl.bindFramebuffer(gl.FRAMEBUFFER, next.fb);
     gl.viewport(0, 0, W, H);
@@ -1714,6 +1731,7 @@ void main() { float v = (1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross))) * vBri
     gl.uniform1f(u.wA, decks.A.active ? wA : 0);
     gl.uniform1f(u.wB, decks.B.active ? wB : 0);
     gl.uniform1i(u.blend, BLEND_INDEX[decks.B.params.blend] ?? 0);
+    gl.uniform1i(u.aOver, kA > 0 && !kB ? 1 : 0);
     gl.uniform1f(u.feedback, master.feedback || 0);
     gl.uniform1f(u.fbZoom, master.fbZoom || 1);
     gl.uniform1f(u.fbRotate, (master.fbRotate || 0) * Math.PI / 180);

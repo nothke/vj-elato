@@ -8,6 +8,9 @@
 //
 // three.js (vendor/three, MIT) is fetched when a game is first loaded, through the import map of
 // player.html and controller.html.
+//
+// The canvas has an alpha channel: a game that clears to transparent (choose_character's environment
+// slider) is see-through there, and the deck lays it over the other one (gl.js render).
 
 import { GAME_BY_ID, gameUrl } from './games.js';
 import { createPs1 } from './ps1.js';
@@ -29,7 +32,7 @@ export function createThreeView(gameId) {
   else {
     Promise.all([library(), import(gameUrl(gameId, 'view.js'))]).then(async ([{ THREE, GLTFLoader }, mod]) => {
       if (v.gone) return;
-      const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'high-performance' });
       renderer.setPixelRatio(1);
       const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, canvas.width / canvas.height, 0.1, 400);
       const ps1 = createPs1(THREE), loader = new GLTFLoader();

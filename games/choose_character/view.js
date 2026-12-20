@@ -4,8 +4,10 @@
 // They come without animations: their idles are made here from the state's time, a different
 // weird one each, by turning bones about the rig's own axes (x the character's left, y up, z its
 // front), so the same few lines work on every bone whatever its roll.
-// The style knob gives one another's idle (state.styles); the face knob takes the camera in to the
-// head as it moves.
+// The style knob gives one another's idle (state.styles); the face knob takes the camera in until
+// the nose fills the screen, following it as the head moves; angle turns them on their pedestals.
+// The environment slider fades everything but the characters out to see-through: the canvas has
+// alpha, so on a deck the game is laid over the other one (gl.js).
 // Over it all, the select screen's lettering: a canvas on a plane in front of the camera.
 
 import { COUNT } from './sim.js';
@@ -32,7 +34,11 @@ const TAU = Math.PI * 2, sin = Math.sin, cos = Math.cos;
 const wave = (t, f, ph = 0) => sin(TAU * (f * t + ph));
 const smooth = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
 
-export async function createView({ THREE, scene, camera, load, ps1 }) {
+export async function createView({ THREE, scene, camera, renderer, load, ps1 }) {
+  // everything but the characters, faded by the environment slider: always transparent, so a change
+  // of opacity needs no new shader
+  const envMeshes = [];
+  const envMat = (opts) => ps1.material({ transparent: true, ...opts });
   // ---- the stage: a checker floor, cut fine for the texture warp, fog into the dark
   const cv = document.createElement('canvas'); cv.width = cv.height = 32;
   const c = cv.getContext('2d');
@@ -40,23 +46,23 @@ export async function createView({ THREE, scene, camera, load, ps1 }) {
   c.fillStyle = '#4a3a6a'; c.fillRect(0, 0, 32, 1); c.fillRect(0, 0, 1, 32);
   const tiles = ps1.texture(new THREE.CanvasTexture(cv));
   tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping; tiles.repeat.set(14, 14); tiles.colorSpace = THREE.SRGBColorSpace;
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40, 30, 30), ps1.material({ map: tiles }));
-  floor.rotation.x = -Math.PI / 2; scene.add(floor);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40, 30, 30), envMat({ map: tiles }));
+  floor.rotation.x = -Math.PI / 2; scene.add(floor); envMeshes.push(floor);
   scene.fog = new THREE.Fog(0x120a20, 7, 22);
   const hemi = new THREE.HemisphereLight(0x8a7aff, 0x201028, 0.9); scene.add(hemi);
   const key = new THREE.PointLight(0xfff2d0, 30, 12, 1.5); scene.add(key);          // on the one in focus, from the camera's side
   const rim = new THREE.PointLight(0xff3fa0, 25, 10, 1.5); scene.add(rim);          // behind it, in the colour
   // pillars between them, a ring of tall ones further out, and stars that turn
-  const pillarG = new THREE.CylinderGeometry(0.25, 0.3, 5, 6), stone = ps1.material({ color: 0x5a4a78, flatShading: true });
+  const pillarG = new THREE.CylinderGeometry(0.25, 0.3, 5, 6), stone = envMat({ color: 0x5a4a78, flatShading: true });
   for (let i = 0; i < COUNT; i++) {
     const a = (i + 0.5) * STEP, p = new THREE.Mesh(pillarG, stone);
-    p.position.set(sin(a) * (RING + 1.2), 2.5, cos(a) * (RING + 1.2)); scene.add(p);
+    p.position.set(sin(a) * (RING + 1.2), 2.5, cos(a) * (RING + 1.2)); scene.add(p); envMeshes.push(p);
   }
-  const stars = new THREE.Group(), starG = new THREE.OctahedronGeometry(0.12, 0), starM = ps1.material({ basic: true, color: 0xffffff, fog: false });
+  const stars = new THREE.Group(), starG = new THREE.OctahedronGeometry(0.12, 0), starM = envMat({ basic: true, color: 0xffffff, fog: false });
   const place = mulberry32(5);
   for (let i = 0; i < 120; i++) {
     const a = place() * TAU, y = 2 + place() * 14, r = 16 + place() * 4, m = new THREE.Mesh(starG, starM);
-    m.position.set(sin(a) * r, y, cos(a) * r); m.scale.setScalar(0.5 + place() * 1.5); stars.add(m);
+    m.position.set(sin(a) * r, y, cos(a) * r); m.scale.setScalar(0.5 + place() * 1.5); stars.add(m); envMeshes.push(m);
   }
   scene.add(stars);
 
@@ -67,10 +73,10 @@ export async function createView({ THREE, scene, camera, load, ps1 }) {
   for (let i = 0; i < COUNT; i++) {
     const a = i * STEP, slot = new THREE.Group();
     slot.position.set(sin(a) * RING, 0, cos(a) * RING); slot.rotation.y = a + Math.PI;          // facing the middle
-    const ped = new THREE.Mesh(pedG, ps1.material({ color: new THREE.Color().setHSL(i / COUNT, 0.5, 0.35), flatShading: true }));
+    const ped = new THREE.Mesh(pedG, envMat({ color: new THREE.Color().setHSL(i / COUNT, 0.5, 0.35), flatShading: true }));
     ped.position.y = LIFT / 2; slot.add(ped);
     const beam = new THREE.Mesh(beamG, ps1.material({ basic: true, color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-    beam.renderOrder = 2; slot.add(beam);
+    beam.renderOrder = 2; slot.add(beam); envMeshes.push(ped, beam);
     scene.add(slot);
     slots.push({ slot, ped, beam });
   }
@@ -94,10 +100,34 @@ export async function createView({ THREE, scene, camera, load, ps1 }) {
         for (const m of [].concat(o.material)) if (!mats.includes(m)) { mats.push(m); m.userData.base = m.color.clone(); }
       }
     });
+    const head = bones[THREE.PropertyBinding.sanitizeNodeName('spine.006')];
     const body = new THREE.Group(); body.add(model); body.position.y = LIFT;
     slots[i].slot.add(body);
-    return { body, bones, all, mats, head: bones[THREE.PropertyBinding.sanitizeNodeName('spine.006')] };
+    return { body, bones, all, mats, head, nose: head ? findNose(model, head.bone) : null };
   });
+
+  // The tip of the nose, in the head bone's space: of the vertices that go mostly with the head, in
+  // the face's height and near the middle, the one furthest forward (the rig faces +z). Without a
+  // skinned head, a guess in front of the bone.
+  function findNose(model, headBone) {
+    const hp = headBone.getWorldPosition(new THREE.Vector3()), v = new THREE.Vector3();
+    let best = null, bz = -Infinity;
+    model.traverse((o) => {
+      if (!o.isSkinnedMesh) return;
+      const hi = o.skeleton.bones.indexOf(headBone), g = o.geometry.attributes;
+      if (hi < 0 || !g.skinIndex) return;
+      for (let k = 0; k < g.position.count; k++) {
+        const si = [g.skinIndex.getX(k), g.skinIndex.getY(k), g.skinIndex.getZ(k), g.skinIndex.getW(k)];
+        const sw = [g.skinWeight.getX(k), g.skinWeight.getY(k), g.skinWeight.getZ(k), g.skinWeight.getW(k)];
+        let wt = 0; for (let j = 0; j < 4; j++) if (si[j] === hi) wt += sw[j];
+        if (wt < 0.5) continue;
+        o.localToWorld(v.fromBufferAttribute(g.position, k));
+        if (v.y < hp.y + 0.03 || v.y > hp.y + 0.24 || Math.abs(v.x - hp.x) > 0.05) continue;
+        if (v.z > bz) { bz = v.z; best = v.clone(); }
+      }
+    });
+    return headBone.worldToLocal(best || hp.clone().add(new THREE.Vector3(0, 0.12, 0.1)));
+  }
 
   // a bone turned about the rig's axes (radians: x pitches forward (-) and back (+) a limb that hangs,
   // nods the head forward (+); y turns; z leans), on top of its earlier turns this frame and after
@@ -214,7 +244,7 @@ export async function createView({ THREE, scene, camera, load, ps1 }) {
   };
 
   const styleOf = (s, i) => (s.styles && s.styles[i] >= 0 ? s.styles[i] : i);          // an index into CHARS
-  function pose(ch, i, s, w) {
+  function pose(ch, i, s, w, angle) {
     for (const b of ch.all) { b.acc.identity(); b.used = false; }
     ch.body.position.set(0, LIFT, 0); ch.body.rotation.set(0, 0, 0); ch.body.scale.setScalar(1);
     const t = s.phase + i * 1.37;          // each its own place in its loop
@@ -223,6 +253,7 @@ export async function createView({ THREE, scene, camera, load, ps1 }) {
     // the one just picked jumps and spins
     const u = (s.t - s.picked) / 0.9;
     if (i === s.sel && u >= 0 && u < 1) { ch.body.position.y += 0.7 * sin(u * Math.PI); ch.body.rotation.y += TAU * smooth(u); }
+    ch.body.rotation.y += angle;          // the turntable
   }
 
   // ---- the lettering: a canvas the height of a few hundred lines, on a plane filling the view
@@ -231,7 +262,7 @@ export async function createView({ THREE, scene, camera, load, ps1 }) {
   hudTex.magFilter = hudTex.minFilter = THREE.NearestFilter; hudTex.generateMipmaps = false; hudTex.colorSpace = THREE.SRGBColorSpace;
   const hudMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: hudTex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
   hudMesh.renderOrder = 10; hudMesh.position.z = -1; hudMesh.frustumCulled = false;
-  camera.add(hudMesh); scene.add(camera);
+  camera.add(hudMesh); scene.add(camera); envMeshes.push(hudMesh);
   let hudKey = '';
   function text(str, x, y, size, col, align = 'left') {
     hc.font = `900 ${size}px "Arial Black", Impact, sans-serif`; hc.textAlign = align; hc.textBaseline = 'alphabetic';
@@ -274,14 +305,14 @@ export async function createView({ THREE, scene, camera, load, ps1 }) {
 
   // ---- every frame
   const look = new THREE.Vector3(), sky = new THREE.Color(), headAt = new THREE.Vector3(), hv = new THREE.Vector3();
-  // where the face is, between the two the camera is between: the head bone's top as it moves now
+  // where the nose is, between the two the camera is between, as the head moves now
   function faceAt(cam) {
     const i0 = Math.max(0, Math.min(COUNT - 1, Math.floor(cam))), i1 = Math.min(COUNT - 1, i0 + 1), f = Math.max(0, Math.min(1, cam - i0));
     headAt.set(0, 0, 0);
     for (const [i, wt] of [[i0, 1 - f], [i1, f]]) {
       const ch = chars[i], a = i * STEP;
-      if (ch && ch.head) { slots[i].slot.updateMatrixWorld(true); ch.head.bone.getWorldPosition(hv); hv.y += 0.12; }
-      else hv.set(sin(a) * RING, 1.75 + LIFT, cos(a) * RING);
+      if (ch && ch.head) { slots[i].slot.updateMatrixWorld(true); ch.head.bone.localToWorld(hv.copy(ch.nose)); }
+      else hv.set(sin(a) * RING, 1.72 + LIFT, cos(a) * RING);
       headAt.addScaledVector(hv, wt);
     }
     return headAt;
@@ -289,32 +320,41 @@ export async function createView({ THREE, scene, camera, load, ps1 }) {
   function update(s, dt, p) {
     s = s || { t: 0, phase: 0, sel: 4, cam: 4, camVel: 0, picked: -10, orbit: 0, zoom: 0, styles: null };
     const w = 0.3 + 1.4 * (p.genB ?? 0.5), hue = ((p.genC ?? 0.5) + 0.42) % 1;
-    sky.setHSL(hue, 0.55, 0.06); scene.background = sky; scene.fog.color.copy(sky);
+    const env = Math.min(1, Math.max(0, p.g_env ?? 1)), angle = ((p.g_angle ?? 0) * Math.PI) / 180;
+    sky.setHSL(hue, 0.55, 0.06); scene.fog.color.copy(sky);
+    // the environment: below 1 the sky is cleared to see-through and the rest fades with it
+    if (env >= 1) scene.background = sky;
+    else { scene.background = null; renderer.setClearColor(sky, env); }
+    for (const m of envMeshes) { m.visible = env > 0.004; m.material.opacity = env; }
     rim.color.setHSL(hue, 0.9, 0.55); hemi.color.setHSL(hue, 0.5, 0.6);
     stars.rotation.y = s.t * 0.02;
     chars.forEach((ch, i) => {
       const focus = Math.max(0, 1 - Math.abs(s.cam - i));
       const sl = slots[i];
-      sl.beam.material.opacity = 0.25 * focus * (0.85 + 0.15 * wave(s.t, 3));
+      sl.beam.material.opacity = env * 0.25 * focus * (0.85 + 0.15 * wave(s.t, 3));
       sl.beam.material.color.setHSL(hue, 0.6, 0.6);
       sl.ped.rotation.y = s.t * 0.5 * focus;
       if (!ch) return;
-      pose(ch, i, s, w);
+      pose(ch, i, s, w, angle);
       for (const m of ch.mats) m.color.copy(m.userData.base).multiplyScalar(0.35 + 0.65 * focus);
     });
     // the camera: in the ring's middle, looking out at the one in focus; swung out and rolled as it
-    // travels; the face knob takes it in to the head, following it (up a jump, along a float)
-    const a = s.cam * STEP, speed = Math.min(1.5, Math.abs(s.camVel)), face = smooth(p.g_face ?? 0);
+    // travels. The face knob takes it in, by the same share of the way at every step of the knob,
+    // from the whole body (3.1) to 5 cm off the nose, where the nose fills the picture; the look
+    // goes over from the chest to the nose in the first part of it and then follows the nose
+    // (up a jump, along a float). The pitch fader's zoom works on top.
+    const a = s.cam * STEP, speed = Math.min(1.5, Math.abs(s.camVel)), face = Math.min(1, Math.max(0, p.g_face ?? 0));
     const ox = sin(a) * RING, oz = cos(a) * RING;          // the one in focus (or between two)
     const o = a + Math.PI + s.orbit;
     look.set(ox, 1.1 + LIFT, oz);
-    let dist = 3.1 - 1.1 * s.zoom, camY = 1.35;
+    let dist = 3.1 * Math.pow(0.05 / 3.1, face) * Math.exp(-0.45 * s.zoom), camY = 1.35;
     if (face > 0) {
-      const hd = faceAt(s.cam);
-      look.lerp(hd, face);
-      dist += (0.75 - 0.3 * s.zoom - dist) * face; camY += (hd.y - 0.02 - camY) * face;
+      const nose = faceAt(s.cam), k = smooth(face * 1.6);
+      look.lerp(nose, k); camY += (nose.y - camY) * k;
     }
     dist += 1.2 * speed;
+    const near = Math.min(0.1, Math.max(0.003, dist * 0.25));
+    if (Math.abs(camera.near - near) > 1e-4) { camera.near = near; camera.updateProjectionMatrix(); }
     camera.position.set(look.x + sin(o) * dist, camY + 0.25 * speed, look.z + cos(o) * dist);
     camera.lookAt(look);
     camera.rotateZ(-0.12 * Math.max(-1.5, Math.min(1.5, s.camVel)));

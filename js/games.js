@@ -16,6 +16,8 @@
 //            ps1.material(...) and ps1.texture(...) make the rest. Everything that must agree on
 //            both stages (positions, animation times) comes from the state: dt is for decoration only,
 //            0 while paused. state is null until the controller's first message.
+//            The canvas has alpha: a game with `alpha` (the key of one of its `extra` sliders) below 1
+//            is laid over the other deck, which shows wherever the game drew nothing opaque.
 //
 // The deck's generator row has the game's own sliders (`params`, `extra` as in generators.js) and
 // the look's: lines, wobble, texture warp, dither.
@@ -31,8 +33,11 @@ export const GAMES = [
     extra: [
       // the style of the one in focus: own is its default; each keeps the one it was given
       { key: 'style', label: 'style', type: 'long', values: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], labels: ['own', 'owl', 'chicken', 'ghost', 'windmill', 'disco', 'noodle', 'glitch', 'balloon', 'spring'], default: 0 },
-      { key: 'face', label: 'face', type: 'float', min: 0, max: 1, default: 0 },          // the camera from the whole body in to the face
+      { key: 'face', label: 'face', type: 'float', min: 0, max: 1, default: 0 },          // the camera from the whole body in until the nose fills the screen
+      { key: 'angle', label: 'angle', type: 'float', min: -180, max: 180, default: 0 },          // the characters turned on their pedestals, a turntable
+      { key: 'env', label: 'environment', type: 'float', min: 0, max: 1, default: 1 },          // everything but the characters faded out to see-through
     ],
+    alpha: 'env',          // below 1 the game is laid over the other deck (generators.js, gl.js)
   },
 ];
 

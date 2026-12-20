@@ -56,11 +56,13 @@ vec3 hsv(float h, float s, float v) {
   return v * mix(vec3(1.0), k, s);
 }
 float tri(float t) { float f = fract(t); return f < 0.5 ? f * 4.0 - 1.0 : 3.0 - f * 4.0; }   // -1..1..-1
+float genOutA = 1.0;               // a generator that is see-through in places (a game, \`alpha\`) sets it in gen()
 `;
 const TAIL = `
 void main() {
   vec2 p = (vUv * 2.0 - 1.0) * vec2(size.x / size.y, 1.0);
-  o = vec4(clamp(gen(vUv, p), 0.0, 1.0), 1.0);
+  vec3 col = clamp(gen(vUv, p), 0.0, 1.0);
+  o = vec4(col, clamp(genOutA, 0.0, 1.0));
 }`;
 
 export const GENERATORS = [
@@ -736,12 +738,19 @@ GENERATORS.push({
 });
 // Games (games.js): a three.js scene on a canvas of its own (three-host.js), the game run in the
 // controller. Like MilkDrop the shader only shows that canvas, here pixel for pixel, unsmoothed:
-// the picture is a few hundred lines high, as on the console it imitates.
+// the picture is a few hundred lines high, as on the console it imitates. Its alpha goes through
+// too: a game with an `alpha` setting (the key of a slider, 1 opaque) below 1 is laid over the
+// other deck (gl.js render), which shows where the game is see-through.
 for (const g of GAMES) {
   GENERATORS.push({
-    id: 'game-' + g.id, game: g.id, title: g.title, sub: g.sub, params: g.params || [], uses: 'three',
+    id: 'game-' + g.id, game: g.id, title: g.title, sub: g.sub, params: g.params || [], uses: 'three', alpha: g.alpha,
     extra: [...(g.extra || []), ...PS1_EXTRA],
-    body: `vec3 gen(vec2 uv, vec2 p) { return hasImg > 0.5 ? texture(img, (floor(uv * imgSize) + 0.5) / imgSize).rgb : vec3(0.0); }`,
+    body: `vec3 gen(vec2 uv, vec2 p) {
+  if (hasImg < 0.5) return vec3(0.0);
+  vec4 t = texture(img, (floor(uv * imgSize) + 0.5) / imgSize);
+  genOutA = t.a;
+  return t.rgb;
+}`,
   });
 }
 GENERATORS.push(...ISF_GENERATORS);
