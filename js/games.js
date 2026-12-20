@@ -5,9 +5,10 @@
 //   sim.js   the game itself, run in the controller, where the MIDI arrives, and
 //            never importing three:
 //              export function createSim(params) -> { step(dt, input, params), state(), restart() }
-//            input: { stickX, stickY, throttle, jog }: the deck's mid knob and pitch fader (-1..1,
-//            0 centred; the pitch fader's + end, towards you, is +), its bass knob (0..1) and the
-//            jog wheel's ticks since the last step. params: the deck's (genA, genB, genC, g_<key>).
+//            input: { stickX, stickY, throttle, jog, tempo }: the deck's mid knob and pitch fader (-1..1,
+//            0 centred; the pitch fader's + end, towards you, is +), its bass knob (0..1), the
+//            jog wheel's ticks since the last step, and the music's tempo, { bpm, beat }: beat the
+//            beats since the tempo's beat (a float), null while no tempo is tapped or followed. params: the deck's (genA, genB, genC, g_<key>).
 //            state() is a small plain object, sent to the player and the preview 60 times a second.
 //   view.js  how the state looks, on every stage that shows the deck (the player and the preview):
 //              export async function createView({ THREE, scene, camera, renderer, load, ps1, base })
@@ -28,7 +29,7 @@ export const GAMES = [
     params: ['walk speed', 'camera height', 'colour'],
   },
   {
-    id: 'choose_character', title: 'Choose your character', sub: 'the intro of a PS1 game: nine characters in a ring, each with a weird idle; the first slider picks one and the camera swings to it, the pitch fader zooms, the bass knob is their tempo, the jog turns the camera',
+    id: 'choose_character', title: 'Choose your character', sub: 'the intro of a PS1 game: nine characters in a ring, each with a weird idle; the first slider picks one and the camera swings to it, the pitch fader zooms, the bass knob is half, normal or double time, the jog turns the camera; they move to the tempo',
     params: ['character', 'weirdness', 'colour'],
     extra: [
       // the style of the one in focus: own is its default; each keeps the one it was given
@@ -36,6 +37,7 @@ export const GAMES = [
       { key: 'face', label: 'face', type: 'float', min: 0, max: 1, default: 0 },          // the camera from the whole body in until the nose fills the screen
       { key: 'angle', label: 'angle', type: 'float', min: -180, max: 180, default: 0 },          // the characters turned on their pedestals, a turntable
       { key: 'env', label: 'environment', type: 'float', min: 0, max: 1, default: 1 },          // everything but the characters faded out to see-through
+      { key: 'dance', label: 'dance', type: 'float', min: 0, max: 1, default: 0 },          // all of them off their pedestals, side by side, dancing the same dance
     ],
     alpha: 'env',          // below 1 the game is laid over the other deck (generators.js, gl.js)
   },

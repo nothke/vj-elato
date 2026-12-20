@@ -2304,7 +2304,8 @@ function stepGames(dt) {
     }
     const k = games[d];
     if (!k.sim) continue;
-    const input = { ...k.input };
+    // the music's tempo: its BPM always, and where the beat is once one has been tapped, typed or followed
+    const input = { ...k.input, tempo: { bpm: state.master.bpm || 120, beat: state.master.beatAt > 0 ? beatsNow(state.master) : null } };
     k.input.jog = 0;
     let s;
     try {

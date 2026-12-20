@@ -6,6 +6,9 @@
 // front), so the same few lines work on every bone whatever its roll.
 // The style knob gives one another's idle (state.styles); the face knob takes the camera in until
 // the nose fills the screen, following it as the head moves; angle turns them on their pedestals.
+// The dance slider takes them off their pedestals into a line across the stage, all dancing the same
+// routine, the camera pulled back in front of them. Everything moves to the music: the state's phase
+// counts beats, and every move here is timed in them (a cycle of 1, 2, 4, 8 or 16).
 // The environment slider fades everything but the characters out to see-through: the canvas has
 // alpha, so on a deck the game is laid over the other one (gl.js).
 // Over it all, the select screen's lettering: a canvas on a plane in front of the camera.
@@ -25,6 +28,8 @@ const CHARS = [          // file, name, the idle, its style as the screen calls 
 ];
 const STATS = ['VIBE', 'SOUP', 'WOBBLE', 'MYSTERY', 'TAXES', 'DRIP', 'GRAVITY', 'LORE', 'ELBOWS', 'FORKS', 'DAMP', 'RIZZ'];
 const RING = 6, STEP = (Math.PI * 2) / COUNT, LIFT = 0.25;          // the ring's radius, the angle between two, the pedestal's height
+const LINE_GAP = 0.95, LINE_Z = -0.5;          // the dance: side by side across the middle, facing +z
+const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x));
 
 function mulberry32(a) {
   return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -92,7 +97,7 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
     model.traverse((o) => {
       if (o.isBone) {
         const W = o.getWorldQuaternion(new THREE.Quaternion());
-        const b = { bone: o, rest: o.quaternion.clone(), W, Wi: W.clone().invert(), acc: new THREE.Quaternion(), used: false };
+        const b = { bone: o, rest: o.quaternion.clone(), W, Wi: W.clone().invert(), acc: new THREE.Quaternion(), used: false, accA: new THREE.Quaternion(), usedA: false };
         all.push(b); bones[o.name] = b;
       }
       if (o.isMesh) {
@@ -102,8 +107,9 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
     });
     const head = bones[THREE.PropertyBinding.sanitizeNodeName('spine.006')];
     const body = new THREE.Group(); body.add(model); body.position.y = LIFT;
-    slots[i].slot.add(body);
-    return { body, bones, all, mats, head, nose: head ? findNose(model, head.bone) : null };
+    // the holder carries it between its pedestal and its place in the line (update)
+    const holder = new THREE.Group(); holder.add(body); scene.add(holder);
+    return { holder, body, bones, all, mats, head, nose: head ? findNose(model, head.bone) : null };
   });
 
   // The tip of the nose, in the head bone's space: of the vertices that go mostly with the head, in
@@ -146,40 +152,40 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
 
   // ---- the idles: t in beats of the tempo, w how weird (the second slider)
   const IDLES = {
-    // the head turns all the way round in jerks, a quarter at a time, and blinks the body with it
+    // the head turns all the way round in jerks, a quarter on every beat, and the body bobs with it
     owl(ch, t, w) {
       hang(ch); LR(ch, 'upper_arm', 0, 0, 0.05 * wave(t, 0.5));
-      const k = Math.floor(t / 1.2), f = smooth((t / 1.2 - k) * 4);
-      turn(ch, 'spine.006', 0.1 * wave(t, 0.4), (k + f) * (Math.PI / 2) * w, 0);
+      const k = Math.floor(t), f = smooth((t - k) * 4);
+      turn(ch, 'spine.006', 0.1 * wave(t, 0.5), (k + f) * (Math.PI / 2) * w, 0);
       turn(ch, 'spine.004', 0, 0, 0.15 * w * wave(t, 0.25));
-      ch.body.position.y += 0.03 * Math.abs(wave(t, 0.4));
+      ch.body.position.y += 0.03 * Math.abs(wave(t, 0.5));
     },
     // pecking, wings flapping, knees bent
     chicken(ch, t, w) {
       hang(ch, 0.6); crouch(ch, 0.35);
-      const flap = 0.5 + 0.5 * wave(t, 2.2);
+      const flap = 0.5 + 0.5 * wave(t, 2);          // twice a beat
       turn(ch, 'upper_arm.L', 0, 0, 0.6 * w * flap); turn(ch, 'upper_arm.R', 0, 0, -0.6 * w * flap);
       turn(ch, 'forearm.L', 0, 0, -1.3); turn(ch, 'forearm.R', 0, 0, 1.3);
-      const peck = Math.max(0, wave(t, 1.6)) ** 3;
-      turn(ch, 'spine.002', 0.5 * w * peck); turn(ch, 'spine.006', 0.6 * w * peck - 0.2, 0.3 * wave(t, 0.3));
+      const peck = Math.max(0, wave(t, 1, 0.25)) ** 3;          // down on the beat
+      turn(ch, 'spine.002', 0.5 * w * peck); turn(ch, 'spine.006', 0.6 * w * peck - 0.2, 0.3 * wave(t, 0.25));
     },
     // floats and turns, limbs adrift in water
     ghost(ch, t, w) {
       hang(ch, 0.7);
-      ch.body.position.y += 0.35 + 0.25 * w + 0.12 * wave(t, 0.3);
-      ch.body.rotation.y = 0.6 * w * wave(t, 0.11);
-      ch.body.rotation.z = 0.12 * wave(t, 0.17);
+      ch.body.position.y += 0.35 + 0.25 * w + 0.12 * wave(t, 0.25);          // a float a bar, a turn in four
+      ch.body.rotation.y = 0.6 * w * wave(t, 1 / 16);
+      ch.body.rotation.z = 0.12 * wave(t, 0.125);
       for (const [n, s] of [['thigh', 1], ['shin', -1], ['upper_arm', 1], ['forearm', -1], ['hand', 1]]) {
-        turn(ch, n + '.L', 0.35 * w * wave(t, 0.23, s * 0.1), 0, 0.2 * w * wave(t, 0.19, 0.3));
-        turn(ch, n + '.R', 0.35 * w * wave(t, 0.21, 0.5 + s * 0.1), 0, -0.2 * w * wave(t, 0.2, 0.7));
+        turn(ch, n + '.L', 0.35 * w * wave(t, 0.25, s * 0.1), 0, 0.2 * w * wave(t, 0.125, 0.3));
+        turn(ch, n + '.R', 0.35 * w * wave(t, 0.25, 0.5 + s * 0.1), 0, -0.2 * w * wave(t, 0.125, 0.7));
       }
-      turn(ch, 'spine.006', 0.4 * wave(t, 0.13), 0, 0.5 * w * wave(t, 0.09));
-      turn(ch, 'spine.003', 0.2 * wave(t, 0.15));
+      turn(ch, 'spine.006', 0.4 * wave(t, 0.125), 0, 0.5 * w * wave(t, 1 / 16, 0.2));
+      turn(ch, 'spine.003', 0.2 * wave(t, 0.125, 0.4));
     },
-    // both arms round and round, the other way each, faster and faster and back
+    // both arms round and round, the other way each, a turn in two beats (in one when weirder)
     windmill(ch, t, w) {
       hang(ch);
-      const sp = 0.6 + 0.4 * wave(t, 0.05), a = TAU * t * sp * (0.5 + w);
+      const a = TAU * t * (w > 1.2 ? 1 : 0.5);
       turn(ch, 'upper_arm.L', a, 0, -0.15); turn(ch, 'upper_arm.R', -a + 1, 0, 0.15);
       turn(ch, 'spine.003', 0, 0.25 * sin(a), 0.1 * cos(a));
       turn(ch, 'spine.006', 0, -0.3 * sin(a), 0);
@@ -188,29 +194,29 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
     // point up, point down, hips the other way
     disco(ch, t, w) {
       hang(ch);
-      const beat = wave(t, 0.8);
+      const beat = wave(t, 0.5, 0.25);          // up on one beat, down on the next
       turn(ch, 'upper_arm.R', 0, 0, -0.9 - 1.3 * (0.5 + 0.5 * beat) * w); turn(ch, 'upper_arm.R', -0.4, 0, 0);
       turn(ch, 'upper_arm.L', 0, 0, 0.2); turn(ch, 'forearm.L', 0, 0, 1.6); turn(ch, 'upper_arm.L', -0.3, 0, 0);
       turn(ch, 'spine', 0, 0, -0.18 * beat * w); turn(ch, 'spine.003', 0, 0.2 * beat, 0.25 * beat * w);
       LR(ch, 'thigh', 0, 0, 0.15 * beat);
-      turn(ch, 'spine.006', 0.25 * Math.abs(wave(t, 1.6)), 0, -0.2 * beat);
+      turn(ch, 'spine.006', 0.25 * Math.abs(wave(t, 0.5)), 0, -0.2 * beat);
     },
     // a wave up the spine, arms like noodles, the head pushed forward and back like a pigeon's
     noodle(ch, t, w) {
       hang(ch);
       ['spine.001', 'spine.002', 'spine.003', 'spine.004', 'spine.005'].forEach((n, k) => turn(ch, n, 0.06 * wave(t, 0.5, -k * 0.15), 0, 0.28 * w * wave(t, 0.5, -k * 0.15)));
       ['upper_arm', 'forearm', 'hand'].forEach((n, k) => {
-        turn(ch, n + '.L', 0.4 * w * wave(t, 0.7, k * 0.2), 0, 0.5 * w * wave(t, 0.5, k * 0.18));
-        turn(ch, n + '.R', 0.4 * w * wave(t, 0.7, 0.5 + k * 0.2), 0, 0.5 * w * wave(t, 0.5, 0.5 + k * 0.18));
+        turn(ch, n + '.L', 0.4 * w * wave(t, 0.5, k * 0.2), 0, 0.5 * w * wave(t, 0.25, k * 0.18));
+        turn(ch, n + '.R', 0.4 * w * wave(t, 0.5, 0.5 + k * 0.2), 0, 0.5 * w * wave(t, 0.25, 0.5 + k * 0.18));
       });
-      const push = wave(t, 1.3);
+      const push = wave(t, 1);          // the pigeon's head, once a beat
       turn(ch, 'spine.005', 0.35 * push * w); turn(ch, 'spine.006', -0.35 * push * w);
     },
     // a broken tape: it holds a pose, then snaps to another, and every few seconds the head goes sideways
     glitch(ch, t, w) {
       hang(ch);
-      const k = Math.floor(t * 6), r = (j) => (hash(k * 31 + j) - 0.5) * 2;
-      const on = hash(Math.floor(t * 1.5)) < 0.55;          // bursts of it, then calm
+      const k = Math.floor(t * 4), r = (j) => (hash(k * 31 + j) - 0.5) * 2;          // a new pose every sixteenth
+      const on = hash(Math.floor(t)) < 0.55;          // a beat of it, or a beat of calm
       const g = on ? w : 0.08 * w;
       turn(ch, 'spine.003', 0.4 * g * r(1), 0.6 * g * r(2), 0.4 * g * r(3));
       turn(ch, 'upper_arm.L', 1.2 * g * r(4), 0, 0.8 * g * r(5)); turn(ch, 'upper_arm.R', 1.2 * g * r(6), 0, 0.8 * g * r(7));
@@ -222,16 +228,16 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
     },
     // breathes in until it swells and lifts off its feet, arms rising, then lets it all out
     balloon(ch, t, w) {
-      const b = 0.5 + 0.5 * wave(t, 0.22), puff = b ** 2 * w;
+      const b = 0.5 + 0.5 * wave(t, 0.125), puff = b ** 2 * w;          // a breath in two bars
       hang(ch, 1 - 1.4 * puff);
       ch.body.scale.set(1 + 0.45 * puff, 1 - 0.12 * puff, 1 + 0.45 * puff);
-      ch.body.position.y += 0.4 * puff ** 2 + 0.02 * wave(t, 3) * puff;
+      ch.body.position.y += 0.4 * puff ** 2 + 0.02 * wave(t, 4) * puff;
       turn(ch, 'spine.003', -0.25 * puff); turn(ch, 'spine.006', -0.4 * puff, 0.2 * wave(t, 0.5) * puff);
       LR(ch, 'thigh', 0, 0, 0.35 * puff); LR(ch, 'shin', 0, 0, -0.2 * puff);
     },
     // hops on the spot, knees down before each, arms up in the air, every third one a full turn
     spring(ch, t, w) {
-      const T = 0.9, k = Math.floor(t / T), u = t / T - k, air = smooth((u - 0.25) / 0.05) * (1 - smooth((u - 0.9) / 0.06));
+      const T = 1, k = Math.floor(t / T), u = t / T - k, air = smooth((u - 0.25) / 0.05) * (1 - smooth((u - 0.9) / 0.06));
       const dip = u < 0.3 ? sin(u / 0.3 * Math.PI) : u > 0.88 ? sin((u - 0.88) / 0.12 * Math.PI) * 0.6 : 0;
       hang(ch, 1 - 2.6 * air);
       crouch(ch, 0.55 * dip);
@@ -243,12 +249,54 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
     },
   };
 
+  // ---- the dance, all together: four bars over and over, every move on the beat. Knees down on each
+  // beat and the head nodding all through; bars 1 and 2 raise the roof (both arms up, pumping), bar 3
+  // a wave of arms up running down the line, bar 4 a step side to side and on its last beat all of
+  // them turning round at once
+  function dance(ch, t, w, i) {
+    const bar = Math.floor(t / 4) % 4, b = t - Math.floor(t / 4) * 4;
+    const dip = (0.5 + 0.5 * cos(TAU * t)) ** 2;          // 1 on the beat
+    crouch(ch, 0.3 * dip);
+    turn(ch, 'spine.001', 0, 0.1 * sin(Math.PI * t), 0.1 * w * sin(Math.PI * t));          // the hips, over two beats
+    turn(ch, 'spine.006', 0.25 * dip, 0, -0.1 * sin(Math.PI * t));
+    if (bar < 2) {
+      hang(ch, 1 - 2.4 * (0.75 + 0.25 * dip));
+      turn(ch, 'forearm.L', 0, 0, 0.8 * w * dip); turn(ch, 'forearm.R', 0, 0, -0.8 * w * dip);
+    } else if (bar === 2) {
+      const up = sin(Math.PI * Math.min(1, Math.max(0, (b - i * 0.3) / 1.3)));
+      hang(ch, 1 - 2.6 * up); ch.body.position.y += 0.2 * w * up;
+    } else {
+      const side = sin(Math.PI * (t + 0.5));          // over one way on a beat, back on the next
+      ch.body.position.x += 0.16 * w * side;
+      hang(ch, 0.7); turn(ch, 'upper_arm.L', 0, 0, 0.6 * side); turn(ch, 'upper_arm.R', 0, 0, 0.6 * side);
+      turn(ch, 'spine.003', 0, 0, -0.15 * side);
+      if (b >= 3) ch.body.rotation.y = TAU * smooth(b - 3);
+    }
+  }
+
   const styleOf = (s, i) => (s.styles && s.styles[i] >= 0 ? s.styles[i] : i);          // an index into CHARS
-  function pose(ch, i, s, w, angle) {
+  const rest = () => {};
+  function run(ch, fn) {
     for (const b of ch.all) { b.acc.identity(); b.used = false; }
     ch.body.position.set(0, LIFT, 0); ch.body.rotation.set(0, 0, 0); ch.body.scale.setScalar(1);
-    const t = s.phase + i * 1.37;          // each its own place in its loop
-    IDLES[CHARS[styleOf(s, i)][2]](ch, t, w);
+    fn();
+  }
+  const bodyA = { p: new THREE.Vector3(), r: new THREE.Vector3(), s: new THREE.Vector3() };
+  function pose(ch, i, s, w, angle) {
+    const d = smooth(s.dance || 0), idle = IDLES[CHARS[styleOf(s, i)][2]];
+    const t = s.phase + i;          // each its own place in its loop, a whole beat apart, so still on the beat
+    run(ch, d < 1 ? () => idle(ch, t, w) : rest);
+    if (d > 0) {          // the dance, blended over the idle: each bone's turn and the body's place
+      for (const b of ch.all) { b.accA.copy(b.acc); b.usedA = b.used; }
+      bodyA.p.copy(ch.body.position); bodyA.r.set(ch.body.rotation.x, ch.body.rotation.y, ch.body.rotation.z); bodyA.s.copy(ch.body.scale);
+      run(ch, () => dance(ch, s.phase, w, i));
+      if (d < 1) {
+        for (const b of ch.all) if (b.used || b.usedA) { b.acc.slerpQuaternions(b.accA, b.acc, d); b.used = true; }
+        ch.body.position.lerpVectors(bodyA.p, ch.body.position, d);
+        ch.body.rotation.set(bodyA.r.x + (ch.body.rotation.x - bodyA.r.x) * d, bodyA.r.y + (ch.body.rotation.y - bodyA.r.y) * d, bodyA.r.z + (ch.body.rotation.z - bodyA.r.z) * d);
+        ch.body.scale.lerpVectors(bodyA.s, ch.body.scale, d);
+      }
+    }
     for (const b of ch.all) b.bone.quaternion.copy(b.rest).multiply(b.used ? qt.copy(b.Wi).multiply(b.acc).multiply(b.W) : qt.identity());
     // the one just picked jumps and spins
     const u = (s.t - s.picked) / 0.9;
@@ -271,7 +319,8 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
   }
   function drawHud(s, aspect, hue) {
     const H = 180, W = Math.round(H * aspect), blink = Math.floor(s.t * 2) % 2, sel = Math.max(0, s.sel);
-    const own = styleOf(s, sel) === sel, k = [W, sel, blink, hue.toFixed(2), styleOf(s, sel)].join();
+    const party = (s.dance || 0) > 0.5, bpm = Math.round(s.bpm || 120);
+    const own = styleOf(s, sel) === sel, k = [W, sel, blink, hue.toFixed(2), styleOf(s, sel), party, bpm].join();
     if (k === hudKey) return;
     hudKey = k;
     if (hud.width !== W || hud.height !== H) { hud.width = W; hud.height = H; }
@@ -279,7 +328,8 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
     const accent = `hsl(${Math.round(hue * 360)}, 90%, 62%)`;
     // the title, across the top
     hc.fillStyle = 'rgba(0, 0, 0, 0.55)'; hc.fillRect(0, 6, W, 22);
-    text('CHOOSE YOUR CHARACTER', W / 2, 23, 15, '#ffe14a', 'center');
+    text(party ? 'PARTY MODE' : 'CHOOSE YOUR CHARACTER', W / 2, 23, 15, '#ffe14a', 'center');
+    text(bpm + ' BPM', W - 8, 40, 8, accent, 'right');
     // the name, its style and three stats, bottom left
     const name = CHARS[sel][1], style = CHARS[styleOf(s, sel)][3] + (own ? '' : '*');
     hc.fillStyle = 'rgba(0, 0, 0, 0.55)'; hc.fillRect(8, H - 74, 132, 66);
@@ -311,14 +361,15 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
     headAt.set(0, 0, 0);
     for (const [i, wt] of [[i0, 1 - f], [i1, f]]) {
       const ch = chars[i], a = i * STEP;
-      if (ch && ch.head) { slots[i].slot.updateMatrixWorld(true); ch.head.bone.localToWorld(hv.copy(ch.nose)); }
+      if (ch && ch.head) { ch.holder.updateMatrixWorld(true); ch.head.bone.localToWorld(hv.copy(ch.nose)); }
       else hv.set(sin(a) * RING, 1.72 + LIFT, cos(a) * RING);
       headAt.addScaledVector(hv, wt);
     }
     return headAt;
   }
   function update(s, dt, p) {
-    s = s || { t: 0, phase: 0, sel: 4, cam: 4, camVel: 0, picked: -10, orbit: 0, zoom: 0, styles: null };
+    s = s || { t: 0, phase: 0, sel: 4, cam: 4, camVel: 0, picked: -10, orbit: 0, zoom: 0, styles: null, dance: 0, danceVel: 0, bpm: 120 };
+    const dd = smooth(s.dance || 0);
     const w = 0.3 + 1.4 * (p.genB ?? 0.5), hue = ((p.genC ?? 0.5) + 0.42) % 1;
     const env = Math.min(1, Math.max(0, p.g_env ?? 1)), angle = ((p.g_angle ?? 0) * Math.PI) / 180;
     sky.setHSL(hue, 0.55, 0.06); scene.fog.color.copy(sky);
@@ -331,12 +382,17 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
     chars.forEach((ch, i) => {
       const focus = Math.max(0, 1 - Math.abs(s.cam - i));
       const sl = slots[i];
-      sl.beam.material.opacity = env * 0.25 * focus * (0.85 + 0.15 * wave(s.t, 3));
+      sl.beam.material.opacity = env * (1 - dd) * 0.25 * focus * (0.85 + 0.15 * wave(s.phase, 1, 0.25));
       sl.beam.material.color.setHSL(hue, 0.6, 0.6);
       sl.ped.rotation.y = s.t * 0.5 * focus;
       if (!ch) return;
+      // from its pedestal to its place in the line, hopping while it goes; the one in focus a step ahead
+      const a = i * STEP, ry = a + Math.PI;
+      ch.holder.position.set(sin(a) * RING, 0, cos(a) * RING).lerp(look.set((i - (COUNT - 1) / 2) * LINE_GAP, -LIFT, LINE_Z + 0.4 * focus), dd);
+      ch.holder.position.y += Math.min(0.6, Math.abs(s.danceVel || 0) * 0.9) * sin(Math.PI * dd);
+      ch.holder.rotation.y = ry + wrap(-ry) * dd;
       pose(ch, i, s, w, angle);
-      for (const m of ch.mats) m.color.copy(m.userData.base).multiplyScalar(0.35 + 0.65 * focus);
+      for (const m of ch.mats) m.color.copy(m.userData.base).multiplyScalar(0.35 + 0.65 * focus + (0.4 - 0.4 * focus) * dd);
     });
     // the camera: in the ring's middle, looking out at the one in focus; swung out and rolled as it
     // travels. The face knob takes it in, by the same share of the way at every step of the knob,
@@ -344,10 +400,12 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
     // goes over from the chest to the nose in the first part of it and then follows the nose
     // (up a jump, along a float). The pitch fader's zoom works on top.
     const a = s.cam * STEP, speed = Math.min(1.5, Math.abs(s.camVel)), face = Math.min(1, Math.max(0, p.g_face ?? 0));
+    // with the dance it goes over to a wide shot of the line from the front
     const ox = sin(a) * RING, oz = cos(a) * RING;          // the one in focus (or between two)
-    const o = a + Math.PI + s.orbit;
-    look.set(ox, 1.1 + LIFT, oz);
-    let dist = 3.1 * Math.pow(0.05 / 3.1, face) * Math.exp(-0.45 * s.zoom), camY = 1.35;
+    const ringO = a + Math.PI + s.orbit, o = ringO + wrap(s.orbit - ringO) * dd;
+    look.set(ox, 1.1 + LIFT, oz).lerp(hv.set(0, 0.95, LINE_Z), dd);
+    const whole = 3.1 + (5.8 - 3.1) * dd;
+    let dist = whole * Math.pow(0.05 / whole, face) * Math.exp(-0.45 * s.zoom), camY = 1.35 + 0.1 * dd;
     if (face > 0) {
       const nose = faceAt(s.cam), k = smooth(face * 1.6);
       look.lerp(nose, k); camY += (nose.y - camY) * k;
@@ -358,8 +416,9 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
     camera.position.set(look.x + sin(o) * dist, camY + 0.25 * speed, look.z + cos(o) * dist);
     camera.lookAt(look);
     camera.rotateZ(-0.12 * Math.max(-1.5, Math.min(1.5, s.camVel)));
-    key.position.set(ox + sin(o) * 2.2, 2.6, oz + cos(o) * 2.2);
-    rim.position.set(sin(a) * (RING + 1.4), 2.2, cos(a) * (RING + 1.4));
+    key.position.set(look.x + sin(o) * 2.2, 2.6, look.z + cos(o) * 2.2);
+    key.distance = 12 + 6 * dd;
+    rim.position.set(sin(a) * (RING + 1.4), 2.2, cos(a) * (RING + 1.4)).lerp(hv.set(0, 2.4, LINE_Z - 2.5), dd);
     // the lettering, sized to the view
     const h = 2 * Math.tan((camera.fov * Math.PI) / 360);
     hudMesh.scale.set(h * camera.aspect, h, 1);
