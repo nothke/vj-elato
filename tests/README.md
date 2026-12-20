@@ -81,6 +81,7 @@ Scenarios:
   bypass leave them; the HUD on, off and in another colour; the preview follows the player's plane; realistic controls,
   a restart on the approach to a runway, a take-off from it.
 - **flightcard** – not a test: makes the generator's card picture `catalog/gen-flight.jpg` from the player.
+  The games' cards, `catalog/game-<id>.jpg`, are made by `tools/game_cards.py` instead (a headless Firefox, no test run).
 - **midi** – synthetic messages from the Mixtrack Pro map: crossfader, soft takeover, toggles, momentary buttons,
   the shift layer, the jog wheel turning the picture past 180 degrees and on, the fill factor of a turned picture,
   and the browse knob walking the tabs, then one line of search box, collections and clips, opening the collections and a clip's buttons with press, BACK,

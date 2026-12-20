@@ -6,6 +6,7 @@
 
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ARENA } from './sim.js';
+import { createHud } from '../../js/game-hud.js';
 
 function mulberry32(a) {
   return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -94,6 +95,18 @@ export async function createView({ THREE, scene, camera, ps1 }) {
   scene.add(new THREE.HemisphereLight(0xcfe3ff, 0x40502a, 1.4));
   const sun = new THREE.DirectionalLight(0xfff0d8, 2.2); sun.position.set(20, 30, 10); scene.add(sun);
 
+  // ---- the lettering (game-hud.js, its own hud slider): the gems picked up, and +1 as one is
+  const hud = createHud(THREE, scene, camera);
+  function drawHud(s, p) {
+    const fresh = s.t - s.picked < 0.8, hue = Math.round(((p.genC ?? 0.5) * 360 + 180) % 360);
+    if (!hud.begin([s.score, fresh, hue].join(), camera, p)) return;
+    hud.text('GEM WALK', 8, 16, 10, '#ffffff');
+    hud.text('GEMS', 8, hud.H - 12, 8, '#ffffff');
+    hud.text(String(s.score).padStart(3, '0'), 36, hud.H - 12, 16, `hsl(${hue}, 90%, 65%)`);
+    if (fresh) hud.text('+1', hud.W / 2, hud.H / 2 - 30, 18, '#ffe14a', 'center');
+    hud.end();
+  }
+
   const look = new THREE.Vector3();
   function update(s, dt, p) {
     s = s || { t: 0, x: 0, z: 0, heading: 0, speed: 0, phase: 0, camYaw: 0, score: 0, gems: [], picked: -10 };
@@ -121,7 +134,8 @@ export async function createView({ THREE, scene, camera, ps1 }) {
     const a = s.heading + s.camYaw, dist = 6, h = 1.5 + 6 * (p.genB ?? 0.5);
     camera.position.set(s.x - Math.sin(a) * dist, h, s.z - Math.cos(a) * dist);
     camera.lookAt(look.set(s.x, 1.1, s.z));
+    drawHud(s, p);
   }
-  function dispose() { mixer.stopAllAction(); }
+  function dispose() { mixer.stopAllAction(); hud.dispose(); }
   return { update, dispose };
 }

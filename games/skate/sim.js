@@ -16,6 +16,11 @@
 //   stickY (pitch fader)  tuck (+, faster) or stand up and drag (-, slower)
 //   throttle (bass knob)  how hard it leans when it carves by itself
 //   jog                   the camera round the skater, coming back behind after a while
+// Ollies: the ollie switch pops one each time it is flipped, either way; the ollies slider pops them
+// by themselves, on the bar (each bar by its chance; every four seconds until a tempo is known), timed
+// so the tail snaps on the bar line. The state keeps when the last began (ollie); the view draws it
+// from that alone (OLLIE: the crouch, the pop, the flight, the landing). In the air the board does
+// not grip: it turns on only by the spin it took off with, a little less than it carved.
 // The view itself (chase, trackside, first person ...) is the view's: the sim keeps only what it
 // must agree on, the jog's turn and the auto camera's cuts (every four bars once a tempo is known,
 // every eight seconds until then).
@@ -24,6 +29,10 @@ export const L = 11.038;          // the length of one piece of road (road.glb, 
 export const CURB = 4.7;          // from the middle to where the board meets the curb (the road is 10.4 wide)
 export const LANE = 2.6;          // the right lane's middle
 const G = 9.81, MAX_LEAN = 0.62;
+// an ollie's times, in seconds from its start: the pop (the tail snapped, the board off the ground),
+// the landing, the end of soaking it up; and the speed it leaves the ground at (0.33 m at the top)
+export const OLLIE = { pop: 0.14, land: 0.66, end: 0.86, up: 2.55 };
+export function ollieHeight(u) { const a = u - OLLIE.pop; return a > 0 && u < OLLIE.land ? Math.max(0, OLLIE.up * a - 0.5 * G * a * a) : 0; }
 
 // The road's bends: its curvature (1/m, + a bend to the right) as a sum of a few slow waves, and its
 // heading (radians, 0 along +z, + towards +x), the curvature's integral: dH/ds = -k, so a bend to
@@ -46,11 +55,12 @@ export function height(s) { return -0.045 * s + 0.9 * Math.sin(TAU * s / 240) + 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const ease = (dt, rate) => 1 - Math.exp(-dt * rate);
+const hash = (n) => { let x = Math.imul(n | 0, 0x9e3779b1); x ^= x >>> 15; x = Math.imul(x, 0x85ebca6b); x ^= x >>> 13; return ((x >>> 0) % 100000) / 100000; };
 
 export function createSim() {
   let s;
   function restart() {
-    s = { t: 0, s: 0, d: LANE, psi: 0, v: 7, lean: 0, leanVel: 0, roll: 0, camD: LANE, camYaw: 0, jogIdle: 10, scrape: -10, carveT: 0, cut: 0 };
+    s = { t: 0, s: 0, d: LANE, psi: 0, v: 7, lean: 0, leanVel: 0, roll: 0, camD: LANE, camYaw: 0, jogIdle: 10, scrape: -10, carveT: 0, cut: 0, ollie: -10, olSwitch: null, olBar: null };
   }
   restart();
 
@@ -65,6 +75,15 @@ export function createSim() {
     s.v += (cruise - s.v) * ease(dt, 0.5);
     s.v = Math.max(1, s.v);
     const v = s.v, kRoad = curve(s.s);
+    // an ollie: by the switch, or by itself on the bar
+    const sw = !!params.g_ollie, free = s.t - s.ollie > OLLIE.end;
+    if (s.olSwitch !== null && sw !== s.olSwitch && free) s.ollie = s.t;
+    s.olSwitch = sw;
+    const chance = params.g_ollies ?? 0.3, beat = input.tempo && input.tempo.beat, bpm = (input.tempo && input.tempo.bpm) || 120;
+    const bar = beat != null ? Math.floor((beat + OLLIE.pop * bpm / 60) / 4) : Math.floor(s.t / 4);
+    if (s.olBar !== null && bar !== s.olBar && chance > 0 && hash(bar) < chance && s.t - s.ollie > OLLIE.end) s.ollie = s.t;
+    s.olBar = bar;
+    const ou = s.t - s.ollie, air = ou > OLLIE.pop && ou < OLLIE.land;
 
     // the lean it wants
     let want;
@@ -86,7 +105,7 @@ export function createSim() {
     s.lean = clamp(s.lean + s.leanVel * dt, -MAX_LEAN - 0.1, MAX_LEAN + 0.1);
 
     // the carve: curvature from the lean, along the road in its own frame
-    const k = clamp(G * Math.tan(s.lean) / (v * v), -0.45, 0.45);          // no tighter than a board's trucks turn
+    const k = (air ? 0.7 : 1) * clamp(G * Math.tan(s.lean) / (v * v), -0.45, 0.45);          // in the air it turns on only by the spin it left with          // no tighter than a board's trucks turn
     const ds = v * Math.cos(s.psi) / Math.max(0.2, 1 - kRoad * s.d) * dt;
     s.s += ds;
     s.d += -v * Math.sin(s.psi) * dt;
@@ -104,9 +123,8 @@ export function createSim() {
     const jog = input.jog || 0;
     if (jog) { s.camYaw = wrap(s.camYaw + jog * 0.03); s.jogIdle = 0; }
     else { s.jogIdle += dt; if (s.jogIdle > 3) s.camYaw *= 1 - ease(dt, 0.8); }
-    const beat = input.tempo && input.tempo.beat;
     s.cut = beat != null ? Math.floor(beat / 16) : Math.floor(s.t / 8);
   }
-  const state = () => ({ t: s.t, s: s.s, d: s.d, psi: s.psi, v: s.v, lean: s.lean, leanVel: s.leanVel, roll: s.roll, camD: s.camD, camYaw: s.camYaw, scrape: s.scrape, cut: s.cut });
+  const state = () => ({ t: s.t, s: s.s, d: s.d, psi: s.psi, v: s.v, lean: s.lean, leanVel: s.leanVel, roll: s.roll, camD: s.camD, camYaw: s.camYaw, scrape: s.scrape, cut: s.cut, ollie: s.ollie });
   return { step, state, restart };
 }

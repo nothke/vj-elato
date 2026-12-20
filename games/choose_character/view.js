@@ -11,9 +11,10 @@
 // counts beats, and every move here is timed in them (a cycle of 1, 2, 4, 8 or 16).
 // The environment slider fades everything but the characters out to see-through: the canvas has
 // alpha, so on a deck the game is laid over the other one (gl.js).
-// Over it all, the select screen's lettering: a canvas on a plane in front of the camera.
+// Over it all, the select screen's lettering (game-hud.js), faded by its own hud slider.
 
 import { COUNT } from './sim.js';
+import { createHud } from '../../js/game-hud.js';
 
 const CHARS = [          // file, name, the idle, its style as the screen calls it
   ['bogi', 'BOGI', 'owl', 'OWL'],
@@ -305,26 +306,14 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
   }
 
   // ---- the lettering: a canvas the height of a few hundred lines, on a plane filling the view
-  const hud = document.createElement('canvas'), hc = hud.getContext('2d');
-  const hudTex = new THREE.CanvasTexture(hud);
-  hudTex.magFilter = hudTex.minFilter = THREE.NearestFilter; hudTex.generateMipmaps = false; hudTex.colorSpace = THREE.SRGBColorSpace;
-  const hudMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: hudTex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
-  hudMesh.renderOrder = 10; hudMesh.position.z = -1; hudMesh.frustumCulled = false;
-  camera.add(hudMesh); scene.add(camera); envMeshes.push(hudMesh);
-  let hudKey = '';
-  function text(str, x, y, size, col, align = 'left') {
-    hc.font = `900 ${size}px "Arial Black", Impact, sans-serif`; hc.textAlign = align; hc.textBaseline = 'alphabetic';
-    hc.fillStyle = '#000'; hc.fillText(str, x + 2, y + 2);
-    hc.fillStyle = col; hc.fillText(str, x, y);
-  }
-  function drawHud(s, aspect, hue) {
-    const H = 180, W = Math.round(H * aspect), blink = Math.floor(s.t * 2) % 2, sel = Math.max(0, s.sel);
+  // (its own slider, hud, apart from the environment's)
+  const hud = createHud(THREE, scene, camera), hc = hud.c, text = hud.text;
+  function drawHud(s, p, hue) {
+    const blink = Math.floor(s.t * 2) % 2, sel = Math.max(0, s.sel);
     const party = (s.dance || 0) > 0.5, bpm = Math.round(s.bpm || 120);
-    const own = styleOf(s, sel) === sel, k = [W, sel, blink, hue.toFixed(2), styleOf(s, sel), party, bpm].join();
-    if (k === hudKey) return;
-    hudKey = k;
-    if (hud.width !== W || hud.height !== H) { hud.width = W; hud.height = H; }
-    hc.clearRect(0, 0, W, H);
+    const own = styleOf(s, sel) === sel;
+    if (!hud.begin([sel, blink, hue.toFixed(2), styleOf(s, sel), party, bpm].join(), camera, p)) return;
+    const W = hud.W, H = hud.H;
     const accent = `hsl(${Math.round(hue * 360)}, 90%, 62%)`;
     // the title, across the top
     hc.fillStyle = 'rgba(0, 0, 0, 0.55)'; hc.fillRect(0, 6, W, 22);
@@ -350,7 +339,7 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
       text(CHARS[i][1][0], x + 6.5, H - 12, 9, on ? '#000' : '#bbb', 'center');
     }
     if (blink) text('PRESS START', W - 8 - COUNT * 7.5, H - 32, 9, '#ffffff', 'center');
-    hudTex.needsUpdate = true;
+    hud.end();
   }
 
   // ---- every frame
@@ -419,11 +408,8 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
     key.position.set(look.x + sin(o) * 2.2, 2.6, look.z + cos(o) * 2.2);
     key.distance = 12 + 6 * dd;
     rim.position.set(sin(a) * (RING + 1.4), 2.2, cos(a) * (RING + 1.4)).lerp(hv.set(0, 2.4, LINE_Z - 2.5), dd);
-    // the lettering, sized to the view
-    const h = 2 * Math.tan((camera.fov * Math.PI) / 360);
-    hudMesh.scale.set(h * camera.aspect, h, 1);
-    drawHud(s, camera.aspect, hue);
+    drawHud(s, p, hue);          // the lettering
   }
-  function dispose() { hudTex.dispose(); }
+  function dispose() { hud.dispose(); }
   return { update, dispose };
 }

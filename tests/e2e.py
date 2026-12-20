@@ -259,7 +259,7 @@ async def smoke(ctx, check, logs):
     await ctrl.evaluate(SET_MASTER, ["crossfade", "0"])
     await ctrl.click(".tabs button[data-tab=gen]")
     try:
-        await ctrl.wait_for_function("document.querySelectorAll('#results .card').length === 65 && [...document.querySelectorAll('#results .card img')].every(i => i.src.startsWith('data:') || i.src.endsWith('/catalog/gen-flight.jpg') || (i.src.includes('/vendor/butterchurn/thumbs/') && (i.loading === 'lazy' || i.naturalWidth > 0)))", timeout=60000)
+        await ctrl.wait_for_function("document.querySelectorAll('#results .card').length === 65 && [...document.querySelectorAll('#results .card img')].every(i => i.src.startsWith('data:') || i.src.endsWith('/catalog/gen-flight.jpg') || (i.src.includes('/catalog/game-') && i.src.endsWith('.jpg')) || (i.src.includes('/vendor/butterchurn/thumbs/') && (i.loading === 'lazy' || i.naturalWidth > 0)))", timeout=60000)
         listed = True
     except Exception:
         listed = False
@@ -1842,7 +1842,7 @@ async def game(ctx, check, logs):
     st = await ctrl.evaluate(PLAYER_STATUS)
     check("the demo game draws a scene on the player that moves on its own", max(a) > 60 and diff(a, b) > 0.3 and not st["decks"]["A"]["error"], [max(a), diff(a, b), st["decks"]["A"]["error"]])
     names = await ctrl.evaluate("[...document.querySelectorAll('.deck[data-deck=A] .gen-params label')].filter(l => !l.classList.contains('hidden')).map(l => l.querySelector('span').textContent.trim())")
-    check("its deck lists the game's sliders and the PS1 look's", names[:6] == ["walk speed", "camera height", "lines", "wobble", "texture warp", "dither"], names)
+    check("its deck lists the game's sliders, the hud and the PS1 look's", names[:7] == ["walk speed", "camera height", "hud", "lines", "wobble", "texture warp", "dither"], names)
     dev = json.load(open(os.path.join(ROOT, "midi", "numark-mixtrack-pro.json"), encoding="utf-8"))
     await ctrl.evaluate("(dev) => window.vjMidi.useDevice(dev)", dev)
     c = dev["controls"]

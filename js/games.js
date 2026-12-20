@@ -20,8 +20,11 @@
 //            The canvas has alpha: a game with `alpha` (the key of one of its `extra` sliders) below 1
 //            is laid over the other deck, which shows wherever the game drew nothing opaque.
 //
-// The deck's generator row has the game's own sliders (`params`, `extra` as in generators.js) and
+// The deck's generator row has the game's own sliders (`params`, `extra` as in generators.js), then
+// hud (the opacity of the game's lettering, game-hud.js, apart from any environment slider) and
 // the look's: lines, wobble, texture warp, dither.
+// A game's library card is a picture file, catalog/game-<id>.jpg (320 x 180, made by
+// tools/game_cards.py), so the library never starts a scene to show it.
 
 export const GAMES = [
   {
@@ -42,10 +45,12 @@ export const GAMES = [
     alpha: 'env',          // below 1 the game is laid over the other deck (generators.js, gl.js)
   },
   {
-    id: 'skate', title: 'Downhill', sub: 'a skater rolling down an endless bending road, leaning into the turns; it steers itself, or in manual the mid knob is the lean; the pitch fader tucks or drags, the jog turns the camera; eleven camera views and an auto that cuts between them; the sky is see-through over the other deck',
+    id: 'skate', title: 'Downhill', sub: 'a skater rolling down an endless bending road, leaning into the turns; it steers itself, or in manual the mid knob is the lean; the pitch fader tucks or drags, the jog turns the camera; it ollies on the bar by itself, or when the ollie switch is flipped; eleven camera views and an auto that cuts between them; the sky is see-through over the other deck',
     params: ['speed', 'carve', 'camera'],
     extra: [
       { key: 'manual', label: 'manual', type: 'bool', default: false },          // off: it steers itself; on: the mid knob leans it
+      { key: 'ollie', label: 'ollie!', type: 'bool', default: false },          // each flip, either way, pops an ollie
+      { key: 'ollies', label: 'ollies', type: 'float', min: 0, max: 1, default: 0.3 },          // ollies by themselves, on the bar: the chance of one each bar
       // where the camera is (view.js); auto cuts between them every four bars
       { key: 'view', label: 'view', type: 'long', values: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], labels: ['chase', 'filmer', 'lead', 'side', 'board', 'face', 'first person', 'trackside', 'aerial', 'drone', 'orbit', 'auto'], default: 0 },
       { key: 'angle', label: 'angle', type: 'float', min: -180, max: 180, default: 0 },          // the camera round what it looks at: 0 behind, 180 in front (first person: where it looks)
@@ -66,7 +71,12 @@ export const GAMES = [
   },
 ];
 
-// the look, under every game's own settings
+// the lettering's opacity, under every game's own settings (0 none, 1 full; each game's view reads g_hud)
+export const HUD_EXTRA = [
+  { key: 'hud', label: 'hud', type: 'float', min: 0, max: 1, default: 1 },
+];
+
+// the look, under that
 export const PS1_EXTRA = [
   { key: 'pLines', label: 'lines', type: 'long', values: [180, 240, 360, 480, 720], labels: ['180', '240', '360', '480', '720'], default: 240 },
   { key: 'pSnap', label: 'wobble', type: 'float', min: 0, max: 4, default: 1 },
@@ -75,4 +85,5 @@ export const PS1_EXTRA = [
 ];
 
 export const GAME_BY_ID = Object.fromEntries(GAMES.map((g) => [g.id, g]));
+export const gameThumb = (id) => `catalog/game-${id}.jpg`;
 export const gameUrl = (id, file) => new URL(`../games/${id}/${file}`, import.meta.url).href;

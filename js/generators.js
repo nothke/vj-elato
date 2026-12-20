@@ -20,7 +20,7 @@
 
 import { ISF_GENERATORS } from './generators-isf.js';
 import { MILK_PRESETS } from './milkdrop-presets.js';
-import { GAMES, PS1_EXTRA } from './games.js';
+import { GAMES, HUD_EXTRA, PS1_EXTRA, gameThumb } from './games.js';
 
 export const GEN_DEFAULTS = { genA: 0.5, genB: 0.5, genC: 0.5, genText: 'VJ ELATO' };
 
@@ -744,7 +744,8 @@ GENERATORS.push({
 for (const g of GAMES) {
   GENERATORS.push({
     id: 'game-' + g.id, game: g.id, title: g.title, sub: g.sub, params: g.params || [], uses: 'three', alpha: g.alpha,
-    extra: [...(g.extra || []), ...PS1_EXTRA],
+    thumb: gameThumb(g.id),          // its card's picture is a file (tools/game_cards.py): the library never starts the scene
+    extra: [...(g.extra || []), ...HUD_EXTRA, ...PS1_EXTRA],
     body: `vec3 gen(vec2 uv, vec2 p) {
   if (hasImg < 0.5) return vec3(0.0);
   vec4 t = texture(img, (floor(uv * imgSize) + 0.5) / imgSize);

@@ -15,9 +15,10 @@
 // The environment slider fades everything but the characters, the joint and the smoke out to
 // see-through, as choose_character's does; the hotbox slider is how much of the smoke hangs in the
 // room as haze (state.haze). The follow slider takes the camera from the wide shot onto the one
-// holding it.
+// holding it. The lettering (game-hud.js) has a slider of its own, hud.
 
 import { COUNT, FRESH, STAGE } from './sim.js';
+import { createHud } from '../../js/game-hud.js';
 
 const CHARS = [['bogi', 'BOGI'], ['bole', 'BOLE'], ['fafs', 'FAFS'], ['marija', 'MARIJA'], ['matvej', 'MATVEJ'], ['miros', 'MIROS'], ['rade', 'RADE'], ['rea', 'REA'], ['skoki', 'SKOKI']];
 const TAU = Math.PI * 2, sin = Math.sin, cos = Math.cos;
@@ -437,23 +438,11 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
   }
 
   // ---- the lettering
-  const hud = document.createElement('canvas'), hc = hud.getContext('2d');
-  const hudTex = new THREE.CanvasTexture(hud);
-  hudTex.magFilter = hudTex.minFilter = THREE.NearestFilter; hudTex.generateMipmaps = false; hudTex.colorSpace = THREE.SRGBColorSpace;
-  const hudMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: hudTex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
-  hudMesh.renderOrder = 10; hudMesh.position.z = -1; hudMesh.frustumCulled = false;
-  camera.add(hudMesh); scene.add(camera); envMeshes.push(hudMesh);
-  let hudKey = '';
-  function text(str, x, y, size, col, align = 'left') {
-    hc.font = `900 ${size}px ${FONT}`; hc.textAlign = align; hc.textBaseline = 'alphabetic';
-    hc.fillStyle = '#000'; hc.fillText(str, x + 1.5, y + 1.5); hc.fillStyle = col; hc.fillText(str, x, y);
-  }
-  function drawHud(s, aspect, hue, label, burn) {
-    const H = 180, W = Math.round(H * aspect), key = [W, s.holder, label, Math.round(burn * 20), Math.floor(s.turnNo / COUNT), hue.toFixed(2)].join();
-    if (key === hudKey) return;
-    hudKey = key;
-    if (hud.width !== W || hud.height !== H) { hud.width = W; hud.height = H; }
-    hc.clearRect(0, 0, W, H);
+  // (game-hud.js: its own slider, hud, apart from the environment's)
+  const hud = createHud(THREE, scene, camera), hc = hud.c, text = (str, x, y, size, col, align) => hud.text(str, x, y, size, col, align, FONT);
+  function drawHud(s, p, hue, label, burn) {
+    if (!hud.begin([s.holder, label, Math.round(burn * 20), Math.floor(s.turnNo / COUNT), hue.toFixed(2)].join(), camera, p)) return;
+    const W = hud.W, H = hud.H;
     const accent = `hsl(${Math.round(hue * 360)}, 90%, 65%)`;
     text('BLUNT ROTATION', 8, 16, 10, '#9be05a');
     text('ROUND ' + (Math.floor(s.turnNo / COUNT) + 1), W - 8, 16, 8, accent, 'right');
@@ -461,7 +450,7 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
     text(CHARS[s.holder][1], 13, H - 20, 12, '#ffffff');
     text(label, 13, H - 11, 7, accent);
     hc.fillStyle = '#eee8d8'; hc.fillRect(W - 58, H - 16, 50 * burn, 4); hc.fillStyle = '#ff6020'; hc.fillRect(W - 58 + 50 * burn, H - 16, 3, 4);
-    hudTex.needsUpdate = true;
+    hud.end();
   }
 
   // ---- every frame
@@ -697,11 +686,9 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
     camera.rotateZ(0.02 * sin(s.t * 0.29));
     // the lettering
     const label = fresh && u < STAGE.light ? 'LIGHTING UP' : u < STAGE.up ? 'PUFF' : u < STAGE.hit ? 'PUFF PUFF' : u < STAGE.down ? 'HOLD IT...' : u < STAGE.exhale ? (cough ? '*COUGH COUGH*' : 'AAAAAH') : stub ? 'STUB IT' : 'PASS > ' + CHARS[nx][1];
-    const hh = 2 * Math.tan((camera.fov * Math.PI) / 360);
-    hudMesh.scale.set(hh * camera.aspect, hh, 1);
-    drawHud(s, camera.aspect, hue, label, burn);
+    drawHud(s, p, hue, label, burn);
   }
   const heads = [];
-  function dispose() { hudTex.dispose(); smTex.dispose(); }
+  function dispose() { hud.dispose(); smTex.dispose(); }
   return { update, dispose };
 }

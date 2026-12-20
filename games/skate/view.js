@@ -16,7 +16,8 @@
 // Rider and board lean together into the turn, toe side (forward) for a right turn, heel side for a
 // left; the knees, the hips and the arms answer the lean and how fast it changes.
 
-import { L, curve, heading, height } from './sim.js';
+import { L, curve, heading, height, OLLIE, ollieHeight } from './sim.js';
+import { createHud } from '../../js/game-hud.js';
 
 const POOL = 26, BEHIND = 3;          // pieces laid: from three behind the skater, the rest ahead (about 250 m)
 const N = 24;          // steps of the curve's samples along a piece
@@ -191,10 +192,12 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
   // board's right) > body (shifted so the ankles sit over the deck) > fafs
   const skater = new THREE.Group(); skater.rotation.order = 'YXZ'; scene.add(skater);
   const lean = new THREE.Group(); skater.add(lean);
+  // the board hangs from its tail (TAIL behind its middle), so an ollie's pop pitches it up about there
+  const TAIL = 0.3, deck = new THREE.Group(); deck.position.z = -TAIL; lean.add(deck);
   if (boardG) {
     const b = boardG.scene;
     b.traverse((o) => { if (o.isMesh) o.position.set(0, 0, 0); });          // the file has it off to the side
-    b.position.y = 0.081; lean.add(b);
+    b.position.set(0, 0.081, TAIL); deck.add(b);
   }
   const rider = new THREE.Group(); rider.position.y = DECK; rider.rotation.y = -Math.PI / 2; lean.add(rider);
   const body = new THREE.Group(); rider.add(body);
@@ -227,20 +230,48 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
 
   // the stance and the balance. phi the lean (+ toe side, a right turn), vel how fast it changes,
   // t the time, v the speed, jolt from 1 just after a curb down to 0
-  function pose(phi, vel, t, v, jolt) {
+  // An ollie u seconds in (OLLIE in sim.js): down into a crouch, the tail snapped (the board up on
+  // its tail, nose high, the legs springing straight), the front foot dragging it level as the knees
+  // come up to the chest at the top, then the legs reaching down for the landing and soaking it up.
+  // Its board's height and pitch, how much more the knees bend (the front one more in the pop), and
+  // the arms thrown up.
+  const ol = { h: 0, pitch: 0, knee: 0, front: 0, arms: 0, back: 0 };
+  function ollie(u) {
+    ol.h = ol.pitch = ol.knee = ol.front = ol.arms = ol.back = 0;
+    if (!(u >= 0 && u < OLLIE.end)) return ol;
+    const a = u - OLLIE.pop, air = OLLIE.land - OLLIE.pop;
+    if (a < 0) { const c = smooth(u / OLLIE.pop); ol.knee = 0.45 * c; ol.back = 0.25 * c; ol.arms = -0.25 * c; return ol; }
+    ol.h = ollieHeight(u);
+    if (u < OLLIE.land) {
+      const f = a / air;
+      ol.pitch = a < 0.05 ? -0.5 * smooth(a / 0.05) : -0.5 * (1 - smooth((a - 0.05) / 0.17)) + 0.06 * smooth((f - 0.75) / 0.2);
+      ol.knee = a < 0.06 ? 0.45 * (1 - smooth(a / 0.06)) - 0.3 * sin((Math.PI * a) / 0.06) : 0.55 * sin(Math.PI * Math.min(1, (a - 0.06) / (air - 0.12)));
+      ol.front = 0.35 * Math.max(0, -ol.pitch) / 0.5;
+      ol.arms = 0.55 * sin(Math.PI * f);
+      ol.back = 0.15 * sin(Math.PI * f);
+    } else {
+      const l = (u - OLLIE.land) / (OLLIE.end - OLLIE.land);
+      ol.knee = 0.5 * sin(Math.PI * l); ol.back = 0.2 * sin(Math.PI * l); ol.arms = -0.2 * sin(Math.PI * l);
+    }
+    return ol;
+  }
+
+  function pose(phi, vel, t, v, jolt, o = ol) {
     for (const b of rig.all) { b.acc.identity(); b.used = false; }
     const toe = Math.max(0, phi), heel = Math.max(0, -phi), tuck = smooth((v - 9) / 7);
     const wob = (f, ph) => sin(TAU * f * t + ph);
     // the legs: knees bent over the toes, feet a little over shoulder width along the board; deeper
     // the harder it leans and the faster it goes
-    const knee = 0.62 + 0.3 * toe + 0.4 * heel + 0.2 * tuck + 0.03 * wob(0.7, 0);
-    LR('thigh', -knee, 0, 0); LR('shin', 1.9 * knee, 0, 0); LR('foot', -0.9 * knee, 0, 0);
+    const knee = 0.62 + 0.3 * toe + 0.4 * heel + 0.2 * tuck + 0.03 * wob(0.7, 0) + o.knee;
+    for (const [side, k] of [['.L', Math.min(1.3, knee + o.front)], ['.R', Math.min(1.3, knee)]]) {
+      turn('thigh' + side, -k); turn('shin' + side, 1.9 * k); turn('foot' + side, -0.9 * k);
+    }
     turn('thigh.L', 0, 0.2, 0.19); turn('thigh.R', 0, -0.05, -0.19);          // spread, the front knee turned to the nose
     turn('thigh.L', 0.25 * toe - 0.2 * heel); turn('thigh.R', 0.25 * toe - 0.2 * heel);
     // the hips and the back: bent forward, more on the heel side (sitting back, the chest over
     // the knees) and in a tuck; the shoulders opened to the nose
     turn('spine', -0.12 * heel, 0.06, 0.04 * wob(0.31, 1));
-    turn('spine.001', 0.3 + 0.35 * heel + 0.12 * toe + 0.25 * tuck, 0.03);
+    turn('spine.001', 0.3 + 0.35 * heel + 0.12 * toe + 0.25 * tuck + o.back, 0.03);
     turn('spine.002', 0.05, 0.06, 0.05 * wob(0.37, 2) - 0.1 * vel);
     turn('spine.003', -0.1, 0.08 - 0.15 * phi, -0.08 * vel);
     // looking down the road, into the turn
@@ -249,8 +280,8 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
     // the arms out along the board, a little forward and soft at the elbow: reaching forward when
     // falling back on the heels, back when over the toes, up when the lean changes fast; a flail
     // after a knock on the curb
-    const lift = 0.32 + 0.55 * Math.min(1, Math.abs(vel)) + 0.9 * jolt * (0.5 + 0.5 * wob(3.1, 0));
-    const reach = -0.1 - 0.7 * heel + 0.45 * toe;
+    const lift = 0.32 + 0.55 * Math.min(1, Math.abs(vel)) + 0.9 * jolt * (0.5 + 0.5 * wob(3.1, 0)) + o.arms;
+    const reach = -0.1 - 0.7 * heel + 0.45 * toe - 0.5 * Math.max(0, o.arms);
     turn('upper_arm.L', reach + 0.08 * wob(0.41, 0), 0, lift + 0.06 * wob(0.53, 0.7) + 0.35 * vel);
     turn('upper_arm.R', reach + 0.08 * wob(0.47, 2), 0, -(lift + 0.06 * wob(0.59, 1.9) - 0.35 * vel + 0.7 * jolt * wob(2.3, 1)));
     LR('forearm', 0, -0.7 - 0.12 * wob(0.5, 0.3), 0.25);
@@ -263,36 +294,23 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
       const a = fl.bone.getWorldPosition(va), b = fr.bone.getWorldPosition(vb);
       rider.worldToLocal(a); rider.worldToLocal(b);
       body.position.set(-(a.x + b.x) / 2, rig.ankleY - Math.min(a.y, b.y), -(a.z + b.z) / 2);
+      body.position.y += o.h + Math.max(0, -o.pitch) * 0.12;          // up with the board, and off its raised deck
     }
   }
   const va = new THREE.Vector3(), vb = new THREE.Vector3();
 
-  // ---- the lettering: the mode and the speed, bottom left
-  const hud = document.createElement('canvas'), hc = hud.getContext('2d');
-  const hudTex = new THREE.CanvasTexture(hud);
-  hudTex.magFilter = hudTex.minFilter = THREE.NearestFilter; hudTex.generateMipmaps = false; hudTex.colorSpace = THREE.SRGBColorSpace;
-  const hudMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: hudTex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
-  hudMesh.renderOrder = 10; hudMesh.position.z = -1; hudMesh.frustumCulled = false;
-  camera.add(hudMesh); scene.add(camera);
-  let hudKey = '';
-  function text(str, x, y, size, col, align = 'left') {
-    hc.font = `900 ${size}px "Arial Black", Impact, sans-serif`; hc.textAlign = align;
-    hc.fillStyle = '#000'; hc.fillText(str, x + 1.5, y + 1.5);
-    hc.fillStyle = col; hc.fillText(str, x, y);
-  }
-  function drawHud(s, aspect, manual, name) {
-    const H = 180, W = Math.round(H * aspect), kmh = Math.round(s.v * 3.6), km = (s.s / 1000).toFixed(1);
-    const k = [W, kmh, km, manual, name].join();
-    if (k === hudKey) return;
-    hudKey = k;
-    if (hud.width !== W || hud.height !== H) { hud.width = W; hud.height = H; }
-    hc.clearRect(0, 0, W, H);
+  // ---- the lettering (game-hud.js, its own hud slider): the mode and the speed, bottom left
+  const hud = createHud(THREE, scene, camera), hc = hud.c, text = hud.text;
+  function drawHud(s, p, manual, name) {
+    const kmh = Math.round(s.v * 3.6), km = (s.s / 1000).toFixed(1);
+    if (!hud.begin([kmh, km, manual, name].join(), camera, p)) return;
+    const W = hud.W, H = hud.H;
     text(String(kmh), 10, H - 14, 22, '#ffe14a');
     text('KM/H', 12 + hc.measureText(String(kmh)).width, H - 14, 8, '#ffffff');
     text(km + ' KM', 10, H - 40, 8, '#ffffff');
     text(manual ? 'MANUAL' : 'AUTO', W - 10, H - 14, 9, manual ? '#ff7a4a' : '#9fe0ff', 'right');
     if (name) text('CAM ' + name, 10, 18, 9, '#ffffff');
-    hudTex.needsUpdate = true;
+    hud.end();
   }
 
   // ---- the cameras. Each puts the camera somewhere from the state alone (so both stages agree) and
@@ -418,6 +436,9 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
     if (!(view >= 0 && view < VIEWS.length)) view = AUTO[(((s.cut || 0) % AUTO.length) + AUTO.length) % AUTO.length];
     const hb = head();
     if (hb) hb.bone.scale.setScalar(view === 6 ? 0.001 : 1);          // first person: the head out of the way
+    // the ollie: the board up and pitched about its tail
+    ollie(s.t - (s.ollie ?? -10));
+    deck.position.y = ol.h; deck.rotation.x = ol.pitch;
     pose(s.lean, s.leanVel, s.t, s.v, jolt);
     skater.updateMatrixWorld(true);
 
@@ -432,10 +453,8 @@ export async function createView({ THREE, scene, camera, renderer, load, ps1 }) 
     // the lettering, sized to the view; the camera's name for two seconds after it changes
     clock += dt;
     if (view !== shown) { shown = view; shownAt = clock; }
-    const h = 2 * Math.tan((camera.fov * Math.PI) / 360);
-    hudMesh.scale.set(h * camera.aspect, h, 1);
-    drawHud(s, camera.aspect, !!p.g_manual, clock - shownAt < 2 ? VIEWS[view] : '');
+    drawHud(s, p, !!p.g_manual, clock - shownAt < 2 ? VIEWS[view] : '');
   }
-  function dispose() { hudTex.dispose(); skirt.dispose(); }
+  function dispose() { hud.dispose(); skirt.dispose(); }
   return { update, dispose };
 }
