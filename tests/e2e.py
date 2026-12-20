@@ -244,11 +244,11 @@ async def smoke(ctx, check, logs):
     await ctrl.evaluate(SET_MASTER, ["crossfade", "0"])
     await ctrl.click(".tabs button[data-tab=gen]")
     try:
-        await ctrl.wait_for_function("document.querySelectorAll('#results .card').length === 59 && [...document.querySelectorAll('#results .card img')].every(i => i.src.startsWith('data:') || (i.src.includes('/vendor/butterchurn/thumbs/') && (i.loading === 'lazy' || i.naturalWidth > 0)))", timeout=60000)
+        await ctrl.wait_for_function("document.querySelectorAll('#results .card').length === 60 && [...document.querySelectorAll('#results .card img')].every(i => i.src.startsWith('data:') || (i.src.includes('/vendor/butterchurn/thumbs/') && (i.loading === 'lazy' || i.naturalWidth > 0)))", timeout=60000)
         listed = True
     except Exception:
         listed = False
-    check("generators tab lists the seventeen generators, MilkDrop's 29 presets and the thirteen from ISF shaders, all with pictures", listed, await ctrl.evaluate("[...document.querySelectorAll('#results .card')].filter(c => !c.querySelector('img').src).map(c => c.dataset.key)"))
+    check("generators tab lists the seventeen generators, the game, MilkDrop's 29 presets and the thirteen from ISF shaders, all with pictures", listed, await ctrl.evaluate("[...document.querySelectorAll('#results .card')].filter(c => !c.querySelector('img').src).map(c => c.dataset.key)"))
     await ctrl.screenshot(path=os.path.join(OUT, "generators.png"))
     # the ones made from ISF shaders: each compiles and draws something (many are still pictures), and its first slider changes it
     isf = {}
@@ -1569,7 +1569,48 @@ async def midisim(ctx, check, logs):
     gone = await ctrl.evaluate("[window.vjMidi.state.sim, document.querySelector('#midi-status').textContent]")
     check("closing the simulator lets it go", gone[0] is False and "simulator" not in gone[1], gone)
 
-SCENARIOS = {"scenes": scenes, "autopilot": autopilot, "fit": fit, "sound": sound, "catalog": catalog, "setup": setup, "scrub": scrub, "picture": picture, "camera": camera, "smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "flight": flight, "midisim": midisim, "lightshow": lightshow}
+async def game(ctx, check, logs):
+    """A game generator (games.js): the demo runs in the controller and its three.js scene is drawn on the
+    player and the preview; the deck's pitch fader, mid knob and jog play it; a deck that loads something
+    else lets its scene and its WebGL context go."""
+    player, ctrl = await open_pages(ctx, logs)
+    await ctrl.evaluate(SET_MASTER, ["crossfade", "0"])
+    await ctrl.click(".tabs button[data-tab=gen]"); await ctrl.wait_for_selector("#results .card[data-key='gen:game-demo']")
+    await ctrl.evaluate("document.querySelector(\"#results .card[data-key='gen:game-demo'] button[data-deck=A]\").click()")
+    await player.wait_for_function("window.vjThree && window.vjThree.live() === 1", timeout=20000)
+    await ctrl.wait_for_function("window.vjGames.A && window.vjGames.A.sim", timeout=20000); await ctrl.wait_for_timeout(2500)
+    a = gray(await player.screenshot()); await ctrl.wait_for_timeout(1200); b = gray(await player.screenshot())
+    await player.screenshot(path=os.path.join(OUT, "game.png"))
+    st = await ctrl.evaluate(PLAYER_STATUS)
+    check("the demo game draws a scene on the player that moves on its own", max(a) > 60 and diff(a, b) > 0.3 and not st["decks"]["A"]["error"], [max(a), diff(a, b), st["decks"]["A"]["error"]])
+    names = await ctrl.evaluate("[...document.querySelectorAll('.deck[data-deck=A] .gen-params label')].filter(l => !l.classList.contains('hidden')).map(l => l.querySelector('span').textContent.trim())")
+    check("its deck lists the game's sliders and the PS1 look's", names[:6] == ["walk speed", "camera height", "lines", "wobble", "texture warp", "dither"], names)
+    dev = json.load(open(os.path.join(ROOT, "midi", "numark-mixtrack-pro.json"), encoding="utf-8"))
+    await ctrl.evaluate("(dev) => window.vjMidi.useDevice(dev)", dev)
+    c = dev["controls"]
+    send = lambda name, val: ctrl.evaluate("([n,v]) => { window.vjMidi.handle([0xB0, n, v]); window.vjMidi.flush(); }", [c[name]["num"], val])
+    s0 = await ctrl.evaluate("window.vjGames.A.sim.state()")
+    speed0 = await ctrl.evaluate("parseFloat(document.querySelector('.deck[data-deck=A] [data-param=speed]').value)")
+    await send("A.pitch", 0); await send("A.mid", 127)          # the pitch fader is inverted on this unit: 0 is its + end, forward
+    for _ in range(10): await ctrl.evaluate("([n]) => window.vjMidi.handle([0xB0, n, 3])", [c["A.jog"]["num"]])
+    await ctrl.wait_for_timeout(1500)
+    s1 = await ctrl.evaluate("window.vjGames.A.sim.state()"); inp = await ctrl.evaluate("({ ...window.vjGames.A.input })")
+    speed1 = await ctrl.evaluate("parseFloat(document.querySelector('.deck[data-deck=A] [data-param=speed]').value)")
+    check("the pitch fader, mid knob and jog play the game and leave the deck's sliders alone",
+          inp["stickY"] > 0.99 and inp["stickX"] > 0.99 and s1["camYaw"] != s0["camYaw"] and s1["heading"] != s0["heading"] and s1["speed"] > 1 and speed0 == speed1, [inp, s0["heading"], s1["heading"], s1["speed"], speed0, speed1])
+    await ctrl.evaluate(CLICK_CMD, ["A", "pause"]); await ctrl.wait_for_timeout(400)
+    p0 = await ctrl.evaluate("window.vjGames.A.sim.state().t"); await ctrl.wait_for_timeout(800); p1 = await ctrl.evaluate("window.vjGames.A.sim.state().t")
+    await ctrl.evaluate(CLICK_CMD, ["A", "play"])
+    check("pause holds the game still", p0 == p1, [p0, p1])
+    # the game off the deck: its scene and context let go, the knobs pick their values up again (soft takeover) and then move them
+    sat0 = await ctrl.evaluate("parseFloat(document.querySelector('.deck[data-deck=A] [data-param=saturate]').value)")
+    await ctrl.evaluate("document.querySelector(\"#results .card[data-key='gen:plasma'] button[data-deck=A]\").click()"); await ctrl.wait_for_timeout(1500)
+    gone = [await player.evaluate("window.vjThree.live()"), await ctrl.evaluate("Object.keys(window.vjGames).length")]
+    await send("A.mid", 30); await ctrl.wait_for_timeout(600); await send("A.mid", 20); await ctrl.wait_for_timeout(200)
+    sat = await ctrl.evaluate("parseFloat(document.querySelector('.deck[data-deck=A] [data-param=saturate]').value)")
+    check("a deck that loads something else lets the game and its WebGL context go, and the mid knob does its own job again", gone == [0, 0] and sat != sat0, [gone, sat, sat0])
+
+SCENARIOS = {"scenes": scenes, "autopilot": autopilot, "fit": fit, "sound": sound, "catalog": catalog, "setup": setup, "scrub": scrub, "picture": picture, "camera": camera, "smoke": smoke, "reload": reload, "crop": crop, "proxy": proxy, "youtube": youtube, "adapt": adapt, "stick": stick, "search": search, "unplug": unplug, "logging": logging, "mia": mia, "midi": midi, "flight": flight, "game": game, "midisim": midisim, "lightshow": lightshow}
 
 async def run(names, keep):
     from playwright.async_api import async_playwright

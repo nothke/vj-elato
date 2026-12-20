@@ -1,0 +1,1 @@
+three.js r187 (npm three@0.187.0), MIT: build/three.module.js, build/three.core.js and the addons GLTFLoader, SkeletonUtils, BufferGeometryUtils from examples/jsm. Loaded by js/three-host.js through the import map in player.html and controller.html.

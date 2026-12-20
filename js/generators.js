@@ -20,6 +20,7 @@
 
 import { ISF_GENERATORS } from './generators-isf.js';
 import { MILK_PRESETS } from './milkdrop-presets.js';
+import { GAMES, PS1_EXTRA } from './games.js';
 
 // genRes: the share of the render size a generator that asks for it (`res: true`) is drawn at, then
 // scaled up: a heavy one (flight) starts low, for old graphics hardware.
@@ -513,6 +514,16 @@ GENERATORS.push({
   ],
   body: `vec3 gen(vec2 uv, vec2 p) { return hasImg > 0.5 ? texture(img, uv).rgb : vec3(0.0); }`,
 });
+// Games (games.js): a three.js scene on a canvas of its own (three-host.js), the game run in the
+// controller. Like MilkDrop the shader only shows that canvas, here pixel for pixel, unsmoothed:
+// the picture is a few hundred lines high, as on the console it imitates.
+for (const g of GAMES) {
+  GENERATORS.push({
+    id: 'game-' + g.id, game: g.id, title: g.title, sub: g.sub, params: g.params || [], uses: 'three',
+    extra: [...(g.extra || []), ...PS1_EXTRA],
+    body: `vec3 gen(vec2 uv, vec2 p) { return hasImg > 0.5 ? texture(img, (floor(uv * imgSize) + 0.5) / imgSize).rgb : vec3(0.0); }`,
+  });
+}
 GENERATORS.push(...ISF_GENERATORS);
 export const GEN_BY_ID = Object.fromEntries(GENERATORS.map((g) => [g.id, g]));
 const GLSL_TYPE = { float: 'float', bool: 'bool', long: 'int', color: 'vec4', point: 'vec2' };

@@ -1,0 +1,39 @@
+// Games: generators that are a little game in a three.js scene, made of meshes (skinned ones too)
+// and drawn in the look of the first PlayStation (ps1.js). Each lives in a folder of its own,
+// games/<id>/, with its assets beside two modules:
+//
+//   sim.js   the game itself, run in the controller, where the MIDI arrives (as flight is), and
+//            never importing three:
+//              export function createSim(params) -> { step(dt, input, params), state(), restart() }
+//            input: { stickX, stickY, throttle, jog }: the deck's mid knob and pitch fader (-1..1,
+//            0 centred; the pitch fader's + end, towards you, is +), its bass knob (0..1) and the
+//            jog wheel's ticks since the last step. params: the deck's (genA, genB, genC, g_<key>).
+//            state() is a small plain object, sent to the player and the preview 60 times a second.
+//   view.js  how the state looks, on every stage that shows the deck (the player and the preview):
+//              export async function createView({ THREE, scene, camera, renderer, load, ps1, base })
+//                -> { update(state, dt, params), dispose?() }
+//            load(file) reads a glTF (.glb) from the game's folder, its materials made PS1 ones;
+//            ps1.material(...) and ps1.texture(...) make the rest. Everything that must agree on
+//            both stages (positions, animation times) comes from the state: dt is for decoration only,
+//            0 while paused. state is null until the controller's first message.
+//
+// The deck's generator row has the game's own sliders (`params`, `extra` as in generators.js) and
+// the look's: lines, wobble, texture warp, dither.
+
+export const GAMES = [
+  {
+    id: 'demo', title: 'Gem walk', sub: 'a little PS1-style game: a walker collecting gems on a meadow; the mid knob steers, the pitch fader walks, the jog turns the camera',
+    params: ['walk speed', 'camera height', 'colour'],
+  },
+];
+
+// the look, under every game's own settings
+export const PS1_EXTRA = [
+  { key: 'pLines', label: 'lines', type: 'long', values: [180, 240, 360, 480, 720], labels: ['180', '240', '360', '480', '720'], default: 240 },
+  { key: 'pSnap', label: 'wobble', type: 'float', min: 0, max: 4, default: 1 },
+  { key: 'pAffine', label: 'texture warp', type: 'float', min: 0, max: 1, default: 1 },
+  { key: 'pDither', label: 'dither', type: 'bool', default: true },
+];
+
+export const GAME_BY_ID = Object.fromEntries(GAMES.map((g) => [g.id, g]));
+export const gameUrl = (id, file) => new URL(`../games/${id}/${file}`, import.meta.url).href;

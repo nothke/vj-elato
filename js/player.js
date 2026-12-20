@@ -86,6 +86,7 @@ bus.on('master', (m) => { stage.setMaster(m.params); applyBlackout(); });
 bus.on('audio', (m) => stage.setAudio(m.levels, m.wave));          // what the controller hears, thirty times a second
 bus.on('mods', (m) => stage.setMods(m.mods));
 bus.on('flight', (m) => stage.setFlight(m.deck, m));          // the plane of a flight generator, flown in the controller
+bus.on('game', (m) => stage.setGame(m.deck, m.state));          // a game generator's state, the game run in the controller (games.js)
 bus.on('fit', (m) => setFit(m.fit));
 bus.on('sync', (m) => {
   for (const name of ['A', 'B']) {
@@ -156,6 +157,7 @@ function toggleFullscreen() {
 document.addEventListener('click', () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); });
 window.vjFit = { get: () => fit };          // for tests
 import('./milk.js').then((m) => { window.vjMilk = { live: m.milkLive }; });
+import('./three-host.js').then((m) => { window.vjThree = { live: m.threeLive }; });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'f' || e.key === 'F') toggleFullscreen();
   if (e.key === 'h' || e.key === 'H') overlay.classList.toggle('hidden');

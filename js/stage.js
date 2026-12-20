@@ -18,6 +18,7 @@ import { createRenderer, crossfadeWeights, rotateFill, strobeLit, beatsNow } fro
 import { TV_DEFAULTS } from './tv.js';
 import { GEN_DEFAULTS, GEN_BY_ID, drawText, drawLogo, genExtraValues } from './generators.js';
 import { createMilk, milkCard } from './milk.js';
+import { createThreeView, gameCard } from './three-host.js';
 import { hillShape, ground } from './flight.js';
 
 export const DEFAULT_PARAMS = {
@@ -252,7 +253,7 @@ export class Stage {
       if (!d.pending || d.pending.token !== token) return;
       clearTimeout(timer); d.pending = null;
       this._release(this.videos[name]);
-      this._dropMilk(name);
+      this._dropGenCanvas(name);
       d.meta = meta; d.error = null; d.source = source; d.in = 0; d.out = null; d.skips = []; d.mode = 'gl'; d.gen = null;
       this._dropStill(name);
       d.still = { el: img, paused: !!(meta && meta.paused), drawn: false, anim: null };
@@ -315,9 +316,10 @@ export class Stage {
     }
     this._release(this.videos[name]);
     d.meta = meta; d.error = null; d.source = source; d.in = 0; d.out = null; d.skips = []; d.mode = 'gl'; this._dropStill(name);
-    this._dropMilk(name);
+    this._dropGenCanvas(name);
     d.gen = { id: source.gen, t: (meta && meta.time) || 0, at: Date.now(), paused: !this.enabled || !!(meta && meta.paused) };
     if (GEN_BY_ID[source.gen].uses === 'milk' && this.milkOn) d.gen.milk = createMilk(640, 360);          // sized to the picture at its first frame
+    if (GEN_BY_ID[source.gen].uses === 'three') d.gen.three = createThreeView(GEN_BY_ID[source.gen].game);          // on every stage: the game's state comes from the controller (setGame)
     this.applyCss(name);
     if (this.onEvent) this.onEvent({ deck: name, type: 'loaded', meta });
   }
@@ -333,8 +335,12 @@ export class Stage {
     g.t = Math.max(0, t); g.at = Date.now();
     if (paused !== undefined) g.paused = paused;
   }
-  // A deck that showed MilkDrop lets its instance go: each holds about 100 MB and a WebGL context of its own.
-  _dropMilk(name) { const g = this.decks[name].gen; if (g && g.milk) { g.milk.dispose(); g.milk = null; } }
+  // A deck that showed MilkDrop or a game lets its instance go: each holds a WebGL context of its own (MilkDrop's about 100 MB).
+  _dropGenCanvas(name) {
+    const g = this.decks[name].gen;
+    if (g && g.milk) { g.milk.dispose(); g.milk = null; }
+    if (g && g.three) { g.three.dispose(); g.three = null; }
+  }
   // What the renderer needs to draw this frame of a deck's generator.
   _genFrame(name, p) {          // p: the deck's params as the sound has moved them for this frame
     const d = this.decks[name], g = GEN_BY_ID[d.gen.id];
@@ -374,6 +380,19 @@ export class Stage {
         image = { el: d.gen.canvas, w: 640, h: 360, stamp: 'milkcard:' + idx };
       }
     }
+    if (g.uses === 'three') {          // a game: its scene drawn here from the last state the controller sent
+      const v = d.gen.three, now = performance.now(), dt = Math.min(0.25, (now - (d.gen.threeAt || now)) / 1000);
+      d.gen.threeAt = now;
+      if (v && v.ready) {
+        const [fw, fh] = this._layout.fbo;
+        v.render(d.gen.game ? d.gen.game.state : null, d.gen.paused ? 0 : dt * (p.speed || 1), p, fw / Math.max(1, fh));
+        image = { el: v.canvas, w: v.canvas.width, h: v.canvas.height, stamp: 'three:' + v.frames };
+      } else {
+        const note = v && v.failed ? 'could not start: ' + v.failed : 'loading...';
+        if (d.gen.cardFor !== note) { d.gen.canvas = gameCard(d.gen.cv || (d.gen.cv = document.createElement('canvas')), g.game, note); d.gen.cardFor = note; }
+        image = { el: d.gen.canvas, w: 640, h: 360, stamp: 'gamecard:' + note };
+      }
+    }
     return { id: d.gen.id, time: this._genTime(name), a: p.genA, b: p.genB, c: p.genC, x: genExtraValues(d.gen.id, p), image, cam, res, hills, hud };
   }
   // A pose of the plane of a deck's flight generator (flight.js): { pos, rot, vel, fade }, and for
@@ -383,6 +402,11 @@ export class Stage {
     if (g && g.id === 'flight') g.cam = { pos: m.pos, rot: m.rot, vel: m.vel || [0, 0, 0], fade: m.fade || 0, at: performance.now(),
       alpha: m.alpha || 0, stall: !!m.stall, grounded: !!m.grounded, real: !!m.real, input: m.input || {} };
   }
+  // The state of a deck's game (games.js), as the controller's sim made it.
+  setGame(name, state) {
+    const g = this.decks[name] && this.decks[name].gen;
+    if (g && g.three) g.game = { state, at: performance.now() };
+  }
   // A still of a generator for its library card, as a data URL ('' without WebGL).
   genThumb(id, w = 160, h = 90) {
     const g = GEN_BY_ID[id];
@@ -391,6 +415,7 @@ export class Stage {
     if (g.uses === 'text') { const cv = drawText(document.createElement('canvas'), GEN_DEFAULTS.genText); image = { el: cv, w: cv.width, h: cv.height, stamp: 'thumb-text' }; }
     if (g.uses === 'logo') { const cv = drawLogo(document.createElement('canvas')); image = { el: cv, w: cv.width, h: cv.height, stamp: 'logo' }; }
     if (g.uses === 'milk') { const cv = milkCard(document.createElement('canvas'), 5); image = { el: cv, w: 640, h: 360, stamp: 'milkcard:thumb' }; }
+    if (g.uses === 'three') { const cv = gameCard(document.createElement('canvas'), g.game); image = { el: cv, w: 640, h: 360, stamp: 'gamecard:thumb:' + g.game }; }
     const px = this.renderer.genThumb({ id, time: 4.2, a: 0.5, b: 0.5, c: 0.5, image }, w, h);
     if (!px) return '';
     const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
@@ -417,7 +442,7 @@ export class Stage {
     d.meta = p.meta; d.error = null; d.source = p.source;
     d.in = (p.meta && p.meta.in) || 0; d.out = (p.meta && p.meta.out) || null;
     d.skips = (p.meta && p.meta.skips) || [];
-    this._dropMilk(name);
+    this._dropGenCanvas(name);
     d.mode = p.wantGl ? 'gl' : 'css'; d.gen = null; this._dropStill(name);
     this._release(old);
     this._watchActive(name, nv);

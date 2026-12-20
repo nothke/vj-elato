@@ -277,6 +277,8 @@
     <div class="mod-src"><button data-src="">nothing</button><button data-src="low">low</button><button data-src="mid">mid</button><button data-src="high">high</button><button data-src="beat">beat</button><button data-src="tempo" title="A pulse on every tapped beat: needs no sound input">tempo</button></div>
     <label>how far <input type="range" id="mod-amt" min="-100" max="100" step="5" value="30"><output></output></label>
   </div>
+  <!-- three.js for the game generators (js/three-host.js); its addons ask for it by this name -->
+  <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }</script>
   <script type="module" src="js/controller.js"></script>
 </body>
 </html>

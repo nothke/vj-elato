@@ -11,8 +11,10 @@ import { createLightShow } from './lightshow.js';
 import { GENERATORS, GEN_BY_ID, genExtraDefaults } from './generators.js';
 import { MILK_PRESETS } from './milkdrop-presets.js';
 import { createFlight, hillShape } from './flight.js';
+import { gameUrl } from './games.js';
 
 const log = createLog('controller');
+const games = {};          // deck -> the game it runs: { clip, sim, input } (see the games section)
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -207,6 +209,7 @@ function genRows(name, e) {
 function command(cmd, name) {
   bus.send(cmd, { deck: name });
   if (cmd === 'play') preview.play(name); else if (cmd === 'pause') preview.pause(name); else if (cmd === 'restart') preview.restart(name);
+  if (cmd === 'restart' && games[name] && games[name].sim) games[name].sim.restart();          // a game starts over
   state.decks[name].playing = cmd !== 'pause';
   persist();
 }
@@ -1176,9 +1179,9 @@ function fillFilter() {
   } else if (state.tab === 'stick') {
     add('all', 'All files');
   } else if (state.tab === 'gen') {
-    const own = GENERATORS.filter((g) => !g.source && g.uses !== 'milk').length, isf = GENERATORS.filter((g) => g.source).length;
-    add('all', `All generators (${own + MILK_PRESETS.length + isf})`);
-    add('own', `Built in (${own})`); add('milk', `MilkDrop (${MILK_PRESETS.length})`); add('isf', `ISF shaders (${isf})`);
+    const own = GENERATORS.filter((g) => !g.source && g.uses !== 'milk' && !g.game).length, isf = GENERATORS.filter((g) => g.source).length, game = GENERATORS.filter((g) => g.game).length;
+    add('all', `All generators (${own + MILK_PRESETS.length + isf + game})`);
+    add('own', `Built in (${own})`); add('game', `Games (${game})`); add('milk', `MilkDrop (${MILK_PRESETS.length})`); add('isf', `ISF shaders (${isf})`);
   }
   filter.classList.toggle('hidden', state.tab === 'url' || state.tab === 'youtube' || state.tab === 'cam');
   if (was && [...filter.options].some((o) => o.value === was)) filter.value = was;
@@ -1232,7 +1235,7 @@ function currentClips() {
   } else if (state.tab === 'gen') {
     // built in, then MilkDrop's presets (a card each, though on a deck they are one generator with the preset as a setting), then the ISF ones
     for (const g of GENERATORS) {
-      const kind = g.uses === 'milk' ? 'milk' : g.source ? 'isf' : 'own';
+      const kind = g.uses === 'milk' ? 'milk' : g.source ? 'isf' : g.game ? 'game' : 'own';
       if (f !== 'all' && f && f !== kind) continue;
       if (kind === 'milk') { MILK_PRESETS.forEach((n, i) => { if (!terms.length || match(`milkdrop ${n}`.toLowerCase())) out.push(milkClip(i)); }); continue; }
       if (!terms.length || match(`${g.title} ${g.sub}`.toLowerCase())) out.push(genClip(g));
@@ -2035,7 +2038,7 @@ const midi = createMidi({
   browseZone,
   nextTab: () => { const t = tabs.filter((b) => !b.classList.contains('hidden')); const i = t.findIndex((b) => b.classList.contains('active')); setTab(t[(i + 1) % t.length].dataset.tab); },
   pickup: null,
-  claim: (id, role, v, rel) => flightClaim(role, v, rel),
+  claim: (id, role, v, rel) => flightClaim(role, v, rel) || gameClaim(role, v, rel),
   onIdleEnd: (by) => stopShow(by),
 });
 window.vjMidi = midi;            // for tests and the LED self-test
@@ -2050,10 +2053,11 @@ window.vjMidi = midi;            // for tests and the LED self-test
 // fader and the shift layer among it, is left as it was.
 const flights = {};          // deck -> { plane, clip }
 const flyingClip = (d) => { const c = state.decks[d].clip; return c && c.gen === 'flight' ? c : null; };
+const centred = (x) => { const n = (x - 63.5) / 63.5; return Math.abs(n) < 0.04 ? 0 : Math.max(-1, Math.min(1, n)); };          // a knob or fader as -1..1, a dead zone in the middle
 function flightClaim(role, v, rel) {
   const f = role.deck && flights[role.deck];
   if (!f || !flyingClip(role.deck)) return false;
-  const inp = f.plane.input, centred = (x) => { const n = (x - 63.5) / 63.5; return Math.abs(n) < 0.04 ? 0 : Math.max(-1, Math.min(1, n)); };
+  const inp = f.plane.input;
   if (rel) { if (role.do !== 'seek') return false; f.plane.roll(v); return true; }
   if (role.do !== 'param') return false;
   const val = role.invert ? 127 - v : v;
@@ -2078,8 +2082,54 @@ setInterval(() => {
     const pose = f.plane.pose();
     bus.send('flight', { deck: d, ...pose }); preview.setFlight(d, pose);
   }
+  stepGames(dt);
 }, 1000 / 60);
 window.vjFlight = flights;       // for tests
+
+// ---------- games ----------
+// A deck with a game generator (games.js) runs the game here, as flight flies its plane here: its
+// sim module is loaded when the game is, stepped sixty times a second while the deck plays, and its
+// state sent to the player and handed to the preview, which both draw it. The same controls as
+// flight's are the game's: pitch fader = stickY (towards you, the + end: +), mid knob = stickX, bass
+// knob = throttle, jog = ticks. Everything else keeps its job.
+const gameClip = (d) => { const c = state.decks[d].clip, g = c && c.gen && GEN_BY_ID[c.gen]; return g && g.game ? c : null; };
+function gameClaim(role, v, rel) {
+  const k = role.deck && games[role.deck];
+  if (!k || !gameClip(role.deck)) return false;
+  if (rel) { if (role.do !== 'seek') return false; k.input.jog += v; return true; }
+  if (role.do !== 'param') return false;
+  const val = role.invert ? 127 - v : v;
+  if (role.param === 'speed') k.input.stickY = centred(val);
+  else if (role.param === 'saturate') k.input.stickX = centred(val);
+  else if (role.param === 'contrast') k.input.throttle = val / 127;
+  else return false;
+  return true;
+}
+function stepGames(dt) {
+  for (const d of ['A', 'B']) {
+    const clip = gameClip(d);
+    if (!clip) { if (games[d]) { delete games[d]; midi.disengage(d); } continue; }
+    if (!games[d] || games[d].clip !== clip) {
+      const k = games[d] = { clip, sim: null, input: { stickX: 0, stickY: 0, throttle: 0.5, jog: 0 } }, id = GEN_BY_ID[clip.gen].game;
+      import(gameUrl(id, 'sim.js')).then((m) => { if (games[d] === k) k.sim = m.createSim(state.decks[d].params); })
+        .catch((e) => { log.error('game', `deck ${d}: the game ${id} could not start: ${e.message || e}`); });
+    }
+    const k = games[d];
+    if (!k.sim) continue;
+    const input = { ...k.input };
+    k.input.jog = 0;
+    let s;
+    try {
+      if (state.decks[d].playing) k.sim.step(Math.min(dt, 0.1) * (state.decks[d].params.speed || 1), input, state.decks[d].params);
+      s = k.sim.state();
+    } catch (e) {
+      if (!k.failed) { k.failed = true; log.error('game', `deck ${d}: the game failed: ${e.message || e}`); console.error(e); }
+      continue;
+    }
+    bus.send('game', { deck: d, state: s }); preview.setGame(d, s);
+  }
+}
+window.vjGames = games;          // for tests
 const midiPill = $('#midi-status');
 midi.onChange((s) => {
   if (s.status === 'unknown' || s.status === 'connected') fromCatalog();          // a device file for what is plugged in, if there is one and it is not loaded yet

@@ -17,6 +17,7 @@ on:
       - catalog/**
       - midi/**
       - vendor/**
+      - games/**
       - tools/make_portable.py
       - tools/serve.*
       - README.md
