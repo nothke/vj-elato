@@ -418,6 +418,11 @@ export class Stage {
     const g = this.decks[name] && this.decks[name].gen;
     if (g && g.plane && state) g.plane.set(state);
   }
+  // A turn of the jog wheel on a flight deck that has "take control" on (controller.js): a roll on top of the bank.
+  flightRoll(name, ticks) {
+    const g = this.decks[name] && this.decks[name].gen;
+    if (g && g.plane) g.plane.roll(Number(ticks) || 0);
+  }
   // The state of a deck's game (games.js), as the controller's sim made it.
   setGame(name, state) {
     const g = this.decks[name] && this.decks[name].gen;

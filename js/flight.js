@@ -6,7 +6,7 @@
 //   throttle  0..1   speed
 //   pitch    -1..1   the nose angle to hold (centre: level)
 //   turn     -1..1   the bank to hold, and banking turns the plane (centre: straight on)
-//   roll ticks       (roll(): a roll on top of all that, round and round; nothing calls it since the plane is flown by the generator's settings)
+//   roll ticks       (roll(): a roll on top of all that, round and round: the jog wheel, with the generator's "take control" on)
 // With the pitch control in the middle, the plane climbs over hills ahead by itself. Into the ground
 // all the same: a white flash and it starts again above where it fell.
 //

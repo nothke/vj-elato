@@ -85,6 +85,7 @@ bus.on('deck', (m) => stage.setParams(m.deck, m.params));
 bus.on('master', (m) => { stage.setMaster(m.params); applyBlackout(); });
 bus.on('audio', (m) => stage.setAudio(m.levels, m.wave));          // what the controller hears, thirty times a second
 bus.on('mods', (m) => stage.setMods(m.mods, m.lfos));
+bus.on('flightRoll', (m) => stage.flightRoll(m.deck, m.ticks));          // the jog wheel rolling a flight deck's plane, with its "take control" on
 bus.on('game', (m) => stage.setGame(m.deck, m.state));          // a game generator's state, the game run in the controller (games.js)
 bus.on('fit', (m) => setFit(m.fit));
 bus.on('sync', (m) => {

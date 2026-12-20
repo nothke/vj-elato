@@ -593,6 +593,7 @@ GENERATORS.push({
     { key: 'fBank', label: 'bank', type: 'float', min: -1, max: 1, default: 0 },
     { key: 'fThrottle', label: 'throttle', type: 'float', min: 0, max: 1, default: 0.4 },
     { key: 'fReal', label: 'realistic', type: 'bool', default: false },                     // flown by its forces: it stalls, and lands
+    { key: 'fTake', label: 'take control', type: 'bool', default: false },                  // on: the deck's pitch fader flies the pitch and its jog wheel rolls the plane (controller.js)
     { key: 'tHeight', label: 'height', type: 'float', min: 0, max: 1, default: 0.5 },
     { key: 'tFreq', label: 'frequency', type: 'float', min: 0, max: 1, default: 0.5 },
     { key: 'tRough', label: 'roughness', type: 'float', min: 0, max: 1, default: 0.5 },

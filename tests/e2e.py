@@ -1648,7 +1648,7 @@ async def flight(ctx, check, logs):
     rows_ = await ctrl.evaluate("[...document.querySelectorAll('.deck[data-deck=A] .gen-params label')].filter(l => !l.classList.contains('hidden') && l.querySelector('[data-param]')).map(l => l.querySelector('[data-param]').dataset.param)")
     knobs = await ctrl.evaluate("window.vjFx.list('A')")
     check("its settings are rows of the deck's list: what flies the plane first, then the hills, the look, and the colours; the knobs' cursor starts on pitch and bank",
-          rows_ == ["g_fPitch", "g_fBank", "g_fThrottle", "g_fReal", "g_tHeight", "g_tFreq", "g_tRough", "g_tWater", "g_haze", "g_sunUp", "g_fRes", "g_hudLight", "g_tint", "g_hudHue"] and knobs[:3] == ["g_fPitch", "g_fBank", "g_fThrottle"], [rows_, knobs[:4]])
+          rows_ == ["g_fPitch", "g_fBank", "g_fThrottle", "g_fReal", "g_fTake", "g_tHeight", "g_tFreq", "g_tRough", "g_tWater", "g_haze", "g_sunUp", "g_fRes", "g_hudLight", "g_tint", "g_hudHue"] and knobs[:3] == ["g_fPitch", "g_fBank", "g_fThrottle"], [rows_, knobs[:4]])
     # the settings fly it: pitch up climbs, bank rolls, throttle speeds up; by the knobs too
     await ctrl.evaluate(SET_PARAM, ["A", "g_fPitch", "1"]); await ctrl.evaluate(SET_PARAM, ["A", "g_fThrottle", "1"]); await ctrl.wait_for_timeout(2500)
     up = await plane("all")
@@ -1664,6 +1664,20 @@ async def flight(ctx, check, logs):
     await ctrl.wait_for_timeout(700)
     after = await ctrl.evaluate(params)
     check("while it flies, the deck's mid and bass knobs still set saturation and contrast", after["saturate"] != before["saturate"] and after["contrast"] != before["contrast"], [before, after])
+    # take control: the pitch fader flies the pitch row and the jog rolls the plane; the deck's speed is left alone
+    speed0 = (await ctrl.evaluate(params))["speed"]
+    await send("A.pitch", 0); await ctrl.wait_for_timeout(300)
+    free = [float(await ctrl.evaluate("document.querySelector('.deck[data-deck=A] [data-param=g_fPitch]').value")), (await ctrl.evaluate(params))["speed"]]
+    await ctrl.evaluate(SET_PARAM, ["A", "g_fTake", "1"]); await ctrl.wait_for_timeout(200)
+    await send("A.pitch", 0); await ctrl.wait_for_timeout(300)
+    for _ in range(8): await ctrl.evaluate("([n]) => window.vjMidi.handle([0xB0, n, 3])", [c["A.jog"]["num"]])
+    await ctrl.wait_for_timeout(150)
+    spin = await player.evaluate("window.vjFlight.plane('A').state.spin")
+    taken = [float(await ctrl.evaluate("document.querySelector('.deck[data-deck=A] [data-param=g_fPitch]').value")), (await ctrl.evaluate(params))["speed"], (await plane("all"))["inp"]["pitch"]]
+    check("with take control off the pitch fader sets the deck's speed; on, it flies the pitch (its + end climbs) and the jog rolls the plane, the speed left alone",
+          free[0] == 0 and free[1] != speed0 and taken[0] > 0.99 and taken[2] > 0.99 and taken[1] == free[1] and abs(spin) > 0.05, [speed0, free, taken, spin])
+    await ctrl.evaluate(SET_PARAM, ["A", "g_fTake", "0"]); await ctrl.evaluate(SET_PARAM, ["A", "g_fPitch", "0"]); await ctrl.wait_for_timeout(300)
+    await send("A.pitch", 64); await send("A.pitch", 64); await ctrl.wait_for_timeout(600)
     await ctrl.evaluate("document.querySelector('.deck[data-deck=A] .reset').click()"); await ctrl.wait_for_timeout(300)
     # terrain, resolution, reset fx and bypass
     await ctrl.evaluate(SET_PARAM, ["A", "g_fRes", "1"]); await ctrl.wait_for_timeout(700); full = gray(await player.screenshot())

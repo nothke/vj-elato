@@ -2237,10 +2237,41 @@ const midi = createMidi({
   browseZone,
   nextTab: () => { const t = tabs.filter((b) => !b.classList.contains('hidden')); const i = t.findIndex((b) => b.classList.contains('active')); setTab(t[(i + 1) % t.length].dataset.tab); },
   pickup: null,
-  claim: (id, role, v, rel) => gameClaim(role, v, rel),
+  claim: (id, role, v, rel) => flightClaim(role, v, rel) || gameClaim(role, v, rel),
   onIdleEnd: (by) => stopShow(by),
 });
 window.vjMidi = midi;            // for tests and the LED self-test
+
+const centred = (x) => { const n = (x - 63.5) / 63.5; return Math.abs(n) < 0.04 ? 0 : Math.max(-1, Math.min(1, n)); };          // a knob or fader as -1..1, a dead zone in the middle
+
+// ---------- flight: take control ----------
+// The flight generator is flown by its settings rows (stage.js). With its "take control" setting on, the
+// deck's pitch fader flies the pitch row instead of setting the deck's speed (towards you, the + end:
+// climb; middle: level), and its jog wheel rolls the plane (flight.js roll()) instead of seeking. The
+// roll goes to the player, whose plane counts, and to the preview's. Everything else keeps its job;
+// held SCRATCH, the jog does its fine control as ever. Off again, or the plane gone, the fader picks
+// its value up again (soft takeover).
+const flightTaken = (d) => { const k = state.decks[d], c = k.clip; return !!(c && c.gen === 'flight' && Number(k.params.g_fTake)); };
+const flightHeld = { A: false, B: false };
+function flightClaim(role, v, rel) {
+  const d = role.deck;
+  if (!d || !flightTaken(d)) return false;
+  if (rel) {
+    if (role.do !== 'seek') return false;
+    bus.send('flightRoll', { deck: d, ticks: v }); preview.flightRoll(d, v);
+    return true;
+  }
+  if (role.do !== 'param' || role.param !== 'speed') return false;
+  const pitch = Math.round(centred(role.invert ? 127 - v : v) * 100) / 100;
+  const input = $('[data-param=g_fPitch]', deckEls[d]);
+  if (input) setInput(input, pitch);
+  setParam(d, 'g_fPitch', pitch);
+  flightHeld[d] = true;
+  return true;
+}
+function watchFlight() {
+  for (const d of ['A', 'B']) if (flightHeld[d] && !flightTaken(d)) { flightHeld[d] = false; midi.disengage(d); }
+}
 
 // ---------- games ----------
 // A deck with a game generator (games.js) runs the game here, where the MIDI arrives: its sim module
@@ -2249,7 +2280,6 @@ window.vjMidi = midi;            // for tests and the LED self-test
 // pitch fader, mid and bass knobs and jog wheel play it instead of doing their own jobs (found by
 // their jobs, so any device file will do): pitch fader = stickY (towards you, the + end: +), mid
 // knob = stickX, bass knob = throttle, jog = ticks. Everything else keeps its job.
-const centred = (x) => { const n = (x - 63.5) / 63.5; return Math.abs(n) < 0.04 ? 0 : Math.max(-1, Math.min(1, n)); };          // a knob or fader as -1..1, a dead zone in the middle
 const gameClip = (d) => { const c = state.decks[d].clip, g = c && c.gen && GEN_BY_ID[c.gen]; return g && g.game ? c : null; };
 function gameClaim(role, v, rel) {
   const k = role.deck && games[role.deck];
@@ -2288,7 +2318,7 @@ function stepGames(dt) {
   }
 }
 let gamesAt = performance.now();
-setInterval(() => { const now = performance.now(); stepGames((now - gamesAt) / 1000); gamesAt = now; }, 1000 / 60);
+setInterval(() => { const now = performance.now(); stepGames((now - gamesAt) / 1000); gamesAt = now; watchFlight(); }, 1000 / 60);
 window.vjGames = games;          // for tests
 
 const midiPill = $('#midi-status');
