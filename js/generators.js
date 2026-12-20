@@ -22,12 +22,7 @@ import { ISF_GENERATORS } from './generators-isf.js';
 import { MILK_PRESETS } from './milkdrop-presets.js';
 import { GAMES, PS1_EXTRA } from './games.js';
 
-// genRes: the share of the render size a generator that asks for it (`res: true`) is drawn at, then
-// scaled up: a heavy one (flight) starts low, for old graphics hardware.
-// genD..genG: four more sliders, for a generator that names more than three `params` (flight's hills).
-// flightReal: flight's controls, 0 arcade, 1 realistic (the controller's plane flies them; the stages ignore it).
-// hudLight, hudHue: flight's head-up display (hud.js): its light (0 off, 0.5 full colour, 1 white) and its colour.
-export const GEN_DEFAULTS = { genA: 0.5, genB: 0.5, genC: 0.5, genD: 0.5, genE: 0.5, genF: 0.5, genG: 0.5, genRes: 0.25, flightReal: 0, hudLight: 0.5, hudHue: 0.37, genText: 'VJ ELATO' };
+export const GEN_DEFAULTS = { genA: 0.5, genB: 0.5, genC: 0.5, genText: 'VJ ELATO' };
 
 const HEAD = `#version 300 es
 precision highp float;
@@ -171,6 +166,200 @@ vec3 gen(vec2 uv, vec2 p) {
   float on = step(0.5, hash(id + floor(time * 0.7 + h * 5.0)));
   float edge = min(min(f.x, f.y), min(1.0 - f.x, 1.0 - f.y));
   return hsv(fract(c + h * 0.25), 0.7, mix(0.1, 1.0, on * (0.4 + 0.6 * h))) * smoothstep(0.0, 0.05, edge);
+}`,
+  },
+  {
+    // after a liquid light show: oil in coloured water between two sheets of glass on a projector. Drops of oil are
+    // a field of soft discs that run together where they meet (one to a cell of a grid, each wandering round its
+    // own spot); a second, finer set lies over it as bubbles or as dark ink. The wash under them is slow smoke.
+    id: 'liquid', title: 'Liquid light', sub: 'oil and ink drifting, as in a liquid light show', params: ['scale', 'flow', 'colour'],
+    extra: [{ key: 'xInk', label: 'ink', type: 'float', min: 0, max: 1, default: 0.4 },
+            { key: 'xTear', label: 'tear', type: 'float', min: 0, max: 1, default: 0 }],
+    body: `float drops(vec2 q, float t, float seed) {
+  vec2 id = floor(q), f = q - id;
+  float v = 0.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 g = vec2(float(i), float(j)), n = id + g + seed;
+    float h = hash(n);
+    if (h < 0.42) continue;                                     // some cells hold no drop
+    vec2 at = g + 0.5 + 0.34 * sin(t * (0.7 + vec2(hash(n + 3.1), hash(n + 7.7))) + 6.283 * vec2(hash(n + 1.3), hash(n + 9.2)));
+    float r = 0.13 + 0.25 * hash(n + 5.3);
+    vec2 d = f - at;
+    v += r * r / (dot(d, d) + 0.0004);
+  }
+  return v;
+}
+vec3 gen(vec2 uv, vec2 p) {
+  if (xTear > 0.0) {                                           // the picture torn sideways in zigzags, as a signal bent by hand
+    float where = smoothstep(0.72 - 0.3 * xTear, 0.85, noise(vec2(p.y * 1.4 - time * 0.35, 3.0)));          // in bands that wander up the picture
+    p.x += xTear * 0.55 * where * tri(p.y * mix(2.0, 7.0, noise(vec2(p.y * 1.3, time * 0.5))) + time * 1.1);
+  }
+  float t = time * 0.5;
+  vec2 q = p * mix(1.0, 4.5, a);
+  vec2 w = vec2(fbm(q * 0.6 + t * 0.2), fbm(q * 0.6 + vec2(5.2, 1.3) - t * 0.2)) - 0.5;
+  vec2 d = q + w * (0.1 + 0.9 * b) + vec2(0.0, t * 0.08);          // the drops are pushed about only a little, or they stop being round
+  q += w * (0.3 + 3.0 * b);
+  float big = drops(d, t, 0.0), fine = drops(d * 1.8 + 11.0, t * 1.3, 7.0);
+  float smoke = fbm(q * 0.8 - w * 1.5 + t * 0.1);
+  float h0 = c + 0.38;                                         // the middle of the slider: pinks and violets
+  vec3 col = mix(hsv(fract(h0), 0.7, 1.0), hsv(fract(h0 + 0.14), 0.85, 0.95), smoothstep(0.35, 0.65, smoke));
+  col = mix(col, vec3(1.0, 0.93, 0.96), smoothstep(0.62, 0.8, smoke) * 0.7);
+  float in1 = smoothstep(0.92, 1.08, big);
+  vec3 oil = hsv(fract(h0 - 0.14 + 0.05 * w.x), 0.4, 1.0);
+  col = mix(col, oil, in1 * 0.85);
+  col *= 1.0 - 0.16 * in1 * (1.0 - smoothstep(1.0, 1.9, big));                    // the darker ring just inside a drop's edge
+  col += vec3(1.0, 0.9, 1.0) * 0.45 * exp(-abs(big - 1.0) * 14.0);              // and the bright line of the edge itself
+  col += 0.12 * smoothstep(2.5, 7.0, big);
+  float in2 = smoothstep(0.95, 1.1, fine) * (1.0 - 0.6 * in1 * (1.0 - xInk));
+  vec3 ink = mix(mix(col, vec3(1.0), 0.45), hsv(fract(h0 - 0.26), 0.85, 0.16), smoothstep(0.05, 0.6, xInk));          // bubbles of air, or drops of dark ink
+  col = mix(col, ink, in2 * mix(0.8, 0.95, xInk));
+  col += vec3(0.9, 0.95, 1.0) * 0.3 * exp(-abs(fine - 1.0) * 18.0);
+  return col * (0.82 + 0.18 * smoothstep(1.6, 0.4, length(p)));
+}`,
+  },
+  {
+    // a ride along a rail of light through the dark: a flat track seen from just above it, winding ahead, with
+    // sleepers ticking past, hoops to fly through and streaks of light running out from where the track vanishes.
+    // The track is a plane: a pixel below the horizon is at depth 1 / (horizon - y), and the track's middle at that
+    // depth lies off to the side by rbend; the camera's own place and heading are taken out, so it always rides the rail.
+    id: 'rail', title: 'Light rail', sub: 'a ride along a rail of light through the dark', params: ['speed', 'bends', 'colour'],
+    extra: [{ key: 'xHoops', label: 'hoops', type: 'float', min: 0, max: 1, default: 0.5 },
+            { key: 'xSides', label: 'hoop sides', type: 'float', min: 3, max: 9, default: 6 },
+            { key: 'xStreaks', label: 'streaks', type: 'float', min: 0, max: 1, default: 0.5 }],
+    body: `float rbend(float s) { return sin(s * 0.11) + 0.6 * sin(s * 0.047 + 1.7); }
+vec3 gen(vec2 uv, vec2 p) {
+  float T = time * mix(3.0, 18.0, a), kc = b * b * 2.4, hor = 0.14;
+  float base = rbend(T), slope = (rbend(T + 0.5) - base) * 2.0;
+  float lean = kc * slope * 0.9, cs = cos(lean), sn = sin(lean);
+  p = vec2(p.x * cs - p.y * sn, p.x * sn + p.y * cs);                          // the camera leans into the bend
+  vec2 v = p - vec2(-kc * slope, hor);                                         // from where the track vanishes
+  float r = length(v), ang = atan(v.y, v.x);
+  vec3 col = hsv(fract(c + 0.28), 0.8, 1.0) * 0.3 * exp(-r * 2.4) + vec3(1.0) * 0.5 * exp(-r * 14.0);
+  if (xStreaks > 0.0) {                                                        // streaks of light rushing outwards
+    float n = 70.0, sid = floor(ang / 6.2832 * n), af = fract(ang / 6.2832 * n), h = hash(vec2(sid, 1.0));
+    float along = fract(r * (0.4 + 0.5 * h) - T * 0.035 * (0.5 + h) + h * 7.0);
+    float on = step(1.0 - 0.45 * xStreaks, hash(vec2(sid, 3.0)));
+    col += hsv(fract(c + 0.8 + 0.25 * h), 0.65, 1.0) * on * smoothstep(0.0, 0.3, along) * smoothstep(0.6, 0.3, along)
+         * smoothstep(0.5, 0.15, abs(af - 0.5)) * smoothstep(0.08, 0.6, r) * 0.7;
+  }
+  vec3 edge = hsv(fract(c), 0.75, 1.0), mid = hsv(fract(c + 0.33), 0.8, 1.0);  // the middle of the slider: cyan rails, a magenta middle
+  if (p.y < hor - 0.003) {
+    float z = 1.0 / (hor - p.y), x = p.x * z - kc * (rbend(T + z) - base - slope * z);
+    float fade = exp(-z * 0.03), px = 1.5 / size.y * z;
+    float on = smoothstep(1.06 + px, 1.06 - px, abs(x));
+    float bar = smoothstep(0.1, 0.04, abs(fract((z + T) * 0.35) - 0.5)) * smoothstep(0.9, 0.5, abs(x));
+    vec3 g = hsv(fract(c + 0.2), 0.7, 0.1) * (0.6 + 0.4 * cos(x * 3.1)) + mid * bar * 0.55;
+    float t = 0.006 * z + 0.012;
+    g += edge * (pow(t / (abs(abs(x) - 1.0) + t), 1.6) * 1.6) + mid * pow(t / (abs(abs(x) - 0.36) + t), 2.0) * 0.9;
+    col = mix(col, g, on) * 1.0 + edge * 0.25 * exp(-abs(abs(x) - 1.0) * 1.2) * (1.0 - on);
+    col *= mix(1.0, fade, on) ; col += hsv(fract(c + 0.28), 0.6, 1.0) * (1.0 - fade) * 0.25 * on;
+  }
+  if (xHoops > 0.0) {
+    float S = mix(70.0, 16.0, xHoops), seg = 6.2832 / floor(xSides + 0.5);
+    for (int k = 0; k < 6; k++) {
+      float zk = (float(k) + 1.0) * S - mod(T, S), n = floor(T / S) + float(k);
+      vec2 at = vec2(kc * (rbend(T + zk) - base - slope * zk), 0.0) / zk + vec2(0.0, hor + 1.3 / zk);
+      vec2 d = p - at;
+      float a2 = atan(d.x, d.y) + n * 0.9, pd = cos(floor(0.5 + a2 / seg) * seg - a2) * length(d);
+      float rad = 2.6 / zk, th = 0.0025 + 0.05 / zk;
+      col += hsv(fract(c + 0.62 + 0.09 * n), 0.75, 1.0) * pow(th / (abs(pd - rad) + th), 1.5) * exp(-zk * 0.02) * smoothstep(0.3, 1.5, zk) * 1.3;
+    }
+  }
+  return col;
+}`,
+  },
+  {
+    // op art: black and white rings with torn, toothed edges, running out of the middle (or into it) without end.
+    // The rings are bands of the logarithm of the radius, so each is the one inside it grown larger and the picture
+    // can zoom for ever; the teeth are a zigzag of noise along the angle, folded so the picture is the same in every
+    // sector and its mirror. With the fringe up, a band is lit from one colour through white to its opposite.
+    id: 'teeth', title: 'Toothed rings', sub: 'rings with torn edges pulling into the middle, an optical illusion', params: ['rings', 'teeth', 'colour'],
+    extra: [{ key: 'xFold', label: 'symmetry', type: 'float', min: 1, max: 12, default: 8 },
+            { key: 'xFlow', label: 'flow', type: 'float', min: -1, max: 1, default: 0.4 },
+            { key: 'xFringe', label: 'fringe', type: 'float', min: 0, max: 1, default: 0.5, group: 'colour' }],
+    body: `vec3 gen(vec2 uv, vec2 p) {
+  float r = length(p) + 1e-4, n = floor(xFold + 0.5);
+  float u = abs(fract(atan(p.y, p.x) / 6.2832 * n) - 0.5) * 2.0;              // 0..1 across half a sector, and back
+  float dens = mix(1.2, 5.0, a) * (1.0 + 0.25 * sin(time * 0.23));            // the rings breathe: now few and broad, now many
+  float s = log(r) * dens - time * xFlow * 1.2;
+  float ring = floor(s);
+  float fr = mix(30.0, 110.0, b) / (5.0 * n);                                  // about as many teeth round the ring whatever the symmetry
+  float j = noise(vec2(u * fr, s * 0.12 + time * 0.1)) + 0.5 * noise(vec2(u * fr * 2.3 + 9.0, s * 0.2 - time * 0.07));
+  j = abs(fract(j * 2.5) - 0.5) * 2.0;                                         // noise folded into sharp teeth
+  j *= 0.35 + 0.65 * noise(vec2(u * fr * 0.4 + 3.0, s * 0.3 + time * 0.2));   // some long, some short
+  float q = s + (0.06 + 0.42 * b) * j, w = fwidth(q) * 1.2 + 0.002;
+  float f = fract(q);
+  float lit = smoothstep(0.0, w, f) * smoothstep(0.5 + w, 0.5, f);
+  lit = mix(lit, 0.5, smoothstep(0.25, 0.6, w));                               // the very middle, where rings are finer than a pixel
+  vec3 col = vec3(lit);
+  if (xFringe > 0.0) {                                                         // one colour bleeding in at a band's inner edge, another at the outer, white between
+    float e = 0.15 + 0.6 * xFringe, x = clamp(f * 2.0, 0.0, 1.0);
+    vec3 band = mix(hsv(fract(c + 0.58), 0.95, 1.0), vec3(1.0), smoothstep(0.0, e, x));
+    band = mix(band, hsv(fract(c + 0.83), 0.95, 0.7), smoothstep(1.0 - e, 1.0, x));
+    col = band * lit * mix(1.0, smoothstep(0.0, 0.3, x) * smoothstep(1.0, 0.7, x), xFringe);
+  }
+  return col;
+}`,
+  },
+  {
+    // the wireframe gecko (gecko.js): the stage draws it on a canvas from the generator's clock, the shader shows
+    // that picture, white as drawn, with a halo in the slider's colour.
+    id: 'gecko', title: 'Wireframe gecko', sub: 'a gecko of wires and nodes walking, the camera circling it', params: ['pace', 'wobble', 'colour'], uses: 'gecko',
+    extra: [{ key: 'xZoom', label: 'distance', type: 'float', min: 0.3, max: 2, default: 0.6 },
+            { key: 'xOrbit', label: 'orbit', type: 'float', min: -0.2, max: 0.2, default: 0.03 },
+            { key: 'xElev', label: 'height', type: 'float', min: 0, max: 80, default: 28 },
+            { key: 'xTongue', label: 'tongue', type: 'bool', default: true },
+            { key: 'xGlow', label: 'glow', type: 'float', min: 0, max: 1, default: 0.5, group: 'colour' }],
+    body: `vec3 gen(vec2 uv, vec2 p) {
+  if (hasImg < 0.5) return vec3(0.0);
+  float v = texture(img, uv).r, halo = 0.0;
+  if (xGlow > 0.0) {
+    vec2 px = size.y / 360.0 / imgSize;
+    for (int i = 0; i < 12; i++) {
+      float an = float(i) * 2.399963, r = 1.5 + 1.1 * float(i);          // twelve taps on a spiral
+      halo += texture(img, uv + vec2(cos(an), sin(an)) * r * px).r;
+    }
+    halo /= 12.0;
+  }
+  return vec3(v) + hsv(fract(c), 0.85, 1.0) * halo * xGlow * 2.0;
+}`,
+  },
+  {
+    // the lit front of a building: rows of LED pixels, a new colour spreading along every row from a place of its own
+    // until the whole sign has turned, then the next colour. Every eighth colour is white, the one before it a rainbow.
+    id: 'ledsign', title: 'LED sign', sub: 'rows of LED pixels on a shop front, one colour after another spreading along them', params: ['rows', 'pace', 'colour'],
+    extra: [{ key: 'xPixels', label: 'pixels in a row', type: 'float', min: 12, max: 140, default: 60 },
+            { key: 'xSnake', label: 'one strip', type: 'bool', default: false },
+            { key: 'xGlow', label: 'glow', type: 'float', min: 0, max: 1, default: 0.5, group: 'colour' }],
+    body: `vec3 signCol(float k, float u) {
+  float i = mod(k, 8.0);
+  if (i > 6.5) return vec3(1.0, 0.97, 0.9);
+  if (i > 5.5) return hsv(fract(c + u * 0.7 + k * 0.13), 0.85, 1.0);
+  float h = i < 0.5 ? 0.42 : i < 1.5 ? 0.15 : i < 2.5 ? 0.99 : i < 3.5 ? 0.8 : i < 4.5 ? 0.63 : 0.5;
+  return hsv(fract(h + c - 0.5), 0.9, 1.0);
+}
+vec3 gen(vec2 uv, vec2 p) {
+  float rows = floor(mix(3.0, 16.0, a) + 0.5), cols = floor(xPixels + 0.5);
+  float band = 0.62;                                             // the rows take this share of the height, the rest is dark front
+  float y = (uv.y - 0.5) / band + 0.5;
+  vec2 g = vec2(uv.x * cols, y * rows), id = floor(g), f = g - id;
+  float T = time * mix(0.12, 0.9, b), k = floor(T), ph = T - k;
+  float u = (id.x + 0.5) / cols, turned;
+  if (xSnake) {                                                  // one strip laid to and fro: the colour runs its whole length
+    float along = (id.y + (mod(id.y, 2.0) < 0.5 ? u : 1.0 - u)) / rows;
+    turned = step(along, ph * 1.25);
+  } else {                                                       // every row from its own spot, at its own speed, both ways
+    float at = hash(vec2(id.y, k) + 3.7), sp = 0.9 + 1.3 * hash(vec2(id.y, k) + 9.1), wait = 0.25 * hash(vec2(id.y, k) + 5.5);
+    turned = step(abs(u - at), max(ph - wait, 0.0) * sp);
+    turned = max(turned, step(0.985, hash(id + k * 7.3)) * step(0.1, ph));          // a few pixels ahead of the rest
+  }
+  vec3 led = mix(signCol(k - 1.0, u), signCol(k, u), turned);
+  led *= 0.82 + 0.18 * hash(id + 2.2);                           // no two pixels quite alike
+  float inside = step(0.0, y) * step(y, 1.0);
+  vec2 q = abs(f - 0.5);
+  float px = cols / size.x, lit = smoothstep(0.42, 0.42 - px * 1.5 - 0.02, q.x) * smoothstep(0.24, 0.2, q.y) * inside;
+  float halo = exp(-q.y * q.y * 14.0) * (0.5 + 0.5 * smoothstep(0.5, 0.3, q.x)) * inside;
+  return led * (lit + xGlow * 0.3 * halo) + led * xGlow * 0.05 * exp(-abs(y - 0.5) * 3.0);
 }`,
   },
   {
@@ -391,9 +580,30 @@ vec3 gen(vec2 uv, vec2 p) {
 
 // Flight: hills and water seen from a plane flown with the deck's controls (flight.js). The camera
 // comes from the controller, where the plane is flown; terrain() here and in flight.js are one
-// function, so the plane hits the hills it is shown. The sliders only change the look.
+// function, so the plane hits the hills it is shown.
 GENERATORS.push({
-  id: 'flight', title: 'We have Beoavia at home', sub: 'fly over hills, water and airfields: the deck\'s pitch fader, EQ knobs and jog wheel fly the plane', params: ['haze', 'sun', 'colour', 'height', 'frequency', 'roughness', 'water'], flight: true, res: true,
+  id: 'flight', title: 'We have Beoavia at home', sub: 'a plane over hills, water and airfields: it flies itself, or by its pitch, bank and throttle',
+  // Its settings are all rows of its own (no three fixed sliders): first what flies the plane, so that the knobs'
+  // cursor on "pitch" has pitch and bank under the two knobs; then the hills, then how it is drawn and lit.
+  // flight: the stage flies a plane for it (flight.js); slow: its shader is compiled in the background, the deck
+  // stays dark until it is ready; thumb: its card's picture is a file, so the library never compiles it.
+  params: [], flight: true, slow: true, thumb: 'catalog/gen-flight.jpg',
+  extra: [
+    { key: 'fPitch', label: 'pitch', type: 'float', min: -1, max: 1, default: 0 },          // in the middle it climbs over the hills ahead by itself
+    { key: 'fBank', label: 'bank', type: 'float', min: -1, max: 1, default: 0 },
+    { key: 'fThrottle', label: 'throttle', type: 'float', min: 0, max: 1, default: 0.4 },
+    { key: 'fReal', label: 'realistic', type: 'bool', default: false },                     // flown by its forces: it stalls, and lands
+    { key: 'tHeight', label: 'height', type: 'float', min: 0, max: 1, default: 0.5 },
+    { key: 'tFreq', label: 'frequency', type: 'float', min: 0, max: 1, default: 0.5 },
+    { key: 'tRough', label: 'roughness', type: 'float', min: 0, max: 1, default: 0.5 },
+    { key: 'tWater', label: 'water', type: 'float', min: 0, max: 1, default: 0.5 },
+    { key: 'haze', label: 'haze', type: 'float', min: 0, max: 1, default: 0.5 },
+    { key: 'sunUp', label: 'sun', type: 'float', min: 0, max: 1, default: 0.5 },
+    { key: 'fRes', label: 'resolution', type: 'float', min: 0.1, max: 1, default: 0.25 },    // the share of the output size it is drawn at, then scaled up
+    { key: 'hudLight', label: 'hud', type: 'float', min: 0, max: 1, default: 0.5 },         // 0 off, 0.5 full colour, 1 white
+    { key: 'tint', label: 'colour', type: 'float', min: 0, max: 1, default: 0.5, group: 'colour' },
+    { key: 'hudHue', label: 'hud hue', type: 'float', min: 0, max: 1, default: 0.37, group: 'colour' },
+  ],
   body: `#define WATER hills.w
 // the hills' own noise, on an integer hash: the same bits here as in flight.js (hash() of HEAD rounds
 // differently on the GPU than in JavaScript, by tens of metres of hill)
@@ -407,15 +617,19 @@ float tnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(thash(i), thash(i + vec2(1.0, 0.0)), f.x), mix(thash(i + vec2(0.0, 1.0)), thash(i + 1.0), f.x), f.y);
 }
+// LAYERS: how many of the four layers of noise are worked out; far from the eye the finest is left at its
+// mean (it is under a pixel there), which is a quarter of the work saved on most steps of the march. Near the
+// eye it is all four, so the plane (flight.js) still meets exactly the hills it is shown.
+int LAYERS = 4;
 float hillsAt(vec2 x) {
   vec2 p = x / hills.y;
   float v = 0.0, w = 0.5;
-  for (int i = 0; i < 4; i++) { v += w * tnoise(p); p = p * 2.03 + 17.1; w *= hills.z; }
+  for (int i = 0; i < 4; i++) { if (i < LAYERS) v += w * tnoise(p); else v += w * 0.5; p = p * 2.03 + 17.1; w *= hills.z; }
   v *= 0.9375 / (0.5 * (1.0 - pow(hills.z, 4.0)) / (1.0 - hills.z));
   return hills.x * pow(clamp((v - 0.3) * 2.0, 0.0, 1.0), 1.6);
 }
-// an airfield in the middle of every 3000 square, as in flight.js: levelled ground for a runway along z,
-// and at both ends a corridor where the hills are cut down below a shallow slope rising from it
+// an airfield in the middle of every 3000 square, as in flight.js: levelled ground for haze runway along z,
+// and at both ends haze corridor where the hills are cut down below haze shallow slope rising from it
 vec2 fieldLocal(vec2 x) { return x - floor(x / 3000.0 + 0.5) * 3000.0; }
 float padDist(vec2 x) { vec2 l = abs(fieldLocal(x)); return length(max(l - vec2(45.0, 480.0), 0.0)); }
 float terrain(vec2 x) {
@@ -434,14 +648,14 @@ float terrain(vec2 x) {
 }
 float ground(vec2 x) { return max(terrain(x), WATER); }
 vec3 sky(vec3 rd, vec3 sun, float day) {
-  vec3 zen = hsv(fract(0.6 + c - 0.5), 0.75, mix(0.08, 0.75, day)), hor = mix(hsv(fract(0.06 + c - 0.5), 0.7, 0.9), hsv(fract(0.58 + c - 0.5), 0.25, 0.95), day);
+  vec3 zen = hsv(fract(0.6 + tint - 0.5), 0.75, mix(0.08, 0.75, day)), hor = mix(hsv(fract(0.06 + tint - 0.5), 0.7, 0.9), hsv(fract(0.58 + tint - 0.5), 0.25, 0.95), day);
   vec3 col = mix(hor, zen, pow(clamp(rd.y, 0.0, 1.0), 0.5));
   float s = max(dot(rd, sun), 0.0);
   return col + vec3(1.0, 0.8, 0.55) * (pow(s, 600.0) * 3.0 + pow(s, 12.0) * 0.35);
 }
 vec3 gen(vec2 uv, vec2 p) {
   vec3 ro = camPos, rd = normalize(camRot * vec3(p, 1.7));
-  float el = mix(0.03, 1.1, b), day = smoothstep(0.0, 0.5, el);
+  float el = mix(0.03, 1.1, sunUp), day = smoothstep(0.0, 0.5, el);
   vec3 sun = normalize(vec3(0.6 * cos(el), sin(el), 0.8 * cos(el)));
   vec3 bg = sky(rd, sun, day);
   // march the height field: steps in proportion to the height above it, out of it once above the highest hill and climbing
@@ -450,13 +664,17 @@ vec3 gen(vec2 uv, vec2 p) {
   // A ray that runs out of steps is still among the hills, skimming over them: ground, not sky (sky
   // there showed as white threads along valley floors and the edges of tall hills)
   bool hit = true;
-  for (int i = 0; i < 110; i++) {
+  // 72 steps at most (110 at first: on an Intel HD 520 the frame rate fell to 4 in a valley), each at least a
+  // 300th of the distance gone, and a hit taken a little sooner far away: what that loses is under a pixel
+  for (int i = 0; i < 72; i++) {
     vec3 q = ro + rd * t;
     if ((q.y > hills.x + 5.0 && rd.y >= 0.0) || t > 3000.0) { hit = false; break; }
+    LAYERS = t > 600.0 ? 3 : 4;
     h = q.y - ground(q.xz);
-    if (h < 0.002 * t) break;
-    t += max(0.45 * h / steep, 0.2 + 0.001 * t);
+    if (h < 0.003 * t) break;
+    t += max(0.5 * h / steep, 0.2 + 0.0033 * t);
   }
+  LAYERS = 4;
   vec3 col = bg;
   if (hit) {
     vec3 q = ro + rd * t;
@@ -466,7 +684,7 @@ vec3 gen(vec2 uv, vec2 p) {
       vec3 n = normalize(vec3(noise(w) - 0.5, 6.0, noise(w + 7.0) - 0.5));
       vec3 r = reflect(rd, n);
       float fr = 0.2 + 0.8 * pow(1.0 - max(-rd.y, 0.0), 5.0);
-      col = mix(hsv(fract(0.55 + c - 0.5), 0.6, 0.18 * day + 0.03), sky(r, sun, day), fr);
+      col = mix(hsv(fract(0.55 + tint - 0.5), 0.6, 0.18 * day + 0.03), sky(r, sun, day), fr);
     } else {
       // the normal of the hills with finer bumps on them: light only, the plane meets the smooth ones
       float e = 1.5;
@@ -474,8 +692,8 @@ vec3 gen(vec2 uv, vec2 p) {
       #define H(o) (terrain(q.xz + o) + 9.0 * fbm((q.xz + o) / 11.0) * rough)
       vec3 n = normalize(vec3(H(vec2(-e, 0.0)) - H(vec2(e, 0.0)), 2.0 * e, H(vec2(0.0, -e)) - H(vec2(0.0, e))));
       #undef H
-      float d = noise(q.xz * 0.08) * 0.5 + noise(q.xz * 0.35) * 0.5;          // patches, no taller than a pixel
-      vec3 grass = hsv(fract(0.27 + c - 0.5 + d * 0.05), 0.55, 0.35 + 0.15 * d), rock = vec3(0.32, 0.3, 0.28) * (0.8 + 0.4 * d), sand = vec3(0.65, 0.58, 0.42);
+      float d = noise(q.xz * 0.08) * 0.5 + noise(q.xz * 0.35) * 0.5;          // patches, no taller than haze pixel
+      vec3 grass = hsv(fract(0.27 + tint - 0.5 + d * 0.05), 0.55, 0.35 + 0.15 * d), rock = vec3(0.32, 0.3, 0.28) * (0.8 + 0.4 * d), sand = vec3(0.65, 0.58, 0.42);
       vec3 alb = mix(rock, grass, smoothstep(0.65, 0.8, n.y));
       alb = mix(alb, sand, smoothstep(WATER + 5.0, WATER + 1.0, y));
       alb = mix(alb, vec3(0.92), smoothstep(0.58, 0.73, (y + d * 40.0) / hills.x) * smoothstep(0.55, 0.75, n.y));
@@ -488,13 +706,14 @@ vec3 gen(vec2 uv, vec2 p) {
         alb = mix(vec3(0.42, 0.41, 0.4) * (0.85 + 0.3 * d), vec3(0.95), clamp(paint, 0.0, 1.0));          // pale concrete, to be seen from far off
       }
       float dif = max(dot(n, sun), 0.0);
-      // a cheap shadow: a few steps towards the sun
+      // haze cheap shadow: haze few steps towards the sun
       float sh = 1.0;
-      for (int k = 1; k < 7; k++) { vec3 s = q + sun * float(k * k) * 6.0; sh = min(sh, clamp((s.y - ground(s.xz)) / (float(k) * 6.0), 0.0, 1.0)); }
-      vec3 light = vec3(1.0, 0.92, 0.8) * dif * sh * mix(0.6, 1.2, day) + hsv(fract(0.6 + c - 0.5), 0.4, 0.12 + 0.25 * day) * (0.5 + 0.5 * n.y);
+      LAYERS = 3;
+      for (int k = 1; k < 5; k++) { vec3 s = q + sun * float(k * k) * 9.0; sh = min(sh, clamp((s.y - ground(s.xz)) / (float(k) * 6.0), 0.0, 1.0)); }
+      vec3 light = vec3(1.0, 0.92, 0.8) * dif * sh * mix(0.6, 1.2, day) + hsv(fract(0.6 + tint - 0.5), 0.4, 0.12 + 0.25 * day) * (0.5 + 0.5 * n.y);
       col = alb * light;
     }
-    float fog = 1.0 - exp(-t * mix(0.0002, 0.004, a * a));
+    float fog = 1.0 - exp(-t * mix(0.0002, 0.004, haze * haze));
     col = mix(col, sky(normalize(vec3(rd.x, 0.02, rd.z)), sun, day), fog);
   }
   return mix(col, vec3(1.0), camFade);
@@ -508,7 +727,7 @@ vec3 gen(vec2 uv, vec2 p) {
 GENERATORS.push({
   id: 'milkdrop', title: 'MilkDrop', sub: `the Winamp visualiser, ${MILK_PRESETS.length} presets that move to the sound (Butterchurn)`, params: [], uses: 'milk',
   extra: [
-    { key: 'mPreset', label: 'preset', type: 'long', values: MILK_PRESETS.map((_, i) => i), labels: MILK_PRESETS.map((n) => n.toLowerCase()), default: 5 },
+    { key: 'mPreset', label: 'preset', type: 'long', hidden: true, values: MILK_PRESETS.map((_, i) => i), labels: MILK_PRESETS.map((n) => n.toLowerCase()), default: 5 },
     { key: 'mBlend', label: 'blend seconds', type: 'float', min: 0, max: 6, default: 2 },
     { key: 'mEvery', label: 'change every', type: 'float', min: 0, max: 120, default: 0 },          // seconds; 0 = stay on the chosen preset
   ],
@@ -525,6 +744,29 @@ for (const g of GAMES) {
   });
 }
 GENERATORS.push(...ISF_GENERATORS);
+// Most ISF generators are still pictures as written (nine never read the time, three more have their speed at nought),
+// which is little use on a VJ's deck (the user, 2026-12-13). The files stay as they are; instead some of each one's
+// settings are moved by the clock here, on top of where their sliders stand: `turn` adds so much a second (for what
+// comes round again: a rotation, a shift, a hue), `swing` goes to and fro by `amt` at `rate`, `plus` adds a fixed
+// amount (a speed the shader itself multiplies by the time). A "motion" slider scales all of it; 0 is the still picture.
+// A point's two numbers are given as [x, y].
+const ISF_MOTION = {
+  'isf-truchet-tile': [{ key: 'tSize', swing: 0.035, rate: 0.5 }],
+  'isf-worley-cells': [{ key: 'speed', plus: 0.35 }],
+  'isf-simplex-noise': [{ key: 'speed', plus: 0.3 }],
+  'isf-spiral': [{ key: 'rotation', turn: 0.08 }],
+  'isf-sine-warp-gradient': [{ key: 'shift', turn: [0.07, 0.04] }, { key: 'angle', swing: 0.08, rate: 0.3 }],
+  'isf-random-lines': [{ key: 'wobbleAmount', plus: 0.04 }],
+  'isf-poly-star': [{ key: 'pointRotation', turn: 0.06 }, { key: 'buldge', swing: 3, rate: 0.9 }],
+  'isf-random-checkerboard': [{ key: 'offset', turn: [0.05, 0.03] }, { key: 'hue', turn: 0.03 }],
+  'isf-brick-pattern': [{ key: 'brickOffset', turn: [0.06, 0.0] }],
+  'isf-grid-warp': [{ key: 'center', swing: [0.25, 0.2], rate: 0.5 }, { key: 'level', swing: 0.4, rate: 0.7 }],
+};
+for (const g of GENERATORS) {
+  if (!ISF_MOTION[g.id]) continue;
+  g.motion = ISF_MOTION[g.id];
+  g.extra = [{ key: 'vjMotion', label: 'motion', type: 'float', min: 0, max: 2, default: 1 }, ...(g.extra || [])];          // no uniform of that name in the shader: it only scales the moving done here
+}
 export const GEN_BY_ID = Object.fromEntries(GENERATORS.map((g) => [g.id, g]));
 const GLSL_TYPE = { float: 'float', bool: 'bool', long: 'int', color: 'vec4', point: 'vec2' };
 export const genShader = (g) => g.source || HEAD + (g.extra || []).map((e) => `uniform ${GLSL_TYPE[e.type]} ${e.key};\n`).join('') + g.body + TAIL;
@@ -537,10 +779,22 @@ export function genExtraDefaults(id) {
   return out;
 }
 // ...and as they stand in a deck's params, for the renderer: { key: value } (a point as [x, y])
-export function genExtraValues(id, params) {
-  const out = {}, p = params || {};
-  for (const e of (GEN_BY_ID[id] && GEN_BY_ID[id].extra) || []) {
+// time: the generator's clock in seconds, for the settings that move by themselves (ISF_MOTION); left out, they stand still
+export function genExtraValues(id, params, time) {
+  const out = {}, p = params || {}, g = GEN_BY_ID[id];
+  for (const e of (g && g.extra) || []) {
     out[e.key] = e.type === 'point' ? [p['g_' + e.key + 'X'] ?? e.default[0], p['g_' + e.key + 'Y'] ?? e.default[1]] : (p['g_' + e.key] ?? e.default);
+  }
+  const amount = g && g.motion && time != null ? Number(out.vjMotion ?? 1) : 0;
+  if (amount > 0) {
+    for (const m of g.motion) {
+      const move = (i) => {
+        const pick = (v) => (Array.isArray(v) ? v[i] : v);
+        return amount * (m.turn != null ? pick(m.turn) * time : m.swing != null ? pick(m.swing) * Math.sin(time * m.rate + i * 1.57) : pick(m.plus));
+      };
+      if (Array.isArray(out[m.key])) out[m.key] = [Number(out[m.key][0]) + move(0), Number(out[m.key][1]) + move(1)];
+      else out[m.key] = Number(out[m.key]) + move(0);
+    }
   }
   return out;
 }

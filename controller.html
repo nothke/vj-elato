@@ -28,7 +28,7 @@
     </span>
     <span class="spacer"></span>
     <button id="bar-toggle" class="small" title="Hide this bar; warnings and blackout stay visible. Key: I">hide <kbd>I</kbd></button>
-    <button id="auto-toggle" class="small" title="Autopilot: the tool plays by itself. It loads clips from the disk or stick, from the cache, and generators, goes from one deck to the other (a fade, sometimes through a blend mode or a mosh, or a cut; on the beat when a tempo is set) and throws effects, until you switch it off or touch the mixer. It never uses the strobe.">autopilot</button>
+    <button id="auto-toggle" class="small" title="Autopilot: the tool plays by itself. Key: A. It loads clips from the disk or stick, from the cache, generators, and with a network the catalogs' streams, goes from one deck to the other (a fade, sometimes through a blend mode or a mosh, or a cut; on the beat when a tempo is set) and throws effects, until you switch it off or touch the mixer. It never uses the strobe.">autopilot <kbd>A</kbd></button>
     <button id="fit-toggle" class="small" title="Fit the output to the wall or screen: pull its four corners into place, trim the edges, cut it to an ellipse">fit</button>
     <button id="sim-toggle" class="small" title="Open the on-screen Mixtrack Pro in a window of its own: it sends what the unit sends and shows the lights the tool drives, for trying everything without the hardware">sim</button>
     <button id="lights-toggle" class="small" title="Show or hide the panel of the controller's idle light show">lights</button>
@@ -45,10 +45,12 @@
         <button data-tab="destockd" class="active">Destockd</button>
         <button data-tab="spelunkr">Spelunkr</button>
         <button data-tab="mia" title="Moving Image Archive: public domain films cut by the shot, with a search that reads the picture">Moving Image</button>
+        <button data-tab="pfa" class="hidden" title="Public Footage (publicfootagearchive.com): US government film of the 1930s to 70s cut by the shot, public domain. Describe a shot and their search finds it by what is in the picture. Through the local server.">Public Footage</button>
         <button data-tab="gen" title="Generators: pictures drawn by a shader instead of played from a clip. They load onto a deck like a clip and take every effect.">Generators</button>
         <button data-tab="cam" title="Live cameras: a webcam, a capture stick, or a phone running a webcam app. A camera loads onto a deck like a clip and takes every effect.">Cameras</button>
         <button data-tab="url">URL</button>
-        <button data-tab="youtube" class="hidden">YouTube</button>
+        <button data-tab="beeple" class="hidden" title="beeple's free VJ loops, from his Vimeo channel: released by him under Creative Commons for any use. They play through the local server; a clip takes some seconds">Beeple</button>
+        <button data-tab="youtube" class="hidden" title="Search YouTube, or paste a link: a YouTube video, playlist or channel, or a Vimeo video, channel, user or showcase">YouTube</button>
       </nav>
       <button id="tabs-right" class="tab-nav hidden" title="More tabs"><svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.500 2.500 8 6 4.500 9.500" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       </div>
@@ -73,6 +75,14 @@
     <section id="mixer">
       <!-- always in view: the previews in a column, beside them the master effects over the crossfader; each deck scrolls its own effects below -->
       <div class="mixer-top">
+      <div id="auto-panel" class="hidden" title="Autopilot. Sources: clips on the disk or stick, in the cache, generators, and with a network the catalogs' streams. A touch on a deck, the crossfader or the MIDI controller takes over and switches it off. The tempo, the sound, the scenes' row and this row can be used while it runs.">
+        <span class="scenes-name">autopilot</span>
+        <label title="How often it changes to another source: a change every 40 seconds on the left, every 10 on the right">pace <input type="range" id="auto-pace" min="0" max="1" step="0.05" value="0.4"></label>
+        <label title="How much it does to the picture: on the left none, and plain fades only; on the right four effects at strong values after every change, and more changes through a blend mode, a mosh or a cut">effects <input type="range" id="auto-wild" min="0" max="1" step="0.05" value="0.5"></label>
+        <label class="auto-master" title="Let the autopilot also use the master effects: now and then a little feedback, tape or tube, eased in and taken off again at a later change. Never the strobe, blackout or the render size. What it put on goes back to rest when it is switched off"><input type="checkbox" id="auto-master"> master effects</label>
+        <span id="auto-status" class="hint"></span>
+        <button id="auto-off" type="button" title="Switch the autopilot off. Key: A">switch off</button>
+      </div>
       <div class="top-row">
       <div class="preview-strip" id="preview-strip">
         <div class="pane" data-pane="A"><img alt=""><span class="label">A</span><span class="badge"></span></div>
@@ -91,11 +101,6 @@
           <label>fb hue <input type="range" data-master="fbHue" min="0" max="30" step="0.5" value="0"><output></output></label>
           <label>strobe <input type="range" data-master="strobe" min="0" max="20" step="0.5" value="0"><output></output></label>
           <label title="The strobe by the beat instead of by its slider: tap the tempo in first. A blink starts on the beat">strobe on beat <select data-master="strobeBeat"><option value="0" selected>off</option><option value="4">every 4 beats</option><option value="2">every 2 beats</option><option value="1">every beat</option><option value="0.5">2 a beat</option><option value="0.25">4 a beat</option><option value="0.125">8 a beat</option></select></label>
-          <div class="tempo" title="The tempo of the music. Tap the button (or key T) on the beat, four times or more; one tap alone moves the beat without changing the tempo. The number can be typed too."><button id="tap" type="button">tap <kbd>T</kbd></button><input type="number" id="bpm" min="40" max="240" step="0.1" value="120"><span>BPM</span><button id="bpm-half" type="button" title="Half the tempo">half</button><button id="bpm-double" type="button" title="Twice the tempo">double</button><button id="follow" type="button" title="Follow the music: while a clear beat is heard, the tempo and the place of the beat are taken from it (green). When the beat is lost the tempo runs on as it was (amber) until the beat is back. Half and double still apply. A tap or a typed tempo takes over and switches this off.">follow</button></div>
-          <div class="sound" title="Sliders can follow the music. Listen takes the microphone or line input; the four bars show the bass, the middle, the top and the beat as heard. Right-click any slider to choose what it follows and how far."><button id="sound-on" type="button">listen</button><select id="sound-in" title="Which input to listen to"><option value="">default input</option></select>
-            <span class="meter" data-src="low"><i></i><b>low</b></span><span class="meter" data-src="mid"><i></i><b>mid</b></span><span class="meter" data-src="high"><i></i><b>high</b></span><span class="meter" data-src="beat"><i></i><b>beat</b></span>
-            <span id="sound-note" class="hint">right-click a slider to make it follow the sound</span></div>
-          <label title="How strongly the sound moves the sliders that follow it">sensitivity <input type="range" id="sound-gain" min="0.3" max="3" step="0.1" value="1"><output></output></label>
           <label title="Feedback luma key: where the picture is darker than this level the trail covers it, so a bright subject stays solid in front of a tunnel of its own copies">fb key <input type="range" data-master="fbKey" min="0" max="1" step="0.01" value="0"><output></output></label>
           <label title="Feedback vanishing point, left / right: where the trail zooms and turns around">fb x <input type="range" data-master="fbX" min="-0.5" max="0.5" step="0.01" value="0"><output></output></label>
           <label title="Feedback vanishing point, down / up">fb y <input type="range" data-master="fbY" min="-0.5" max="0.5" step="0.01" value="0"><output></output></label>
@@ -105,6 +110,9 @@
           <label title="Worn VHS tape: smeared colour, soft picture, tape noise, jitter, dropouts and the head-switching lines at the bottom">vhs <input type="range" data-master="vhs" min="0" max="1" step="0.01" value="0"><output></output></label>
           <label title="VHS mistracking: a band of noise that drifts up the picture">vhs track <input type="range" data-master="vhsTrack" min="0" max="1" step="0.01" value="0"><output></output></label>
           <label title="Video camera detail: a bright rim beside every dark edge. Works with or without the tape">vhs detail <input type="range" data-master="vhsDetail" min="0" max="2" step="0.01" value="0"><output></output></label>
+          <label title="Colour loss: lines of the picture, a few at a time, come out grey. Works with or without the tape">vhs colour loss <input type="range" data-master="vhsLoss" min="0" max="1" step="0.01" value="0"><output></output></label>
+          <label title="Edge wave: the lines of the picture sway sideways, so upright edges wobble. Works with or without the tape">vhs wave <input type="range" data-master="vhsWave" min="0" max="1" step="0.01" value="0"><output></output></label>
+          <label title="Ringing: faint echoes to the right of every sharp edge, as from a poor cable. Works with or without the tape">vhs ringing <input type="range" data-master="vhsRing" min="0" max="1" step="0.01" value="0"><output></output></label>
           <label title="TV set: antenna signal level. Lower it for snow, then lost colour, then broken sync">tv signal <input type="range" data-master="tvSignal" min="0" max="1" step="0.01" value="1"><output></output></label>
           <label title="TV set: vertical hold. Off centre the picture shifts, further out it rolls">tv v-hold <input type="range" data-master="tvVHold" min="-1" max="1" step="0.01" value="0"><output></output></label>
           <label title="TV set: horizontal hold. Off centre the picture slides sideways, further out it tears into diagonal bands and the colour goes">tv h-hold <input type="range" data-master="tvHHold" min="-1" max="1" step="0.01" value="0"><output></output></label>
@@ -117,6 +125,12 @@
           <label title="Picture tube: the kind of screen. Stripes is a Trinitron's fine grille, slot mask a living-room set, dot mask an old computer monitor; green, amber and white are one-colour tubes. Shows with crt above zero">tube <select data-master="crtType"><option value="0" selected>stripes</option><option value="1">slot mask</option><option value="2">dot mask</option><option value="3">green</option><option value="4">amber</option><option value="5">white</option></select></label>
           <label title="Picture tube: convergence error. The red and blue beams land apart, more towards the edges, so outlines get coloured fringes">crt fringe <input type="range" data-master="crtConv" min="0" max="1" step="0.01" value="0"><output></output></label>
           <label>render <select data-master="scale"><option value="0.5">50%</option><option value="0.75" selected>75%</option><option value="1">100%</option></select></label>
+          <div class="tempo" title="The tempo of the music. Tap the button (or key T) on the beat, four times or more; one tap alone moves the beat without changing the tempo. The number can be typed too."><button id="tap" type="button">tap <kbd>T</kbd></button><input type="number" id="bpm" min="40" max="240" step="0.1" value="120"><span>BPM</span><button id="bpm-half" type="button" title="Half the tempo">half</button><button id="bpm-double" type="button" title="Twice the tempo">double</button><button id="tempo-off" type="button" class="hidden" title="Stop the tempo: no beat any more, until the next tap. What goes by the beat (the strobe on the beat, sliders that follow the tempo, the autopilot's timing) stops going by it">stop</button><button id="follow" type="button" title="Follow the music: while a clear beat is heard, the tempo and the place of the beat are taken from it (green). When the beat is lost the tempo runs on as it was (amber) until the beat is back. Half and double still apply. A tap or a typed tempo takes over and switches this off.">follow</button></div>
+          <div class="lfos" title="Three slow waves that sliders can follow in place of the sound: right-click a slider and choose lfo 1, 2 or 3. A rate in beats goes by the tempo above, tapped or typed; a rate in seconds needs no tempo"><span class="lfo" data-lfo="0"><b>lfo 1</b><select class="lfo-shape" title="The shape of the wave"></select><select class="lfo-rate" title="How long one turn of the wave takes: in beats of the tempo, or in seconds"></select><span class="meter"><i></i></span></span><span class="lfo" data-lfo="1"><b>lfo 2</b><select class="lfo-shape" title="The shape of the wave"></select><select class="lfo-rate" title="How long one turn of the wave takes: in beats of the tempo, or in seconds"></select><span class="meter"><i></i></span></span><span class="lfo" data-lfo="2"><b>lfo 3</b><select class="lfo-shape" title="The shape of the wave"></select><select class="lfo-rate" title="How long one turn of the wave takes: in beats of the tempo, or in seconds"></select><span class="meter"><i></i></span></span></div>
+          <div class="sound" title="Sliders can follow the music. Listen takes the microphone or line input; the four bars show the bass, the middle, the top and the beat as heard. Right-click any slider to choose what it follows (the sound, the tempo or an lfo) and how far."><button id="sound-on" type="button">listen</button><select id="sound-in" title="Which input to listen to"><option value="">default input</option></select>
+            <span class="meter" data-src="low"><i></i><b>low</b></span><span class="meter" data-src="mid"><i></i><b>mid</b></span><span class="meter" data-src="high"><i></i><b>high</b></span><span class="meter" data-src="beat"><i></i><b>beat</b></span>
+            <span id="sound-note" class="hint">right-click a slider to make it follow the sound</span></div>
+          <label title="How strongly the sound moves the sliders that follow it">sensitivity <input type="range" id="sound-gain" min="0.3" max="3" step="0.1" value="1"><output></output></label>
           <span class="fx-buttons"><button class="reset" id="master-reset">reset master fx</button><button id="master-bypass" type="button" title="The output without the master effects for as long as this is on. The sliders keep their values">bypass</button></span>
         </div>
       </div>
@@ -181,18 +195,11 @@
           <option>exclusion</option><option>add</option>
         </select></label>
       </div>
+      <div class="deck-scroll">
       <div class="params gen-params hidden" title="This deck plays a generator: these shape its picture, the speed slider sets its pace">
         <label><span class="gen-label">a</span> <input type="range" data-param="genA" min="0" max="1" step="0.01" value="0.5"><output></output></label>
         <label><span class="gen-label">b</span> <input type="range" data-param="genB" min="0" max="1" step="0.01" value="0.5"><output></output></label>
         <label><span class="gen-label">c</span> <input type="range" data-param="genC" min="0" max="1" step="0.01" value="0.5"><output></output></label>
-        <label class="hidden"><span class="gen-label">d</span> <input type="range" data-param="genD" min="0" max="1" step="0.01" value="0.5"><output></output></label>
-        <label class="hidden"><span class="gen-label">e</span> <input type="range" data-param="genE" min="0" max="1" step="0.01" value="0.5"><output></output></label>
-        <label class="hidden"><span class="gen-label">f</span> <input type="range" data-param="genF" min="0" max="1" step="0.01" value="0.5"><output></output></label>
-        <label class="hidden"><span class="gen-label">g</span> <input type="range" data-param="genG" min="0" max="1" step="0.01" value="0.5"><output></output></label>
-        <label class="gen-res hidden" title="The share of the output size this generator is drawn at, then scaled up: lower is lighter on the graphics card"><span>resolution</span> <input type="range" data-param="genRes" min="0.1" max="1" step="0.05" value="0.25"><output></output></label>
-        <label class="flight-only hidden" title="Realistic: a plane flown by its forces. The pitch fader is the elevator (stall it and the nose drops), the mid knob rolls it and steers on the ground, the throttle shut is the brakes; no autopilot. It can land on the airfields (or any gentle land) if it comes down slowly and level. Arcade: the controls set the angle to hold and the plane levels out and climbs over hills by itself."><span>controls</span> <input type="range" data-param="flightReal" data-steps="0,1" data-labels="arcade,realistic" min="0" max="1" step="1" value="0"><output></output></label>
-        <label class="flight-only hidden" title="The head-up display's light, drawn into the picture over the hills: 0 off, faint and see-through towards 0.5, full colour at 0.5, washing out to white at 1"><span>hud</span> <input type="range" data-param="hudLight" min="0" max="1" step="0.01" value="0.5"><output></output></label>
-        <label class="flight-only hidden" title="The colour of the head-up display (0.37: the green of a real one)"><span>hud hue</span> <input type="range" data-param="hudHue" min="0" max="1" step="0.01" value="0.37"><output></output></label>
         <label class="gen-text">text <input type="text" data-param="genText" maxlength="80" value="VJ ELATO" autocomplete="off"></label>
       </div>
       <div class="params">
@@ -237,13 +244,15 @@
         <label title="Bright areas bleed light around them. Further right the halo is wider and stronger. Brightness and contrast decide what counts as bright."><span>glow <small>gl</small></span> <input type="range" data-param="glow" min="0" max="1" step="0.01" value="0"><output></output></label>
         <label title="Streaks of light from the middle of the picture through whatever is bright. Further right they are longer and stronger."><span>light rays <small>gl</small></span> <input type="range" data-param="rays" min="0" max="1" step="0.01" value="0"><output></output></label>
         <label title="The picture seen through glass shaped like itself: bright and dark areas bend what is behind them, with a highlight on the bulges"><span>glass <small>gl</small></span> <input type="range" data-param="glass" min="0" max="1" step="0.01" value="0"><output></output></label>
-        <label title="Brightness taken as relief and lit from the side by a lamp that circles slowly: edges facing it catch light, the far sides fall into shade"><span>rim light <small>gl</small></span> <input type="range" data-param="rim" min="0" max="1" step="0.01" value="0"><output></output></label>
         <label title="A coloured gel over the picture. Off at zero; along the slider the colour walks round the wheel, from red through green and blue back to red"><span>colour cast <small>gl</small></span> <input type="range" data-param="colorCast" min="0" max="1" step="0.01" value="0"><output></output></label>
         <label title="Embossed like pressed metal, the way a bent video signal does it: along each line the slow brightness is taken away and what is left is driven over mid-grey, so every edge throws light one way and a trailing shadow the other"><span>relief <small>gl</small></span> <input type="range" data-param="relief" min="0" max="1" step="0.01" value="0"><output></output></label>
         <label title="The three colours come apart: red and blue wander off the green, each its own way, with a lurch now and then"><span>colour drift <small>gl</small></span> <input type="range" data-param="drift" min="0" max="1" step="0.01" value="0"><output></output></label>
         <label title="A lens wandering slowly over the picture. Right of the middle it magnifies what is under it, left of the middle it pinches"><span>wandering lens <small>gl</small></span> <input type="range" data-param="bump" min="-1" max="1" step="0.01" value="0"><output></output></label>
         <label title="Drawn in pen on paper: the darker a place, the more directions of hatching cross it. Further right the lines are wider apart"><span>crosshatch <small>gl</small></span> <input type="range" data-param="hatch" min="0" max="1" step="0.01" value="0"><output></output></label>
         <label title="The picture cut into tiles that swap places, dealt anew every second. Further right the tiles are smaller and more of them move"><span>shuffled tiles <small>gl</small></span> <input type="range" data-param="tiles" min="0" max="1" step="0.01" value="0"><output></output></label>
+        <label title="The whole picture as a card on black: smaller as the slider rises, swaying in depth and turning a little. The other effects ride on the card"><span>card <small>gl</small></span> <input type="range" data-param="card" min="0" max="1" step="0.01" value="0"><output></output></label>
+        <label title="A glowing frame round the picture, its colour bleeding in from the edges and changing every two seconds. With the card it runs round the card"><span>neon frame <small>gl</small></span> <input type="range" data-param="neon" min="0" max="1" step="0.01" value="0"><output></output></label>
+        <label title="Four-point stars twinkling over the picture: more of them, larger and brighter to the right"><span>sparkles <small>gl</small></span> <input type="range" data-param="sparkle" min="0" max="1" step="0.01" value="0"><output></output></label>
         <label title="A smeared lens: light blooms wide and soft through smudges that stay put on the screen, and the picture hazes over"><span>dirty lens <small>gl</small></span> <input type="range" data-param="lens" min="0" max="1" step="0.01" value="0"><output></output></label>
         <label title="The picture pushed about by its own brightness: right of the middle sideways, left of the middle up and down"><span>displace <small>gl</small></span> <input type="range" data-param="displace" min="-1" max="1" step="0.01" value="0"><output></output></label>
         <label title="The other deck pushes this picture about: sideways by how bright it is at each place, up and down by how warm or cold its colour. Left of the middle it pushes the other way. The other deck is taken with its own effects on"><span>other pushes <small>gl</small></span> <input type="range" data-param="crossPush" min="-1" max="1" step="0.01" value="0"><output></output></label>
@@ -255,16 +264,11 @@
         <label title="Bloom: the movement is no longer measured anew, so the last one is applied over and over and the picture pours one way for as long as this is on"><span>mosh bloom <small>gl</small></span> <input type="range" data-param="crossMoshBloom" min="0" max="1" step="1" value="0" data-steps="0,1" data-labels="off,on"><output></output></label>
         <span class="fx-buttons"><button class="reset">reset fx</button><button class="rand" type="button" title="A few of this deck's effects at random values, the rest at rest. Press again for another throw; reset fx undoes it">random fx</button><button class="bypass" type="button" title="This deck without its effects for as long as this is on. The sliders keep their values">bypass</button></span>
       </div>
+      </div>
     </div>
   </template>
 
   <div id="scene-menu" class="hidden"><input type="text" id="scene-name" maxlength="24" placeholder="name" autocomplete="off"><button id="scene-clear" type="button">clear</button></div>
-  <div id="auto-panel" class="hidden">
-    <div class="fit-head"><b>Autopilot</b><span id="auto-status" class="hint"></span></div>
-    <label class="auto-row" title="How often it changes to another source: a change every 40 seconds on the left, every 10 on the right">pace <input type="range" id="auto-pace" min="0" max="1" step="0.05" value="0.4"></label>
-    <label class="auto-row" title="How much it does to the picture: on the left none, and plain fades only; on the right four effects at strong values after every change, and more changes through a blend mode, a mosh or a cut">effects <input type="range" id="auto-wild" min="0" max="1" step="0.05" value="0.5"></label>
-    <p class="hint">Sources: clips on the disk or stick, in the cache, and generators. A touch on a deck, the crossfader or the MIDI controller takes over and switches it off. The tempo, the sound and this panel can be used while it runs.</p>
-  </div>
   <div id="fit-panel" class="hidden">
     <div class="fit-head"><b>Fit the output</b><button id="fit-close" class="small" type="button">close</button></div>
     <div id="fit-pad" tabindex="0" title="Drag a corner. Arrow keys nudge the corner last touched; hold Shift for bigger steps."><svg viewBox="-15 -15 130 130" preserveAspectRatio="none"><rect x="0" y="0" width="100" height="100" class="screen"/><polygon id="fit-quad" points=""/></svg><i class="pin" data-i="0"></i><i class="pin" data-i="1"></i><i class="pin" data-i="2"></i><i class="pin" data-i="3"></i></div>
@@ -274,7 +278,7 @@
   </div>
   <div id="mod-pop" class="hidden">
     <div class="mod-title"></div>
-    <div class="mod-src"><button data-src="">nothing</button><button data-src="low">low</button><button data-src="mid">mid</button><button data-src="high">high</button><button data-src="beat">beat</button><button data-src="tempo" title="A pulse on every tapped beat: needs no sound input">tempo</button></div>
+    <div class="mod-src"><button data-src="">nothing</button><button data-src="low">low</button><button data-src="mid">mid</button><button data-src="high">high</button><button data-src="beat">beat</button><button data-src="tempo" title="A pulse on every tapped beat: needs no sound input">tempo</button><button data-src="lfo1" title="The first of the three slow waves set under the tempo">lfo 1</button><button data-src="lfo2">lfo 2</button><button data-src="lfo3">lfo 3</button></div>
     <label>how far <input type="range" id="mod-amt" min="-100" max="100" step="5" value="30"><output></output></label>
   </div>
   <!-- three.js for the game generators (js/three-host.js); its addons ask for it by this name -->

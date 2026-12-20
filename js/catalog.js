@@ -3,12 +3,13 @@
 // index can refer to it regardless of where it is played from.
 
 export async function loadCatalogs(base = './catalog/') {
-  const [destockd, spelunkr, mia] = await Promise.all([
+  const [destockd, spelunkr, mia, beeple] = await Promise.all([
     fetch(base + 'destockd.json').then((r) => r.json()),
     fetch(base + 'spelunkr.json').then((r) => r.json()),
     fetch(base + 'mia.json').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    fetch(base + 'beeple.json').then((r) => (r.ok ? r.json() : null)).catch(() => null),
   ]);
-  return { destockd, spelunkr, mia };
+  return { destockd, spelunkr, mia, beeple };
 }
 
 // ---------- Moving Image Archive ----------
@@ -37,6 +38,15 @@ export function miaFromApi(c) {
     title: `${c.sourceTitle}${c.sourceYear ? ' (' + c.sourceYear + ')' : ''} · ${fmtTime(c.startSeconds || 0)}`,
     film: c.sourceTitle, year: c.sourceYear, duration: c.durationSeconds, colour: c.colorMode === 'color', aspect: c.aspectRatio,
     url: c.videoUrl, thumb: c.thumbnailUrl, score: c.score,
+  };
+}
+
+// Public Footage (publicfootagearchive.com): a shot found by their search, as the local server hands it on
+export function pfaFromApi(c) {
+  return {
+    key: `pfa:${c.id}`, source: 'pfa', title: c.caption || c.id, caption: c.caption, duration: c.length, collection: c.collection || '',
+    url: c.videoUrl, thumb: c.thumbnailUrl,
+    sub: `${c.film ? c.film + (c.year ? ' (' + c.year + ')' : '') : 'Stock shot ' + c.id}${c.length ? ' · ' + fmtTime(c.length) : ''}`,
   };
 }
 
@@ -92,6 +102,19 @@ export function spelunkrItem(cat, channel, item) {
 export function* spelunkrAll(cat) {
   for (const ch of cat.channels) for (const it of ch.items) yield spelunkrItem(cat, ch, it);
 }
+
+// ---------- beeple's free VJ loops ----------
+// The videos of his Vimeo channel (tools/build_beeple.py): each plays through the local server like any
+// Vimeo link, so its key and address are a Vimeo clip's and one that is cached or kept is recognised.
+// item: { id, t title, d seconds, th picture, y year }; without a picture the server is asked for one.
+export function beepleClip(it) {
+  return {
+    key: 'vimeo:' + it.id, source: 'vimeo', youtube: true, title: it.t, url: 'https://vimeo.com/' + it.id,
+    thumb: it.th || 'proxy/vimeo-thumb?id=' + it.id, duration: it.d || null, year: it.y || null,
+    sub: `beeple${it.y ? ' · ' + it.y : ''}${it.d ? ' · ' + fmtTime(it.d) : ''}`,
+  };
+}
+export function* beepleAll(cat, more = []) { for (const it of more) yield beepleClip(it); for (const it of cat.items) yield beepleClip(it); }
 
 export function fmtBytes(b) {
   if (!b) return '';

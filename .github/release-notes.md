@@ -2,6 +2,31 @@ This is an early version. The tool is changing quickly, and things such as the f
 
 ## What's new
 
+**In 0.9**
+
+- **Vimeo works again.** Vimeo changed what it asks of a player after 0.8 came out, and no Vimeo video or Beeple clip loaded any more. A video whose owner limits where it may be shown now says so.
+- **Vimeo and Beeple clips start sooner**: a clip that Vimeo gives only in pieces plays while it arrives instead of after the whole of it has come, so long ones no longer run out of time. A YouTube or Vimeo card you rest the mouse on, or open with the knob, has its video looked up ahead, which takes ten seconds and more off the wait after A or B.
+- **Public Footage tab**: US government film of the 1930s to 70s cut by the shot, public domain, from publicfootagearchive.com. It opens on the shots the site shows for each of its films, by collection; describe a shot and press Enter to search all of it by what is in the picture. Needs the local server.
+- **LED sign generator**: rows of LED pixels with colour after colour spreading along them, as on a casino front.
+- **Three more tape faults** in the master effects: colour loss (lines drop to grey), wave (lines sway sideways) and ringing (ghost edges beside sharp ones).
+
+**In 0.8**
+
+- **LFOs**: three slow waves under the tempo that any slider can follow, chosen by right-click like the sound sources. Seven shapes; rates in beats of the tempo or in seconds, so they also work without tapping.
+- **Vimeo**: a Vimeo link loads like a YouTube link, and a Vimeo channel, user or showcase link pasted into the YouTube tab's search box lists its videos.
+- **Beeple tab**: the 281 free VJ loops of beeple's Vimeo channel, released by him under Creative Commons for any use, with pictures, lengths and a filter. Needs the local server; the first load of a clip takes some seconds.
+- **Four generators**: liquid light (oil and ink, as in a liquid light show), light rail (a ride along a rail of light with hoops and streaks), toothed rings (op art rings with torn edges) and a wireframe gecko that walks while the camera circles it.
+- The controller fills a large window down to its bottom, and its decks are no longer cut off in a narrow one; the tab arrows grey out at their end instead of vanishing.
+
+**In 0.7**
+
+- **A flight generator**, "We have Beoavia at home", by nothke: a plane over endless hills with a head-up display, flown from its rows on the deck (pitch, bank, throttle), with settings for the terrain, the haze and the sun. It lowers its own resolution on a slow machine.
+- **Autopilot** goes further: fades through blend modes, datamosh fades and cuts, on the bar line when a tempo is set; streams from the catalogs when there is a network; master effects if allowed. It now sits in a row above the previews, and key A switches it.
+- **Three deck effects**: card (the picture as a swaying card on black), neon frame and sparkles.
+- **ISF generators move** by a motion setting, where they stood still before.
+- The tempo can be stopped; MilkDrop cards have better pictures and the deck's title names the preset; thin scrollbars and evenly sized buttons.
+- Removed as doubles of something else: the rim light effect and the ISF generators colour bars, lines and static. A saved scene that used rim light keeps the rest of its look.
+
 **In 0.6**
 
 - **Scenes**: twelve slots of saved looks above the decks. A scene holds the effects of both decks, the master effects and what follows the sound, not the clips. Click to bring one back, Shift-click to store, right-click to name or clear; export and import as a file.
@@ -53,6 +78,6 @@ Linux and macOS have not been tested on real machines yet. If it does not start 
 
 - The official embeddable Python 3.13 for Windows, from python.org (Windows and all-in-one zips)
 - yt-dlp (`yt-dlp.exe` for Windows, `yt-dlp` for Linux and macOS), from its GitHub releases
-- Butterchurn, the WebGL version of MilkDrop, with a pack of 29 presets (MIT), and thirteen shaders from the ISF collection (MIT)
+- Butterchurn, the WebGL version of MilkDrop, with a pack of 29 presets (MIT), and ten shaders from the ISF collection (MIT)
 
 Nothing is installed and nothing is sent anywhere; to remove the tool, delete the folder.

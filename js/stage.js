@@ -14,12 +14,13 @@
 // times out leaves the current picture untouched and reports the error, so a
 // bad link never turns the projector black.
 
-import { createRenderer, crossfadeWeights, rotateFill, strobeLit, beatsNow } from './gl.js';
+import { createRenderer, crossfadeWeights, rotateFill, strobeLit, beatsNow, lfoLevel } from './gl.js';
 import { TV_DEFAULTS } from './tv.js';
 import { GEN_DEFAULTS, GEN_BY_ID, drawText, drawLogo, genExtraValues } from './generators.js';
 import { createMilk, milkCard } from './milk.js';
 import { createThreeView, gameCard } from './three-host.js';
-import { hillShape, ground } from './flight.js';
+import { createFlight, hillShape, ground } from './flight.js';
+import { geckoMesh } from './gecko.js';
 
 export const DEFAULT_PARAMS = {
   opacity: 1, speed: 1, loop: true, fit: 'contain', blend: 'normal',
@@ -28,13 +29,14 @@ export const DEFAULT_PARAMS = {
   zoom: 1, rotate: 0, pixelate: 0, rgbShift: 0, posterize: 0, threshold: 0, mirror: 0, kaleido: 0,
   cropX: 0, cropY: 0,
   palette: 0, edges: 0, halftone: 0, dither: 0, ledWall: 0, ripple: 0, spiral: 0, glitch: 0,
-  ascii: 0, riso: 0, warp: 0, radialBlur: 0, stretch: 0, stretchGrid: 0, interference: 0, grain: 0, lumalines: 0, scanMod: 0, fisheye: 0, photocopy: 0, glow: 0, rays: 0, glass: 0, rim: 0, colorCast: 0, relief: 0,
+  ascii: 0, riso: 0, warp: 0, radialBlur: 0, stretch: 0, stretchGrid: 0, interference: 0, grain: 0, lumalines: 0, scanMod: 0, fisheye: 0, photocopy: 0, glow: 0, rays: 0, glass: 0, colorCast: 0, relief: 0,
   drift: 0, bump: 0, hatch: 0, tiles: 0, lens: 0, displace: 0,
+  card: 0, neon: 0, sparkle: 0,                     // the picture as a swaying card on black; a glowing frame; twinkling stars
   crossPush: 0, crossKey: 0, crossTint: 0,          // the other deck acting on this one
   crossMosh: 0, crossMoshBlock: 0.35,               // this picture carried along by the other deck's movement; the size of the blocks it moves in
   crossMoshBy: 'other', crossMoshBloom: 0,          // whose movement: the other deck's or (melt) this deck's own; bloom: the last movement applied over and over
   bypass: false,                                    // the deck drawn without its effects, the sliders left as they are
-  ...GEN_DEFAULTS,     // a generator's sliders (three, up to seven), its resolution and its text: genA..genG, genRes, genText; flight's controls and HUD
+  ...GEN_DEFAULTS,     // a generator's three sliders and its text: genA, genB, genC, genText
 };
 export const DEFAULT_MASTER = {
   crossfade: 0, blackout: false, feedback: 0, fbZoom: 1, fbRotate: 0, fbHue: 0, strobe: 0, scale: 0.75,
@@ -45,7 +47,7 @@ export const DEFAULT_MASTER = {
   bypass: false,       // the output without the master effects, the sliders left as they are
   fbKey: 0, fbX: 0, fbY: 0, fbTilt: 0, fbBlur: 0,     // feedback: luma key, vanishing point, camera tilt, blur in the loop
   camSmear: 0,                                        // old video camera: lights smear down their column
-  vhs: 0, vhsTrack: 0, vhsDetail: 0,                  // worn tape, its mistracking band, the camera's bright rim on edges
+  vhs: 0, vhsTrack: 0, vhsDetail: 0, vhsLoss: 0, vhsWave: 0, vhsRing: 0,                  // worn tape, its mistracking band, the camera's bright rim on edges
   crt: 0, crtCurve: 0, crtType: 0, crtConv: 0,        // picture tube: scanlines and mask, bulge, kind of tube, convergence error
   ...TV_DEFAULTS,      // the TV set: tvSignal, tvVHold, tvHHold, tvGhost, tvDelay, tvHum, tvBright
 };
@@ -70,6 +72,10 @@ const LOAD_TIMEOUT = { file: 15000, url: 45000, cam: 30000 };
 
 const DECK_KEPT = new Set(['opacity', 'speed', 'loop', 'fit', 'blend', 'cropX', 'cropY', 'genA', 'genB', 'genC', 'genText', 'bypass']);
 const MASTER_KEPT = ['crossfade', 'blackout', 'scale', 'bpm', 'beatAt', 'bypass'];
+
+// The gecko generator's sliders as gecko.js wants them: pace is the step rate, doubling to either side of the middle.
+const geckoLook = (p, x) => ({ stepHz: 0.85 * Math.pow(1.9, ((p.genA ?? 0.5) - 0.5) * 2), wobble: (p.genB ?? 0.5) * 2, zoom: Number(x.xZoom) || 1,
+  orbit: Number(x.xOrbit) || 0, camElev: Number(x.xElev) || 0, tongue: Number(x.xTongue) ? 1 : 0 });
 
 export class Stage {
   // opts: { videos: {A, B}, canvas, layout: (stage) => ({ canvas: [w, h], fbo: [w, h], panes: {out, A?, B?} }), onEvent?, milk? }
@@ -353,19 +359,6 @@ export class Stage {
       if (d.gen.text !== text) { d.gen.text = text; d.gen.canvas = drawText(d.gen.cv || (d.gen.cv = document.createElement('canvas')), text); }
       if (d.gen.canvas) image = { el: d.gen.canvas, w: d.gen.canvas.width, h: d.gen.canvas.height, stamp: 'text:' + text };
     }
-    // the flight generator's camera: the last pose sent, carried on along its velocity until the next
-    let cam = null;
-    const fc = d.gen.cam;
-    if (fc) { const k = Math.min(0.25, (performance.now() - fc.at) / 1000); cam = { pos: fc.pos.map((v, i) => v + fc.vel[i] * k), rot: fc.rot, fade: fc.fade }; }
-    const res = g.res ? Math.min(1, Math.max(0.1, p.genRes ?? GEN_DEFAULTS.genRes)) : 1;
-    const hills = g.flight ? hillShape(p) : null;
-    // its HUD (hud.js), drawn into the picture over the hills unless its light is down to 0
-    let hud = null;
-    const light = Math.min(1, Math.max(0, p.hudLight ?? GEN_DEFAULTS.hudLight));
-    if (cam && light > 0) {
-      hud = { pos: cam.pos, rot: cam.rot, vel: fc.vel, agl: cam.pos[1] - ground(cam.pos[0], cam.pos[2], hills), alpha: fc.alpha, stall: fc.stall, grounded: fc.grounded,
-        real: fc.real, input: fc.input, time: performance.now() / 1000, light, hue: p.hudHue ?? GEN_DEFAULTS.hudHue };
-    }
     if (g.uses === 'milk') {
       const idx = p.g_mPreset ?? 5, m = d.gen.milk;
       if (m) {          // drawn here: at the size of the picture, on to the next frame unless paused, fed what the controller hears
@@ -377,7 +370,7 @@ export class Stage {
         if (m.frames) image = { el: m.canvas, w: m.canvas.width, h: m.canvas.height, stamp: 'milk:' + m.frames };
       } else {          // not drawn on this stage: a card with the preset's name
         if (d.gen.cardFor !== idx) { d.gen.canvas = milkCard(d.gen.cv || (d.gen.cv = document.createElement('canvas')), idx); d.gen.cardFor = idx; }
-        image = { el: d.gen.canvas, w: 640, h: 360, stamp: 'milkcard:' + idx };
+        image = { el: d.gen.canvas, w: 640, h: 360, stamp: 'milkcard:' + idx + ':' + (d.gen.canvas.shown || 0) };
       }
     }
     if (g.uses === 'three') {          // a game: its scene drawn here from the last state the controller sent
@@ -393,14 +386,37 @@ export class Stage {
         image = { el: d.gen.canvas, w: 640, h: 360, stamp: 'gamecard:' + note };
       }
     }
-    return { id: d.gen.id, time: this._genTime(name), a: p.genA, b: p.genB, c: p.genC, x: genExtraValues(d.gen.id, p), image, cam, res, hills, hud };
+    const time = this._genTime(name), x = genExtraValues(d.gen.id, p, time);
+    // the gecko (gecko.js) is lines: the renderer asks for them at the size it draws, the pose a function of the clock alone
+    const wires = g.uses === 'gecko' ? (w, h) => geckoMesh(time, w, h, geckoLook(p, x)) : null;
+    // The flight generator: this stage flies a plane (flight.js) by the generator's settings, a step each frame
+    // unless paused, and draws from where it is. The player's plane is the real one; the preview's is set right
+    // from it with every status (setFlight).
+    let cam = null, res = 1, hills = null, hud = null;
+    if (g.flight) {
+      const now = performance.now(), plane = d.gen.plane || (d.gen.plane = createFlight());
+      hills = hillShape(x);
+      plane.input.pitch = Number(x.fPitch) || 0; plane.input.turn = Number(x.fBank) || 0; plane.input.throttle = Number(x.fThrottle) || 0; plane.input.real = !!Number(x.fReal);
+      plane.setHills(hills);
+      if (!d.gen.paused) plane.step(Math.max(0, now - (d.gen.flownAt || now)) / 1000 * (p.speed || 1));
+      d.gen.flownAt = now;
+      const ps = plane.pose();
+      cam = { pos: ps.pos, rot: ps.rot, fade: ps.fade };
+      // How large it is drawn: its resolution setting, less while the frame rate is poor. Every two seconds: under
+      // 20 frames a second a fifth smaller (down to a third of what was asked), over 45 a tenth larger again.
+      const auto = d.gen.auto || (d.gen.auto = { k: 1, at: now });
+      if (now - auto.at > 2000) { auto.at = now; if (this.fps && this.fps < 20) auto.k = Math.max(0.33, auto.k * 0.8); else if (this.fps > 45) auto.k = Math.min(1, auto.k * 1.1); }
+      res = Math.min(1, Math.max(0.08, (Number(x.fRes) || 0.25) * auto.k));
+      const light = Math.min(1, Math.max(0, Number(x.hudLight) || 0));
+      if (light > 0) hud = { pos: ps.pos, rot: ps.rot, vel: ps.vel, agl: ps.pos[1] - ground(ps.pos[0], ps.pos[2], hills), alpha: ps.alpha, stall: ps.stall, grounded: ps.grounded,
+        real: ps.real, input: ps.input, time: now / 1000, light, hue: Number(x.hudHue) || 0 };
+    }
+    return { id: d.gen.id, time, a: p.genA, b: p.genB, c: p.genC, x, image, wires, cam, res, hills, hud };
   }
-  // A pose of the plane of a deck's flight generator (flight.js): { pos, rot, vel, fade }, and for
-  // its HUD { alpha, stall, grounded, real, input }.
-  setFlight(name, m) {
+  // The player's plane (flight.js get()), for a stage that follows it: this stage's own is put where that one is.
+  setFlight(name, state) {
     const g = this.decks[name] && this.decks[name].gen;
-    if (g && g.id === 'flight') g.cam = { pos: m.pos, rot: m.rot, vel: m.vel || [0, 0, 0], fade: m.fade || 0, at: performance.now(),
-      alpha: m.alpha || 0, stall: !!m.stall, grounded: !!m.grounded, real: !!m.real, input: m.input || {} };
+    if (g && g.plane && state) g.plane.set(state);
   }
   // The state of a deck's game (games.js), as the controller's sim made it.
   setGame(name, state) {
@@ -416,7 +432,8 @@ export class Stage {
     if (g.uses === 'logo') { const cv = drawLogo(document.createElement('canvas')); image = { el: cv, w: cv.width, h: cv.height, stamp: 'logo' }; }
     if (g.uses === 'milk') { const cv = milkCard(document.createElement('canvas'), 5); image = { el: cv, w: 640, h: 360, stamp: 'milkcard:thumb' }; }
     if (g.uses === 'three') { const cv = gameCard(document.createElement('canvas'), g.game); image = { el: cv, w: 640, h: 360, stamp: 'gamecard:thumb:' + g.game }; }
-    const px = this.renderer.genThumb({ id, time: 4.2, a: 0.5, b: 0.5, c: 0.5, image }, w, h);
+    const wires = g.uses === 'gecko' ? (tw, th) => geckoMesh(21, tw, th, { zoom: 0.62, yaw0: 60 }) : null;
+    const px = this.renderer.genThumb({ id, time: 4.2, a: 0.5, b: 0.5, c: 0.5, image, wires }, w, h);
     if (!px) return '';
     const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
     cv.getContext('2d').putImageData(new ImageData(px, w, h), 0, 0);
@@ -510,7 +527,8 @@ export class Stage {
   // is; each frame is drawn with the value moved by amt of the slider's range times the level.
   // "tempo" needs no sound: a pulse on every tapped beat. Sound that stops arriving counts as silence.
   setAudio(levels, wave) { this.audio = levels; this.wave = wave || null; this.audioAt = performance.now(); }          // wave: 1024 bytes of the sound itself, for MilkDrop
-  setMods(mods) {
+  setMods(mods, lfos) {
+    if (lfos) this.lfos = lfos;          // the three LFOs' shapes and rates (gl.js lfoLevel); sources 'lfo1'..'lfo3'
     this.mods = { A: [], B: [], M: [] };
     for (const [key, m] of Object.entries(mods || {})) {
       const [which, name] = key.split('.');
@@ -523,7 +541,9 @@ export class Stage {
     const heard = this.audio && performance.now() - this.audioAt < 500 ? this.audio : null;
     let out = params;
     for (const m of list) {
-      const level = m.src === 'tempo' ? Math.pow(1 - ((beatsNow(this.master) % 1) + 1) % 1, 3) : heard ? (heard[m.src] || 0) : 0;
+      const level = m.src === 'tempo' ? Math.pow(1 - ((beatsNow(this.master) % 1) + 1) % 1, 3)
+        : m.src[0] === 'l' && m.src[1] === 'f' ? lfoLevel(this.lfos && this.lfos[m.src[3] - 1], m.src[3] - 1, this.master)
+        : heard ? (heard[m.src] || 0) : 0;
       if (!level || typeof params[m.key] !== 'number') continue;
       const span = m.max - m.min;
       let v = params[m.key] + m.amt * level * span;
@@ -654,6 +674,7 @@ export class Stage {
         paused: d.still ? d.still.paused : d.gen ? d.gen.paused : v.paused, ready: d.still || d.gen ? true : v.readyState >= 2, error: d.error, mode: d.mode,
         loading: d.pending ? (d.pending.meta && d.pending.meta.key) || true : null, asking: !!(d.pending && d.pending.asking),
         meta: d.meta, params: d.params,
+        flight: d.gen && d.gen.plane ? d.gen.plane.get() : undefined,          // where its plane is, for the controller's preview
       };
     }
     return { decks, master: this.master, fps: this.fps, gpu: this.info };

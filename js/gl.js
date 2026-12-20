@@ -49,13 +49,16 @@ uniform vec2 crop;          // fraction trimmed from each side (x) and top/botto
 //   scanMod     scan lines that swell with brightness
 //   photocopy   a photocopied print: sharpened, grain under a steep curve, warm ink on cream paper
 //   glow, rays  light bleeding around bright areas; streaks of it from the middle of the picture
-//   glass, rim  the picture's brightness taken as relief: refracted through it; lit from the side
+//   glass       the picture's brightness taken as relief and refracted through it
 //   relief      embossed like pressed metal: each scanline loses its slow brightness, the rest is overdriven over grey
 //   colorCast   a coloured gel, the slider picks the colour
 //   drift       the three colours come apart and wander, each its own way
 //   bump        a lens wandering over the picture: above zero it magnifies, below zero it pinches
 //   hatch       drawn in pen: the darker a place, the more directions of hatching cross it
 //   tiles       cut into tiles that swap places, dealt anew every second
+//   card        the whole picture as a card on black, smaller as the slider rises, swaying in depth
+//   neon        a glowing frame round the picture, its colour bleeding in from the edges and changing every two seconds
+//   sparkle     four-point stars twinkling over the picture
 //   lens        a smeared lens: light blooms through the smudges, the rest hazes over
 //   displace    pushed about by its own brightness: above zero sideways, below zero up and down
 //   crossPush, crossKey, crossTint   the other deck acting on this one: its brightness and colour push this picture
@@ -141,7 +144,7 @@ vec3 lightAt(vec2 t, float lod, float knee) {
   vec3 v = (sm.rgb * brightness - 0.5) * contrast + 0.5;
   return max(v, 0.0) * sm.a * smoothstep(knee, knee + 0.35, luma(v));
 }
-// The picture's brightness as a landscape, for glass and rim light: its slope at t, read from a
+// The picture's brightness as a landscape, for glass: its slope at t, read from a
 // soft mip level so film grain does not count as terrain. r is the reach of the probe, in picture uv.
 vec2 slopeAt(vec2 t, vec2 r, float lod) {
   vec2 a = crop + clamp(t, 0.0, 1.0) * (1.0 - 2.0 * crop), k = r * (1.0 - 2.0 * crop);
@@ -149,14 +152,32 @@ vec2 slopeAt(vec2 t, vec2 r, float lod) {
               luma(textureLod(tex, a + vec2(0.0, k.y), lod).rgb) - luma(textureLod(tex, a - vec2(0.0, k.y), lod).rgb));
 }
 
+vec3 wheel(float h) { return clamp(abs(fract(h + vec3(0.0, 2.0, 1.0) / 3.0) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }      // a full colour from round the wheel
+
 void main() {
   float ca = outSize.x / outSize.y;
   float ta = (texSize.x * (1.0 - 2.0 * crop.x)) / (texSize.y * (1.0 - 2.0 * crop.y));
   vec2 uv = vUv;
+  // card: the whole picture as a card on black. The pixel is followed back onto the card: a ray from the eye to a plane
+  // that is turned about its upright axis (the sway), then turned in its own plane and shrunk. Everything after this
+  // works on the card's own coordinates, so the other looks ride on it; the frame and the stars (at the end) do too.
+  vec2 fuv = vUv;                   // where on the picture's rectangle this pixel lies; outside 0..1 it is off the card
+  if (card > 0.0) {
+    const float EYE = 2.4;
+    float yaw = sin(time * 0.6) * 1.1 * card, roll = sin(time * 0.43 + 1.0) * 0.5 * card, size = mix(1.0, 0.42, card);
+    vec2 p = (vUv - 0.5) * vec2(ca, 1.0);
+    float sy = sin(yaw), cy = cos(yaw), den = EYE * cy - p.x * sy;
+    if (den > 0.001) {
+      float tt = EYE * cy / den, sr = sin(roll), cr = cos(roll);
+      vec2 q = vec2(p.x * tt * cy + EYE * (tt - 1.0) * sy, p.y * tt);
+      fuv = mat2(cr, sr, -sr, cr) * q / size / vec2(ca, 1.0) + 0.5;
+    } else fuv = vec2(-1.0);
+    uv = fuv;
+  }
 
   // screen grids: the picture is read once, at the middle of the coarsest active cell; every active grid
   // then shapes its own cell after the colour chain, so they layer (LED blocks made of dots, dithered dots)
-  vec2 scr = vUv * outSize;
+  vec2 scr = uv * outSize;
   float k720 = outSize.y / 720.0, coarse = 0.0;
   vec2 ditI = vec2(0.0), ledF = vec2(0.0), dotF = vec2(0.0);
   float dotPx = 1.0;
@@ -368,12 +389,6 @@ void main() {
     vec3 n = normalize(vec3(-glassG * 9.0, 1.0));
     col += pow(max(dot(n, normalize(vec3(-0.45, 0.55, 0.7))), 0.0), 28.0) * 0.9 * smoothstep(0.0, 0.25, glass);
   }
-  if (rim > 0.0) {                  // brightness as relief, lit from a lamp that circles slowly: slopes facing it catch light, the far sides fall into shade
-    vec2 g = slopeAt(t, 0.005 * vec2(1.0 / ta, 1.0), 1.5);
-    float ang = time * 0.5, lit = dot(g, vec2(cos(ang), sin(ang))) * 7.0 * contrast * brightness;
-    col += vec3(1.0, 0.95, 0.85) * clamp(lit, 0.0, 1.0) * 1.6 * rim;
-    col *= 1.0 - clamp(-lit, 0.0, 1.0) * 0.7 * rim;
-  }
   if (relief > 0.0) {
     // Pressed metal, the way a video signal embosses when its slow part is taken away: along each
     // scanline the brightness loses its running average to the left (so every edge throws light
@@ -477,6 +492,34 @@ void main() {
     float lo = luma(oth.rgb);
     col = mix(col, clamp(oth.rgb / max(lo, 0.04) * luma(col), 0.0, 1.0), crossTint * oth.a);
   }
+  if (neon > 0.0 || sparkle > 0.0 || card > 0.0) {
+    vec2 fe = min(fuv, 1.0 - fuv) * vec2(ca, 1.0);
+    float e = min(fe.x, fe.y);      // how far inside the picture's edge, in screen heights; below zero: outside it
+    vec3 nc = vec3(0.0);
+    if (neon > 0.0) {               // the frame's colour: a new one from round the wheel every two seconds, blended over at the end of each
+      float ph = time * 0.5, st = floor(ph);
+      nc = mix(wheel(hash(vec2(st, 3.0))), wheel(hash(vec2(st + 1.0, 3.0))), smoothstep(0.75, 1.0, ph - st));
+      if (e >= 0.0) {
+        float g = exp(-e / (0.03 + 0.2 * neon)), w = 0.004 + 0.012 * neon;
+        col = col * (1.0 - 0.3 * g * neon) + nc * g * (0.2 + 0.5 * neon);          // the colour bleeding in from the edge
+        col += (nc * 0.6 + 0.6) * smoothstep(w, w * 0.25, e);                        // the bright line itself
+      }
+    }
+    if (sparkle > 0.0 && e >= 0.0) {          // one star to a cell (a quarter of the height), each with its own place, colour and time of flaring up
+      vec2 g = fuv * vec2(ca, 1.0) * 4.0, id = floor(g), f = g - id;
+      float ph = time / (1.1 + 1.3 * hash(id + 5.1)) + hash(id + 11.3), n = floor(ph);
+      if (hash(id + n * 7.7) < 0.15 + 0.6 * sparkle) {
+        vec2 q = abs(f - (0.3 + 0.4 * vec2(hash(id + n * 3.1), hash(id + n * 9.2))));
+        float tw = sin((ph - n) * PI), L = (0.03 + 0.05 * hash(id + n * 1.7)) * (0.6 + 0.4 * sparkle), T = 0.006 + 0.004 * sparkle;
+        float star = exp(-q.x / L) * exp(-q.y / T) + exp(-q.y / (L * 1.5)) * exp(-q.x / T) + 0.5 * exp(-length(q) / (T * 4.0));
+        col += mix(vec3(1.0), wheel(hash(id + n * 2.3)), 0.55) * star * tw * tw * (0.7 + 0.9 * sparkle);
+      }
+    }
+    if (card > 0.0) {               // off the card: black, with the frame's glow round it when the frame is on
+      float aa = 1.5 / outSize.y;
+      col = mix(nc * exp(e / 0.035) * neon * 0.9, col, smoothstep(-aa, aa, e));
+    }
+  }
   float keep = 1.0;
   if (crossKey != 0.0) {            // cut to the other deck's shape: the further the slider, the brighter (or darker) the other has to be for this one to show
     float lo = luma(oth.rgb) * oth.a, level = abs(crossKey) * 0.9;
@@ -533,7 +576,7 @@ void main() {
 const DECK_LOOKS = {
   float: ['rotate', 'hue', 'invert', 'pixelate', 'rgbShift', 'posterize', 'threshold', 'blur', 'halftone', 'dither', 'ledWall', 'ripple',
     'spiral', 'glitch', 'ascii', 'riso', 'warp', 'stretchGrid', 'interference', 'grain', 'fisheye', 'radialBlur', 'stretch', 'lumalines',
-    'scanMod', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast', 'relief', 'drift', 'bump', 'hatch', 'tiles', 'lens', 'displace', 'crossPush', 'crossKey', 'crossTint'],
+    'scanMod', 'photocopy', 'glow', 'rays', 'glass', 'colorCast', 'relief', 'drift', 'bump', 'hatch', 'tiles', 'lens', 'displace', 'card', 'neon', 'sparkle', 'crossPush', 'crossKey', 'crossTint'],
   int: ['mirror', 'kaleido', 'palette', 'edges'],
 };
 const LOOK_NAMES = [...DECK_LOOKS.float, ...DECK_LOOKS.int];
@@ -894,6 +937,7 @@ in vec2 vUv; out vec4 o;
 uniform sampler2D tex;      // the mixed picture, premultiplied
 uniform float vhs, track, time;
 uniform float detail;       // the camera's detail circuit: a bright rim beside dark edges; works without the tape too
+uniform float loss, wave, ring;          // three more faults of tape and cable, each works alone: lines that lose their colour, the picture's lines swaying, echoes beside edges
 uniform uint field;
 
 const float LINES = 240.0;
@@ -927,6 +971,8 @@ void main() {
   float shift = vhs * (0.0012 * jit + 0.0008 * sin(yTop * 9.0 + time * 2.3))
               + band * 0.06 * (rnd(line, field, 2u) - 0.3)
               + sw * (0.035 + 0.02 * jit);
+  // edge wave: the lines sway sideways, a slow bend down the picture with a quick ragged part on top
+  if (wave > 0.0) shift += wave * (0.012 * sin(yTop * 17.0 + time * 3.1) * sin(yTop * 5.3 - time * 1.3) + 0.006 * (rnd(line / 2u, field / 2u, 21u) - 0.5));
   vec2 uv = vec2(vUv.x - shift, vUv.y);
 
   // luma a little soft; chroma far softer, late and a line low
@@ -942,6 +988,16 @@ void main() {
     float edge = detail * (0.9 * (Y - n1) + 0.3 * (n2 - n1));
     Y = max(Y + (edge < 0.0 ? edge * 0.6 : edge), 0.0);
   }
+  // ringing: after a step in brightness the line overshoots and swings, dying away to the right of the edge
+  if (ring > 0.0) {
+    float acc = 0.0;
+    for (int i = 1; i <= 6; i++) {
+      float d = float(i) * 0.0045;
+      float step_ = dot(pic(uv - vec2(d, 0.0)).rgb, TO_Y) - dot(pic(uv - vec2(d + 0.0045, 0.0)).rgb, TO_Y);          // an edge this far to the left
+      acc += step_ * cos(float(i) * 2.2) * exp(-float(i) * 0.45);
+    }
+    Y = max(Y - ring * 1.4 * acc, 0.0);
+  }
   vec2 iq = vec2(0.0);
   for (int i = 0; i < 5; i++) {
     vec3 s = pic(uv + vec2((float(i) - 3.0) * vhs * 5.0 * px.x, vhs * px.y)).rgb;
@@ -955,6 +1011,8 @@ void main() {
   uint cx = uint(vUv.x * 40.0);
   iq += (vec2(rnd(cx, row + 4u, field), rnd(cx, row + 5u, field)) - 0.5) * 0.06 * vhs;
   iq *= (1.0 - 0.15 * vhs) * (1.0 - band);
+  // chroma loss: lines, in runs of a few, come out grey, new ones every field
+  if (loss > 0.0 && rnd(line / 3u, field, 22u) < loss * 0.55) iq *= rnd(line, field, 23u) * 0.25;
 
   // dropouts: white dashes, rare on the tape, thick in the band and on the switching lines
   if (rnd(line, field, 9u) < 0.004 * vhs + 0.5 * band + 0.3 * sw) {
@@ -984,6 +1042,26 @@ export function strobeLit(master, time) {
 }
 // beats since the tapped one, whole and fraction
 export const beatsNow = (master, at = Date.now()) => (at - (master.beatAt || 0)) / 60000 * (master.bpm || 120);
+// The three LFOs: slow waves a slider can follow in place of the sound. One is { shape, rate }: rate 'b4' = a turn
+// every four beats of the tempo (the BPM number, tapped or typed, whether or not a beat is running), 's2' = every
+// two seconds whatever the tempo. Both go by the wall clock, so the player and the preview draw the same moment.
+// The level is 0..1; 'kick' is the old tempo pulse, 'random' holds a new value each turn.
+export const LFO_SHAPES = ['sine', 'triangle', 'ramp up', 'ramp down', 'square', 'kick', 'random'];
+export const LFO_DEFAULTS = [{ shape: 'sine', rate: 'b4' }, { shape: 'triangle', rate: 'b16' }, { shape: 'random', rate: 'b1' }];
+export function lfoLevel(lfo, i, master, at = Date.now()) {
+  if (!lfo) return 0;
+  const n = parseFloat(String(lfo.rate).slice(1)) || 1;
+  const turns = String(lfo.rate)[0] === 's' ? at / 1000 / n : beatsNow(master, at) / n, k = Math.floor(turns), ph = turns - k;
+  switch (lfo.shape) {
+    case 'triangle': return 1 - Math.abs(2 * ph - 1);
+    case 'ramp up': return ph;
+    case 'ramp down': return 1 - ph;
+    case 'square': return ph < 0.5 ? 1 : 0;
+    case 'kick': return Math.pow(1 - ph, 3);
+    case 'random': { const x = Math.sin((k % 100003) * 127.1 + i * 311.7) * 43758.5453; return x - Math.floor(x); }
+    default: return 0.5 - 0.5 * Math.cos(2 * Math.PI * ph);
+  }
+}
 export function crossfadeWeights(x, blend) {
   x = Math.min(1, Math.max(0, x || 0));
   if (!blend || blend === 'normal') return [1 - x, x];
@@ -1135,7 +1213,20 @@ export function createRenderer(canvas) {
   const DEFAULT_CAM = { pos: [0, 170, 0], rot: [1, 0, 0, 0, 0.981, 0.196, 0, -0.196, 0.981], fade: 0 };
   const genImg = { A: { t: texture(), stamp: null }, B: { t: texture(), stamp: null }, thumb: { t: texture(), stamp: null } };
   let genFbo = null, thumbFbo = null;
+  // A heavy generator (`slow`; flight: 4.6 s of compiling on an HD 520, measured 2026-12-14, and the page stands
+  // still for one to four seconds more when the driver first draws with it) goes through the background queue
+  // like the tape and the TV set: put on it when the page opens, behind those, compiled and drawn once into the
+  // scrap target. So the standstill falls in the page's first half minute and not at the moment the generator
+  // is loaded in the middle of a show. Asked for before it is ready it moves to the front; until then there is
+  // no program and the deck draws nothing.
+  const genSlow = {};          // id -> item of the queue
+  for (const id of Object.keys(GEN_BY_ID)) if (GEN_BY_ID[id].slow) { genSlow[id] = item(() => genShader(GEN_BY_ID[id]), true); want(genSlow[id], false); }
   function genProgram(id) {
+    if (genSlow[id]) {
+      const it = genSlow[id];
+      if (!it.prog && !it.failed && it !== compiling) { const at = later.indexOf(it); if (at > 0) later.splice(at, 1); want(it, true); }
+      return it.prog || null;
+    }
     if (!(id in genProgs)) {
       try { genProgs[id] = program(genShader(GEN_BY_ID[id])); }
       catch (e) { console.error('generator ' + id + ' failed to compile', e); genProgs[id] = null; }
@@ -1203,14 +1294,64 @@ void main() { float a = (1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross))) * alph
     gl.disable(gl.BLEND);
     gl.bindVertexArray(vao);
   }
-  // g: { id, time, a, b, c, image?: { el, w, h, stamp } }; slot: whose picture texture to use
+  // A generator made of lines (the gecko, gecko.js): g.wires(w, h) gives triangles, a vertex being its place, where it
+  // lies across its line (for a soft edge) and its brightness. They are drawn white on black into a target of their
+  // own, the brighter winning where they cross, and the generator's shader then reads that as its picture.
+  const WIRE_VERT = `#version 300 es
+in vec2 pos; in float across; in float bright;
+out float vAcross; out float vBright;
+void main() { vAcross = across; vBright = bright; gl_Position = vec4(pos, 0.0, 1.0); }`;
+  const WIRE_FRAG = `#version 300 es
+precision mediump float;
+in float vAcross; in float vBright; out vec4 o;
+uniform float soft;
+void main() { float v = (1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross))) * vBright; o = vec4(v, v, v, 1.0); }`;
+  let wireProg = null, wireVao = null, wireBuf = null;
+  const wireFbo = {};
+  function drawWires(slot, w, h, mesh) {
+    if (wireProg === null) {
+      try {
+        const p = gl.createProgram();
+        gl.attachShader(p, compile(gl.VERTEX_SHADER, WIRE_VERT)); gl.attachShader(p, compile(gl.FRAGMENT_SHADER, WIRE_FRAG));
+        gl.bindAttribLocation(p, 0, 'pos'); gl.bindAttribLocation(p, 1, 'across'); gl.bindAttribLocation(p, 2, 'bright');
+        gl.linkProgram(p);
+        if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+        wireProg = { p, u: uniformsOf(p) };
+        wireVao = gl.createVertexArray(); wireBuf = gl.createBuffer();
+        gl.bindVertexArray(wireVao); gl.bindBuffer(gl.ARRAY_BUFFER, wireBuf);
+        gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 16, 0);
+        gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 16, 8);
+        gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 16, 12);
+        gl.bindVertexArray(vao);
+      } catch (e) { console.error('wire shader failed', e); wireProg = false; }
+    }
+    if (!wireProg) return null;
+    let t = wireFbo[slot];
+    if (!t || t.w !== w || t.h !== h) { if (t) { gl.deleteTexture(t.t); gl.deleteFramebuffer(t.fb); } t = wireFbo[slot] = target(w, h); }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb);
+    gl.viewport(0, 0, w, h);
+    gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.bindVertexArray(wireVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, wireBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, mesh.data.subarray(0, mesh.n * 4), gl.STREAM_DRAW);
+    gl.useProgram(wireProg.p);
+    gl.uniform1f(wireProg.u.soft, mesh.soft);
+    gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); gl.blendFunc(gl.ONE, gl.ONE);
+    gl.drawArrays(gl.TRIANGLES, 0, mesh.n);
+    gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND);
+    gl.bindVertexArray(vao);
+    return t;
+  }
+  // g: { id, time, a, b, c, image?: { el, w, h, stamp }, wires?: (w, h) => mesh }; slot: whose picture texture to use
   function drawGen(fbo, slot, g) {
     const prog = GEN_BY_ID[g.id] ? genProgram(g.id) : null;
     if (!prog) return false;
     const im = genImg[slot];
     let has = false;
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, im.t);
-    if (g.image) {
+    const wired = g.wires ? drawWires(slot, fbo.w, fbo.h, g.wires(fbo.w, fbo.h)) : null;
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, wired ? wired.t : im.t);
+    if (wired) has = true;
+    else if (g.image) {
       if (im.stamp !== g.image.stamp) {
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
         try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, g.image.el); im.stamp = g.image.stamp; }
@@ -1225,7 +1366,7 @@ void main() { float a = (1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross))) * alph
     const u = prog.u;
     gl.uniform1i(u.img, 0);
     gl.uniform1f(u.hasImg, has ? 1 : 0);
-    gl.uniform2f(u.imgSize, has ? g.image.w : 1, has ? g.image.h : 1);
+    gl.uniform2f(u.imgSize, wired ? wired.w : has ? g.image.w : 1, wired ? wired.h : has ? g.image.h : 1);
     gl.uniform2f(u.size, fbo.w, fbo.h);
     gl.uniform1f(u.time, g.time);
     gl.uniform1f(u.a, g.a ?? 0.5); gl.uniform1f(u.b, g.b ?? 0.5); gl.uniform1f(u.c, g.c ?? 0.5);
@@ -1360,8 +1501,8 @@ void main() { float a = (1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross))) * alph
     const u = prog.u;
     const src = gen ? genTex : videoTex[name];
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src); gl.uniform1i(u.tex, 0);
-    // glow, light rays, glass and rim light read small mip levels of the picture: build them, this frame's, while one is on
-    const mips = (params.glow || 0) > 0 || (params.rays || 0) > 0 || (params.glass || 0) > 0 || (params.rim || 0) > 0 || (params.lens || 0) > 0;
+    // glow, light rays and glass read small mip levels of the picture: build them, this frame's, while one is on
+    const mips = (params.glow || 0) > 0 || (params.rays || 0) > 0 || (params.glass || 0) > 0 || (params.lens || 0) > 0;
     if (mips !== !!src._mips) { gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); src._mips = mips; }
     if (mips) gl.generateMipmap(gl.TEXTURE_2D);
     if (gen) gl.uniform2f(u.texSize, W, H); else gl.uniform2f(u.texSize, videoSize[name][0], videoSize[name][1]);
@@ -1392,7 +1533,7 @@ void main() { float a = (1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross))) * alph
     gl.uniform1f(u.glitch, params.glitch || 0);
     gl.uniform1i(u.palette, params.palette || 0);
     gl.uniform1i(u.edges, params.edges || 0);
-    for (const k of ['ascii', 'riso', 'warp', 'stretchGrid', 'interference', 'grain', 'radialBlur', 'stretch', 'lumalines', 'scanMod', 'fisheye', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast', 'relief', 'drift', 'bump', 'hatch', 'tiles', 'lens', 'displace', 'crossPush', 'crossKey', 'crossTint']) gl.uniform1f(u[k], params[k] || 0);
+    for (const k of ['ascii', 'riso', 'warp', 'stretchGrid', 'interference', 'grain', 'radialBlur', 'stretch', 'lumalines', 'scanMod', 'fisheye', 'photocopy', 'glow', 'rays', 'glass', 'colorCast', 'relief', 'drift', 'bump', 'hatch', 'tiles', 'lens', 'displace', 'card', 'neon', 'sparkle', 'crossPush', 'crossKey', 'crossTint']) gl.uniform1f(u[k], params[k] || 0);
     // the other deck's finished picture, for the cross effects: this frame's when that deck was drawn first (A before B), else the last one's
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, deckOut[name === 'A' ? 'B' : 'A'] || deckFbo[name === 'A' ? 'B' : 'A'].t); gl.uniform1i(u.otherTex, 1);
     gl.activeTexture(gl.TEXTURE0);
@@ -1503,6 +1644,7 @@ void main() { float a = (1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross))) * alph
     gl.uniform1f(u.vhs, Math.min(1, Math.max(0, master.vhs || 0)));
     gl.uniform1f(u.track, Math.min(1, Math.max(0, master.vhsTrack || 0)));
     gl.uniform1f(u.detail, Math.min(2, Math.max(0, master.vhsDetail || 0)));
+    gl.uniform1f(u.loss, master.vhsLoss || 0); gl.uniform1f(u.wave, master.vhsWave || 0); gl.uniform1f(u.ring, master.vhsRing || 0);
     gl.uniform1f(u.time, time % 3600);
     gl.uniform1ui(u.field, Math.floor(time * 59.94) >>> 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -1592,7 +1734,7 @@ void main() { float a = (1.0 - smoothstep(1.0 - soft, 1.0, abs(vAcross))) * alph
     if ((master.camSmear || 0) > 0) {
       if (camItems.every((it) => it.prog)) { drawCam(shown, master); shown = camFbo.t; } else for (const it of [...camItems].reverse()) want(it, true);
     }
-    if ((master.vhs || 0) > 0 || (master.vhsTrack || 0) > 0 || (master.vhsDetail || 0) > 0) {
+    if ((master.vhs || 0) > 0 || (master.vhsTrack || 0) > 0 || (master.vhsDetail || 0) > 0 || (master.vhsLoss || 0) > 0 || (master.vhsWave || 0) > 0 || (master.vhsRing || 0) > 0) {
       if (vhsItem.prog) { drawVhs(shown, master, time); shown = vhsFbo.t; } else want(vhsItem, true);
     }
     const plan = tv.update(master, time);

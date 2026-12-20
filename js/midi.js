@@ -87,9 +87,9 @@ export function createMidi(api) {
     if (!role || role.do === 'none' || ctl.type === 'led') return;
     const deck = role.deck || (role.shift && role.shift.deck);
     if (role.shift && deck && state.shift[deck]) role = role.shift;
-    // Something else may take a control over for a while (the flight generator flies the plane with
-    // its deck's knobs): then the control's own job is left alone, soft takeover included. A knob or
-    // fader hands over its position 0..127, an endless one its ticks.
+    // Something else may take a control over for a while (a game generator is played with its deck's
+    // knobs): then the control's own job is left alone, soft takeover included. A knob or fader hands
+    // over its position 0..127, an endless one its ticks.
     if (api.claim && ctl.type !== 'button') {
       const rel = ctl.type === 'encoder' || ctl.type === 'jog';
       if (api.claim(id, role, rel ? ticks(val, ctl) : val, rel)) return;

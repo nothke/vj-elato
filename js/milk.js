@@ -67,6 +67,7 @@ export function createMilk(w, h) {
 }
 
 // The card a stage without MilkDrop (the controller's preview, a library thumbnail) shows in its place.
+// What a stage without MilkDrop shows for it (the controller's preview: the visualiser itself runs in the player only).
 export function milkCard(canvas, index) {
   canvas.width = 640; canvas.height = 360;
   const c = canvas.getContext('2d');
@@ -74,12 +75,11 @@ export function milkCard(canvas, index) {
   c.fillStyle = g; c.fillRect(0, 0, 640, 360);
   c.strokeStyle = 'rgba(255, 181, 71, 0.5)'; c.lineWidth = 2;
   for (let i = 0; i < 9; i++) { c.beginPath(); c.ellipse(320, 180, 40 + i * 34, 22 + i * 19, 0.2 * i, 0, Math.PI * 2); c.stroke(); }
-  c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.font = '700 44px system-ui, sans-serif'; c.fillText('MilkDrop', 320, 150);
-  c.font = '18px system-ui, sans-serif'; c.fillStyle = 'rgba(255, 255, 255, 0.8)';
-  const name = MILK_PRESETS[Math.max(0, Math.min(MILK_PRESETS.length - 1, index | 0))] || '';
-  c.fillText(name.length > 52 ? name.slice(0, 50) + '...' : name, 320, 205);
-  c.font = '14px system-ui, sans-serif'; c.fillStyle = 'rgba(255, 255, 255, 0.55)'; c.fillText('drawn on the output only', 320, 240);
+  // the preset's still, made ahead of time (tests/milk_thumbs.py), in place of words: `shown` tells the stage to take the canvas anew
+  const i = Math.max(0, Math.min(MILK_PRESETS.length - 1, index | 0)), img = new Image();
+  canvas.cardFor = i; canvas.shown = 0;
+  img.onload = () => { if (canvas.cardFor !== i) return; c.drawImage(img, 0, 0, 640, 360); canvas.shown = 1; };
+  img.src = new URL(`../vendor/butterchurn/thumbs/${i}.jpg`, import.meta.url).href;
   return canvas;
 }
 

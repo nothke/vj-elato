@@ -6,9 +6,6 @@
   "brickOffset",
   "fillColor"
  ],
- "Color Bars.fs": [
-  "colorShift"
- ],
  "Grid Warp.fs": [
   "bgColor",
   "lineColor",
@@ -20,21 +17,6 @@
   "minorVDivisions",
   "level",
   "center"
- ],
- "Lines.fs": [
-  "color2",
-  "line_width",
-  "shift",
-  "angle",
-  "spacing",
-  "color1"
- ],
- "Noise.fs": [
-  "threshold",
-  "color_mode",
-  "cell_size",
-  "seed",
-  "use_time"
  ],
  "Poly Star.fs": [
   "pointRadiusInside",

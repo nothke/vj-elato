@@ -1,8 +1,8 @@
 import { createBus } from './bus.js';
-import { loadCatalogs, destockdAll, destockdCollection, spelunkrAll, miaAll, miaCollection, miaFromApi, fmtBytes, fmtTime } from './catalog.js';
+import { loadCatalogs, destockdAll, destockdCollection, spelunkrAll, beepleAll, miaAll, miaCollection, miaFromApi, pfaFromApi, fmtBytes, fmtTime } from './catalog.js';
 import { supportsFolders, pickFolder, restoreFolder, requestAccess, scanFolder, scanServer, getFile, localThumb, saveCollections, COLLECTIONS_FILE } from './library.js';
 import { Stage, DEFAULT_PARAMS, DEFAULT_MASTER } from './stage.js';
-import { beatsNow } from './gl.js';
+import { beatsNow, lfoLevel, LFO_SHAPES, LFO_DEFAULTS } from './gl.js';
 import { createSound } from './sound.js';
 import { FLAT, cleanFit, isFlat } from './fit.js';
 import { createLog } from './log.js';
@@ -10,7 +10,6 @@ import { createMidi } from './midi.js';
 import { createLightShow } from './lightshow.js';
 import { GENERATORS, GEN_BY_ID, genExtraDefaults } from './generators.js';
 import { MILK_PRESETS } from './milkdrop-presets.js';
-import { createFlight, hillShape } from './flight.js';
 import { gameUrl } from './games.js';
 
 const log = createLog('controller');
@@ -21,7 +20,7 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const bus = createBus('controller');
 // "reset fx" on a deck puts every control back except loop and fit; on the master it
 // leaves the crossfader, blackout and render size alone.
-const KEEP_ON_RESET = new Set(['loop', 'fit', 'genA', 'genB', 'genC', 'genD', 'genE', 'genF', 'genG', 'genRes', 'flightReal', 'hudLight', 'hudHue', 'genText']);   // a generator's sliders shape the source, they are not effects
+const KEEP_ON_RESET = new Set(['loop', 'fit', 'genA', 'genB', 'genC', 'genText']);   // a generator's sliders shape the source, they are not effects
 const KEEP_ON_MASTER_RESET = new Set(['crossfade', 'blackout', 'scale', 'bypass']);
 const STORE_KEY = 'vj-elato-controller';
 
@@ -167,11 +166,9 @@ function showGenControls(name) {
   const g = clip && clip.gen ? GEN_BY_ID[clip.gen] : null;
   $('.gen-params', el).classList.toggle('hidden', !g);
   if (!g) return;
-  // the fixed sliders (three, up to seven) are for the generators written here, each shown when the generator names it; one made from an ISF shader has only its own settings
+  // the three fixed sliders are for the generators written here, each shown when the generator names it; one made from an ISF shader, and the flight generator, have only their own settings
   $$('.gen-label', el).forEach((s, i) => { s.textContent = g.params[i] || ''; s.closest('label').classList.toggle('hidden', !g.params[i]); });
   $('.gen-text', el).classList.toggle('hidden', g.uses !== 'text');
-  $('.gen-res', el).classList.toggle('hidden', !g.res);
-  $$('.flight-only', el).forEach((l) => l.classList.toggle('hidden', !g.flight));
   // the generator's further settings: a row each under the three sliders, made when the generator changes
   const box = $('.gen-params', el);
   // Every generator is laid out alike: what shapes and moves it first, then what colours it. For
@@ -181,7 +178,7 @@ function showGenControls(name) {
     for (const row of $$('.gen-x', box)) row.remove();
     box.dataset.gen = g.id;
     const third = $('[data-param=genC]', box).closest('label'), text = $('.gen-text', box);
-    for (const e of g.extra || []) for (const row of genRows(name, e)) box.insertBefore(row, e.group === 'colour' ? text : third);
+    for (const e of g.extra || []) if (!e.hidden) for (const row of genRows(name, e)) box.insertBefore(row, e.group === 'colour' ? text : third);
   }
   for (const input of $$('.gen-x [data-param]', box)) { const v = state.decks[name].params[input.dataset.param]; if (v !== undefined) setInput(input, v); else showOutput(input); }
 }
@@ -276,7 +273,10 @@ function setTempo(bpm, beatAt) {
   if (beatAt != null) setMaster('beatAt', beatAt);
   showTempo();
 }
-function showTempo() { if (document.activeElement !== bpmField) bpmField.value = state.master.bpm; }
+function showTempo() { if (document.activeElement !== bpmField) bpmField.value = state.master.bpm; $('#tempo-off').classList.toggle('hidden', !(state.master.beatAt > 0)); }
+// A tempo, once tapped, ran for ever. Stop puts the place of the beat back to "none" (beatAt 0, as before the first tap):
+// the button stops blinking and the autopilot goes by the clock again. The number stays, for the next tap.
+$('#tempo-off').addEventListener('click', () => { taps = []; setFollow(false); setMaster('beatAt', 0); showTempo(); log.info('tempo.stop', 'tempo stopped'); });
 function tapTempo() {
   const now = Date.now();
   if (taps.length && now - taps[taps.length - 1] > 2000) taps = [];
@@ -343,11 +343,12 @@ setInterval(() => {
     if (!every || !d.playing) { d.milkAt = Date.now(); continue; }
     if (Date.now() - (d.milkAt || 0) < every * 1000) continue;
     d.milkAt = Date.now();
-    const input = $('[data-param=g_mPreset]', deckEls[n]); if (!input) continue;
-    let next = Math.floor(Math.random() * (input.options.length - 1)); if (next >= input.selectedIndex) next++;
-    input.selectedIndex = next; input.dispatchEvent(new Event('change', { bubbles: true }));
+    const was = Number(d.params.g_mPreset ?? 5);
+    let next = Math.floor(Math.random() * (MILK_PRESETS.length - 1)); if (next >= was) next++;
+    setMilkPreset(n, next);
   }
 }, 500);
+window.vjFlightPreview = (d) => { const g = preview.decks[d].gen; return g && g.plane ? g.plane.get() : null; };          // for tests: the preview's plane
 window.vjGen = { px: (id, x) => preview.renderer.genThumb({ id, time: 4.2, a: 0.5, b: 0.5, c: 0.5, x }, 96, 54) };          // for tests/isf_order.py: one small still of a generator with settings x
 window.vjTempo = { tap: tapTempo, set: setTempo, follow: setFollow, heard: heardBeat, state: follow };          // for tests
 window.vjStateBeatAt = () => state.master.beatAt;
@@ -365,7 +366,7 @@ const sound = createSound((levels, wave) => {
   sound.state.wantWave = milkOn('A') || milkOn('B');          // the sound itself goes along only while a deck shows MilkDrop
   for (const k in meters) meters[k].style.width = Math.round((levels[k] || 0) * 100) + '%';
 }, (at) => heardBeat(at));
-function sendMods() { bus.send('mods', { mods: state.mods }); preview.setMods(state.mods); }
+function sendMods() { bus.send('mods', { mods: state.mods, lfos: state.lfos }); preview.setMods(state.mods, state.lfos); }
 function paintMods() {
   for (const el of $$('.params label[data-mod]')) delete el.dataset.mod;
   for (const [key, m] of Object.entries(state.mods)) { const el = modInput(key); if (el) el.closest('label').dataset.mod = m.src; }
@@ -398,6 +399,28 @@ async function listInputs() {
 soundBtn.addEventListener('click', () => soundSwitch(!state.sound.on));
 soundIn.addEventListener('change', () => { state.sound.device = soundIn.value; if (state.sound.on) soundSwitch(true); else persist(); });
 $('#sound-gain').addEventListener('input', (e) => { state.sound.gain = parseFloat(e.target.value); sound.setGain(state.sound.gain); showOutput(e.target); persist(); });
+// ---------- LFOs ----------
+// Three slow waves a slider can follow like it follows the sound (right-click it): state.lfos[i] = { shape, rate },
+// worked out in each stage from the clock (gl.js lfoLevel), so nothing is sent per frame. Rates in beats go by the
+// BPM number, which can still be tapped or typed to match the room; rates in seconds need no tempo at all.
+const LFO_RATES = [['b0.25', '1/4 beat'], ['b0.5', '1/2 beat'], ['b1', '1 beat'], ['b2', '2 beats'], ['b4', '4 beats'], ['b8', '8 beats'], ['b16', '16 beats'], ['b32', '32 beats'],
+  ['s0.5', '0.5 s'], ['s1', '1 s'], ['s2', '2 s'], ['s4', '4 s'], ['s8', '8 s'], ['s15', '15 s'], ['s30', '30 s'], ['s60', '60 s']];
+const cleanLfos = (l) => LFO_DEFAULTS.map((d, i) => { const x = (Array.isArray(l) && l[i]) || {}; return { shape: LFO_SHAPES.includes(x.shape) ? x.shape : d.shape, rate: LFO_RATES.some((r) => r[0] === x.rate) ? x.rate : d.rate }; });
+state.lfos = cleanLfos();
+const lfoEls = $$('.lfos .lfo');
+for (const el of lfoEls) {
+  const i = +el.dataset.lfo, shape = $('.lfo-shape', el), rate = $('.lfo-rate', el);
+  for (const s of LFO_SHAPES) shape.add(new Option(s, s));
+  for (const [v, label] of LFO_RATES) rate.add(new Option(label, v));
+  const changed = () => { state.lfos[i] = { shape: shape.value, rate: rate.value }; sendMods(); persist(); };
+  shape.addEventListener('change', changed); rate.addEventListener('change', changed);
+}
+function showLfos() { for (const el of lfoEls) { const l = state.lfos[+el.dataset.lfo]; $('.lfo-shape', el).value = l.shape; $('.lfo-rate', el).value = l.rate; } }
+setInterval(() => {          // the little meters; skipped while the row is out of sight
+  if (document.hidden || !lfoEls[0] || !lfoEls[0].offsetParent) return;
+  for (const el of lfoEls) $('.meter i', el).style.width = Math.round(lfoLevel(state.lfos[+el.dataset.lfo], +el.dataset.lfo, state.master) * 100) + '%';
+}, 50);
+window.vjLfo = { get: () => state.lfos, set: (i, shape, rate) => { state.lfos[i] = cleanLfos(state.lfos.map((l, k) => (k === i ? { shape, rate } : l)))[i]; showLfos(); sendMods(); persist(); }, level: (i, at) => lfoLevel(state.lfos[i], i, state.master, at) };      // for tests
 // what a slider follows: right-click it
 const modPop = $('#mod-pop'), modAmt = $('#mod-amt');
 let modFor = null;
@@ -446,7 +469,7 @@ function syncInputs() {
     for (const input of $$('[data-param]', deckEls[name])) if (!input.dataset.param.startsWith('g_')) setInput(input, state.decks[name].params[input.dataset.param]);
     preview.setParams(name, state.decks[name].params);
     const d = state.decks[name];
-    $('.title', deckEls[name]).textContent = d.clip ? d.clip.title : 'empty';
+    showTitle(name);
     setPaneThumb(name, d.clip);
     showGenControls(name);
   }
@@ -455,7 +478,7 @@ function syncInputs() {
   paintScenes();
   paintBypass();
   paintFit();
-  paintMods(); preview.setMods(state.mods); $('#sound-gain').value = state.sound.gain; showOutput($('#sound-gain')); sound.setGain(state.sound.gain);
+  paintMods(); showLfos(); preview.setMods(state.mods, state.lfos); $('#sound-gain').value = state.sound.gain; showOutput($('#sound-gain')); sound.setGain(state.sound.gain);
   const { scale, ...rest } = state.master; preview.setMaster(rest);
   $('#live-preview').checked = state.live; preview.setEnabled(state.live);
 }
@@ -471,7 +494,7 @@ function persist() {
       const d = state.decks[name];
       decks[name] = { clip: serializeClip(d.clip), params: d.params, playing: d.playing };
     }
-    try { localStorage.setItem(STORE_KEY, JSON.stringify({ decks, master: state.master, live: state.live, skipSegments: state.skipSegments, show: state.show, mods: state.mods, sound: state.sound, fit: { ...state.fit, grid: false }, auto: state.auto, scenes: state.scenes, sceneScope: state.sceneScope })); } catch { /* storage blocked */ }
+    try { localStorage.setItem(STORE_KEY, JSON.stringify({ decks, master: state.master, live: state.live, skipSegments: state.skipSegments, show: state.show, mods: state.mods, lfos: state.lfos, sound: state.sound, fit: { ...state.fit, grid: false }, auto: state.auto, scenes: state.scenes, sceneScope: state.sceneScope })); } catch { /* storage blocked */ }
   }, 300);
 }
 function loadPersisted() {
@@ -532,22 +555,23 @@ function leadPlayer(m) {
 function onStatus(m) {
   state.lastStatus = Date.now();
   if (!leadPlayer(m)) return;
-  for (const name of ['A', 'B']) updateDeckStatus(name, m.decks[name]);
+  for (const name of ['A', 'B']) updateDeckStatus(name, m.decks[name], m);
   gpuStatus.textContent = m.gpu ? `${m.fps || 0} fps · ${m.gpu.replace(/^ANGLE \((.*)\)$/, '$1').split(',').slice(0, 2).join(',').slice(0, 48)}` : 'no WebGL';
 }
 
-function updateDeckStatus(name, s) {
+function updateDeckStatus(name, s, m = {}) {
   if (!s) return;
   const el = deckEls[name], d = state.decks[name];
   d.duration = s.duration || 0;
   // frozen = not paused, ready, but the time has not moved for ~3 s (a stick clip whose data vanished)
   if (!s.paused && s.ready && d.lastTime === s.time && s.time > 0 && !(d.clip && d.clip.gen)) d.frozenSince = d.frozenSince || Date.now(); else d.frozenSince = 0;
   const stuckNow = !!(d.frozenSince && Date.now() - d.frozenSince > 3000);
-  if (stuckNow && !d.stuck) log.warn('clip.stall', `deck ${name} frozen at ${s.time.toFixed(1)} s`, { title: d.clip && d.clip.title, via: d.source && d.source.via });
+  if (stuckNow && !d.stuck) log.warn('clip.stall', `deck ${name} frozen at ${s.time.toFixed(1)} s`, { title: d.clip && d.clip.title, via: d.source && d.source.via, duration: s.duration || 0, playerVisible: m.visible, fps: m.fps, crossfade: state.master.crossfade, auto: typeof auto !== 'undefined' && auto.on });          // the rest: to tell a clip that ran dry from a player window that was hidden or a machine that was busy (the logs of 2026-12-12 could not)
   if (s.error && s.error !== d.lastError) log.error('clip.error', `deck ${name}: ${s.error}`, { title: d.clip && d.clip.title });
   d.stuck = stuckNow;
   d.lastError = s.error || null;
   d.lastTime = s.time || 0;          // used to resume a reloaded player where it was
+  if (s.flight) preview.setFlight(name, s.flight);          // the preview's plane, put where the player's is
   $('.t', el).textContent = fmtTime(s.time);
   $('.d', el).textContent = fmtTime(s.duration);
   const scrub = $('.scrub', el);
@@ -564,7 +588,7 @@ function updateDeckStatus(name, s) {
     else if (s.error && !(s.meta && s.meta.key === d.pendingClip.key)) {
       const failed = d.pendingClip;
       d.clip = d.prevClip; d.source = d.prevSource; d.pendingClip = null;
-      $('.title', deckEls[name]).textContent = d.clip ? d.clip.title : 'empty';
+      showTitle(name);
       setPaneThumb(name, d.clip);
       showGenControls(name);
       badge.textContent = `could not load "${failed.title}": ${s.error}`; badge.className = 'badge error';
@@ -594,8 +618,8 @@ function updateDeckStatus(name, s) {
 // live so a deck can be preset before a clip is loaded. Everything the CSS path has
 // (blur included) also exists in the shader, so nothing is disabled on a WebGL deck.
 const GL_ONLY = new Set(['pixelate', 'rgbShift', 'posterize', 'threshold', 'mirror', 'kaleido', 'palette', 'edges', 'halftone', 'dither', 'ledWall', 'ripple', 'spiral', 'glitch',
-  'ascii', 'riso', 'warp', 'radialBlur', 'stretch', 'stretchGrid', 'interference', 'grain', 'lumalines', 'scanMod', 'fisheye', 'photocopy', 'glow', 'rays', 'glass', 'rim', 'colorCast', 'relief', 'drift', 'bump', 'hatch', 'tiles', 'lens', 'displace', 'crossPush', 'crossKey', 'crossTint', 'crossMosh', 'crossMoshBlock', 'crossMoshBy', 'crossMoshBloom']);
-const GL_MASTER = new Set(['feedback', 'fbZoom', 'fbRotate', 'fbHue', 'fbKey', 'fbX', 'fbY', 'fbTilt', 'fbBlur', 'camSmear', 'vhs', 'vhsTrack', 'vhsDetail', 'crt', 'crtCurve', 'crtType', 'crtConv', 'tvSignal', 'tvVHold', 'tvHHold', 'tvGhost', 'tvDelay', 'tvHum', 'tvBright']);
+  'ascii', 'riso', 'warp', 'radialBlur', 'stretch', 'stretchGrid', 'interference', 'grain', 'lumalines', 'scanMod', 'fisheye', 'photocopy', 'glow', 'rays', 'glass', 'colorCast', 'relief', 'drift', 'bump', 'hatch', 'tiles', 'lens', 'displace', 'card', 'neon', 'sparkle', 'crossPush', 'crossKey', 'crossTint', 'crossMosh', 'crossMoshBlock', 'crossMoshBy', 'crossMoshBloom']);
+const GL_MASTER = new Set(['feedback', 'fbZoom', 'fbRotate', 'fbHue', 'fbKey', 'fbX', 'fbY', 'fbTilt', 'fbBlur', 'camSmear', 'vhs', 'vhsTrack', 'vhsDetail', 'vhsLoss', 'vhsWave', 'vhsRing', 'crt', 'crtCurve', 'crtType', 'crtConv', 'tvSignal', 'tvVHold', 'tvHHold', 'tvGhost', 'tvDelay', 'tvHum', 'tvBright']);
 function setAvailable(input, on, why) {
   input.disabled = !on;
   const label = input.closest('label') || input;
@@ -677,7 +701,7 @@ function sendSync() {
     const d = state.decks[name];
     decks[name] = { params: d.params, source: d.source, meta: d.clip ? clipMeta(d.clip) : null, playing: d.playing, time: d.lastTime || preview.videos[name].currentTime || 0 };
   }
-  bus.send('sync', { decks, master: state.master, mods: state.mods, fit: state.fit });
+  bus.send('sync', { decks, master: state.master, mods: state.mods, lfos: state.lfos, fit: state.fit });
   state.playerHasState = true;
   state.playerNeedsSync = ['A', 'B'].some((n) => state.decks[n].clip && !state.decks[n].source);
 }
@@ -700,12 +724,13 @@ async function resolveSource(clip) {
     catch (e) { console.warn('local file failed, falling back to URL', e); }
   }
   if (clip.url && state.proxy) return { kind: 'url', url: proxyUrl(clip.url), via: 'proxy' };
-  if (clip.youtube) { alert('YouTube needs the local server with yt-dlp (run from the stick).'); return null; }
+  if (clip.youtube) { alert('YouTube and Vimeo need the local server with yt-dlp (run from the stick).'); return null; }
   if (clip.url) return { kind: 'url', url: clip.url };
   return null;
 }
 const IMAGE_RE = /^[^?#]*\.(png|jpe?g|gif|webp|avif|svg|bmp)([?#]|$)/i;
 const YT_RE = /^(https?:\/\/)?(www\.|m\.)?(youtube\.com\/(watch\?.*v=|shorts\/|live\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/;
+const VIMEO_RE = /^(https?:\/\/)?(www\.|player\.)?vimeo\.com\/(?:channels\/[\w-]+\/|groups\/[\w-]+\/videos\/|album\/\d+\/video\/|showcase\/\d+\/video\/|video\/)?(\d{5,})(?:\/[0-9a-f]{6,})?(?:[?#]|\/?$)/;
 const proxyUrl = (u) => new URL('proxy?url=' + encodeURIComponent(u), location.href).href;
 
 async function loadClip(name, clip) {
@@ -738,6 +763,7 @@ async function loadClip(name, clip) {
   log.info('clip.load', `deck ${name} <- ${clip.title}`, { source: clip.source, kind: source.kind, via: source.via, url: clip.url || clip.localPath });
   if (state.live) preview.load(name, source, clipMeta(clip));
   $('.title', deckEls[name]).textContent = clip.title;
+  if (clip.gen === 'milkdrop') $('.title', deckEls[name]).textContent = MILK_PRESETS[Number(d.params.g_mPreset ?? 5)] || clip.title;
   setPaneThumb(name, clip);
   showGenControls(name);
   const badge = $('.badge', paneEls[name]);
@@ -749,7 +775,7 @@ function stallNote(clip, source) {
   if (!source || source.via !== 'proxy' || !state.proxy || !state.proxy.speed) return '';
   if (clip.stall) return ' · may stall';
   if (!clip.bytes || !clip.duration) return '';
-  const host = (() => { try { const h = new URL(clip.url).hostname; return h.endsWith('archive.org') ? 'archive.org' : h.includes('youtube') ? 'youtube' : h; } catch { return ''; } })();
+  const host = (() => { try { const h = new URL(clip.url).hostname; return h.endsWith('archive.org') ? 'archive.org' : h.includes('youtube') ? 'youtube' : h.includes('vimeo') ? 'vimeo' : h; } catch { return ''; } })();
   const mbps = state.proxy.speed[host];
   if (!mbps) return '';
   return clip.bytes * 8 / clip.duration / 1e6 * 2 > mbps ? ' · may stall' : '';
@@ -790,6 +816,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === '1') toggleDeck('A');
   if (e.key === '2') toggleDeck('B');
   if ((e.key === 't' || e.key === 'T') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.matches('input[type=number]')) tapTempo();
+  if ((e.key === 'a' || e.key === 'A') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.matches('input[type=number]')) setAuto(!auto.on, 'switched off');
   if (e.key === 'b' || e.key === 'B') { const cb = $('#blackout'); cb.checked = !cb.checked; setMaster('blackout', cb.checked); }
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     if (e.target.matches('input[type=range]')) return;
@@ -823,7 +850,7 @@ function setFit(change, tell = true) {
 function openFit(on) {
   fitPanel.classList.toggle('hidden', !on); $('#fit-toggle').classList.toggle('on', on);
   if (!on && state.fit.grid) setFit({ grid: false });          // the grid never stays up behind a closed panel
-  if (on) { paintFit(); fitPad.focus(); }
+  if (on) { placePanels(); paintFit(); fitPad.focus(); }
 }
 $('#fit-toggle').addEventListener('click', () => openFit(fitPanel.classList.contains('hidden')));
 $('#fit-close').addEventListener('click', () => openFit(false));
@@ -872,7 +899,7 @@ function paintScenes() {
   for (const c of $$('[data-scope]', sceneRow)) c.checked = !!state.sceneScope[c.dataset.scope];
 }
 function sceneSnapshot(name) {
-  const s = { name: name || '', gen: {}, mods: { ...state.mods } };
+  const s = { name: name || '', gen: {}, mods: { ...state.mods }, lfos: state.lfos.map((l) => ({ ...l })) };
   for (const n of ['A', 'B']) {
     const p = state.decks[n].params, clip = state.decks[n].clip;
     s[n] = {};
@@ -917,6 +944,7 @@ function recallScene(i, parts = state.sceneScope) {
       setMaster(k, v);
     }
     showTempo();
+    if (s.lfos) { state.lfos = cleanLfos(s.lfos); showLfos(); }          // the LFOs go with the master part
   }
   // what follows the sound, part by part
   for (const which of ['A', 'B', 'M']) {
@@ -991,17 +1019,30 @@ window.vjScenes = { store: storeScene, recall: recallScene, list: () => state.sc
 // library folder (disk or stick, the cache and the kept clips among them) and the generators.
 // It never touches the master effects, so never the strobe. A hand on a deck, the crossfader or
 // the MIDI controller switches it off; the tempo, the sound and its own panel may be used meanwhile.
-state.auto = { pace: 0.4, wild: 0.5 };
-const auto = { on: false, step: 'idle', at: 0, to: null, tries: 0, recent: [], since: 0, fadeFrom: 0, fadeAt: 0, test: null };
+state.auto = { pace: 0.4, wild: 0.5, master: false };
+const auto = { on: false, step: 'idle', at: 0, to: null, tries: 0, recent: [], since: 0, fadeFrom: 0, fadeAt: 0, test: null, streams: [], streamsOf: null, noStreamsUntil: 0, streamFails: 0 };
 const autoBtn = $('#auto-toggle'), autoPanel = $('#auto-panel'), autoStatus = $('#auto-status');
 const lerp = (a, b, t) => a + (b - a) * t;
 function autoPool() {
   const lib = state.library, clips = lib ? lib.files.map(localClip) : [];
   const own = GENERATORS.filter((g) => !g.source && g.uses !== 'milk' && g.id !== 'bars' && g.id !== 'text').map(genClip);      // not the test card, not the text with its placeholder words
-  const isf = GENERATORS.filter((g) => g.source && g.id !== 'isf-color-bars').map(genClip);
+  const isf = GENERATORS.filter((g) => g.source).map(genClip);
   const milk = MILK_PRESETS.map((_, i) => milkClip(i));
+  // With a network also the catalogs' streams (the user's wish of 2026-12-13); without one, or after two streams in a row
+  // that would not load, only what is stored. One catalog first, so that the largest does not crowd the others out.
+  const cat = state.catalogs, net = state.online && cat && Date.now() > auto.noStreamsUntil && !(auto.test && auto.test.streams === false);
+  if (net && auto.streamsOf !== cat) {
+    auto.streamsOf = cat;
+    auto.streams = [[Array.from(destockdAll(cat.destockd)), 3], [cat.mia ? Array.from(miaAll(cat.mia)) : [], 1], [Array.from(spelunkrAll(cat.spelunkr)), 1]];
+  }
+  let streams = [];
+  if (net) {
+    const cats = auto.streams.filter(([list], i) => list.length && (i < 2 || (state.proxy && !state.serverLost)));          // Spelunkr is YouTube: only through the local server
+    let q = Math.random() * cats.reduce((s, [, w]) => s + w, 0);
+    streams = cats.length ? (cats.find(([, w]) => (q -= w) < 0) || cats[0])[0] : [];
+  }
   // a kind first, then one of that kind: or 29 presets would crowd sixteen generators out, and a big library everything
-  const kinds = [[clips, clips.length ? 5 : 0], [own, 3], [milk, 2], [isf, 1]].filter(([list, w]) => list.length && w);
+  const kinds = [[clips, clips.length ? 5 : 0], [streams, 4], [own, 3], [milk, 2], [isf, 1]].filter(([list, w]) => list.length && w);
   let r = Math.random() * kinds.reduce((s, [, w]) => s + w, 0);
   const list = (kinds.find(([, w]) => (r -= w) < 0) || kinds[0])[0];
   for (let i = 0; i < 8; i++) { const c = list[Math.floor(Math.random() * list.length)]; if (!auto.recent.includes(c.key)) return c; }
@@ -1011,16 +1052,59 @@ const autoTimes = () => auto.test || { round: lerp(40, 10, state.auto.pace), fad
 function setAuto(on, why) {
   if (auto.on === on) return;
   auto.on = on; auto.step = 'idle'; auto.at = Date.now(); auto.since = Date.now(); auto.tries = 0;
-  autoBtn.classList.toggle('on', on); autoPanel.classList.toggle('hidden', !on);
-  if (on) { openFit(false); $('#auto-pace').value = state.auto.pace; $('#auto-wild').value = state.auto.wild; }
+  autoBtn.classList.toggle('on', on); autoPanel.classList.toggle('hidden', !on); placePanels();
+  if (on) { openFit(false); $('#auto-pace').value = state.auto.pace; $('#auto-wild').value = state.auto.wild; $('#auto-master').checked = !!state.auto.master; }
+  else {          // what it put on the master goes back to rest at once: the hand that takes over finds the master as it left it
+    for (const k of new Set([...auto.mine, ...Object.keys(auto.glides)])) { const input = $(`[data-master=${k}]`); if (input) { setInput(input, DEFAULT_MASTER[k]); setMaster(k, DEFAULT_MASTER[k]); } }
+    auto.mine.clear(); auto.glides = {};
+  }
   log.info('auto', on ? 'autopilot on' : `autopilot off${why ? ': ' + why : ''}`);
 }
 function autoLoad(name) {
   const c = autoPool();
   auto.recent.push(c.key); if (auto.recent.length > 6) auto.recent.shift();
   auto.want = c.gen === 'milkdrop' ? 'gen:milkdrop' : c.key; auto.wantAt = Date.now();
+  auto.wantStream = !c.gen && !c.localPath && !localEntry(c);
   loadClip(name, c);
   return c;
+}
+// The master effects, when its "master effects" switch allows them (the user, 2026-12-13: as suggested: a short safe list,
+// off unless asked for, eased in, always back to rest). At a change of source it either takes what it had put on off
+// again or puts one of these on, each value a share of the slider's way from rest to its end; the values glide there
+// over three seconds. It only ever moves what it put on itself, and never the strobe, blackout or the render size.
+const AUTO_MASTER = [
+  { feedback: [0.35, 0.6], fbZoom: [0.15, 0.5] },
+  { feedback: [0.35, 0.6], fbRotate: [0.03, 0.12], fbHue: [0.1, 0.4] },
+  { vhs: [0.3, 0.6] },
+  { crt: [0.4, 0.8] },
+];
+auto.glides = {};          // master key -> { from, to, at }; auto.mine: the keys that are off rest by its doing
+auto.mine = new Set();
+function autoMasterTo(key, to) {
+  const input = $(`[data-master=${key}]`); if (!input || input.disabled) return;
+  auto.glides[key] = { from: Number(state.master[key]), to, at: Date.now() };
+}
+function autoMasterRest() { for (const k of auto.mine) autoMasterTo(k, DEFAULT_MASTER[k]); auto.mine.clear(); }
+function autoMasterChange() {
+  if (!state.auto.master || state.auto.wild <= 0.05) { autoMasterRest(); return; }
+  const had = auto.mine.size > 0;
+  autoMasterRest();
+  if (had || (!(auto.test && auto.test.master) && Math.random() < 0.45)) return;          // what was on comes off for a while; else, a little under half the time, nothing goes on
+  const pickOf = AUTO_MASTER[Math.floor(Math.random() * AUTO_MASTER.length)];
+  for (const [k, [lo, hi]] of Object.entries(pickOf)) {
+    const input = $(`[data-master=${k}]`); if (!input || input.disabled) continue;
+    const rest = DEFAULT_MASTER[k], end = Number(input.max), step = Number(input.step) || 0.01;
+    const v = rest + (end - rest) * lerp(lo, hi, Math.random()) * (0.5 + 0.5 * state.auto.wild);
+    autoMasterTo(k, Math.round(v / step) * step); auto.mine.add(k);
+  }
+}
+function autoMasterStep(now) {
+  for (const [k, g] of Object.entries(auto.glides)) {
+    const t = Math.min(1, (now - g.at) / 3000), input = $(`[data-master=${k}]`), step = Number(input.step) || 0.01;
+    const v = t >= 1 ? g.to : Math.round(lerp(g.from, g.to, t * t * (3 - 2 * t)) / step) * step;
+    if (Number(state.master[k]) !== v) { setInput(input, v); setMaster(k, v); }
+    if (t >= 1) delete auto.glides[k];
+  }
 }
 // Blend modes that show deck B alone unchanged when A has gone (over black they leave the picture as it is), so that the
 // mode can be put on at one end of the fader and taken off at the other without a jump. Multiply or darken would go black.
@@ -1032,6 +1116,7 @@ const autoBeat = () => (state.master.beatAt > 0 && state.master.bpm > 0 ? { ms: 
 const autoHas = (name) => { const d = state.decks[name]; return !!d.clip && !d.pendingClip; };
 function autoTick() {
   if (!auto.on) return;
+  autoMasterStep(Date.now());
   const now = Date.now(), T = autoTimes(), cf = state.master.crossfade, live = cf < 0.5 ? 'A' : 'B', other = live === 'A' ? 'B' : 'A';
   if (now - state.lastStatus > 2000) { autoStatus.textContent = 'waiting for a player'; return; }
   if (auto.step === 'idle') {          // a new round: something on the live deck if it is empty, then a new source on the other
@@ -1043,8 +1128,18 @@ function autoTick() {
     autoStatus.textContent = `loading ${c.title.slice(0, 26)} on ${other}`;
   } else if (auto.step === 'loading') {
     const d = state.decks[auto.to];
-    if (!d.pendingClip && d.clip && d.clip.key === auto.want) { auto.step = 'ready'; auto.at = now; auto.tries = 0; }
+    if (!d.pendingClip && d.clip && d.clip.key === auto.want) {
+      auto.step = 'ready'; auto.at = now; auto.tries = 0; if (auto.wantStream) auto.streamFails = 0;
+      // The look of the deck coming in, put on while it is still unseen, so that it fades in as it will stay (put on after
+      // the fade it made a jolt: the user, 2026-12-13). One of the user's scenes when there are any (its part for that deck
+      // only, never the master), more often than a throw of the dice; with the effects slider at the bottom, neither.
+      const wild = state.auto.wild, mine = state.scenes.map((s, i) => (s ? i : -1)).filter((i) => i >= 0);
+      if (wild > 0.05 && mine.length && Math.random() < 0.65) recallScene(mine[Math.floor(Math.random() * mine.length)], { [auto.to]: true });
+      else if (wild > 0.05) randomFx(auto.to, { count: 1 + Math.round(wild * 3), strength: 0.45 + 0.55 * wild });
+      autoMasterChange();
+    }
     else if ((!d.pendingClip && (!d.clip || d.clip.key !== auto.want)) || now - auto.wantAt > T.wait * 1000) {          // it failed, or takes too long: another one (a few times, then the round starts over)
+      if (auto.wantStream && ++auto.streamFails >= 2) { auto.streamFails = 0; auto.noStreamsUntil = now + 5 * 60000; log.warn('auto', 'two streams in a row did not load: only stored clips and generators for five minutes'); }
       if (auto.tries >= 4) { auto.step = 'idle'; auto.at = now; auto.tries = 0; return; }
       const c = autoLoad(auto.to); auto.tries++; autoStatus.textContent = `loading ${c.title.slice(0, 26)} on ${auto.to}`;
     }
@@ -1082,19 +1177,22 @@ function autoTick() {
     if (t < 1) return;
     if (auto.kind === 'blend') autoPut('B', 'blend', 'normal');          // at either end of the fader these modes show the same as normal: nothing jumps
     if (auto.kind === 'mosh') autoPut(from, 'crossMosh', 0);
-    const wild = state.auto.wild;
-    // a look for the deck that has come in: one of the user's scenes when there are any (its part for that deck only, never
-    // the master), more often than a throw of the dice; with the effects slider at the bottom, neither
-    const mine = state.scenes.map((s, i) => (s ? i : -1)).filter((i) => i >= 0);
-    if (wild > 0.05 && mine.length && Math.random() < 0.65) recallScene(mine[Math.floor(Math.random() * mine.length)], { [auto.to]: true });
-    else if (wild > 0.05) randomFx(auto.to, { count: 1 + Math.round(wild * 3), strength: 0.45 + 0.55 * wild });
     auto.step = 'idle'; auto.at = now;
   }
 }
 setInterval(autoTick, 100);
 autoBtn.addEventListener('click', () => setAuto(!auto.on, 'switched off'));
+$('#auto-off').addEventListener('click', () => setAuto(false, 'switched off'));
+// The panels that drop from the top bar hang below it, however many lines the bar takes in a narrow window: at a fixed
+// height they lay over the bar's second line, and over the very button that closes them.
+function placePanels() {
+  const bottom = Math.max(0, $('header').getBoundingClientRect().bottom);
+  $('#fit-panel').style.top = (bottom + 6) + 'px';
+}
+window.addEventListener('resize', placePanels);
 $('#auto-pace').addEventListener('input', (e) => { state.auto.pace = parseFloat(e.target.value); persist(); });
 $('#auto-wild').addEventListener('input', (e) => { state.auto.wild = parseFloat(e.target.value); persist(); });
+$('#auto-master').addEventListener('change', (e) => { state.auto.master = e.target.checked; if (!e.target.checked) autoMasterRest(); persist(); });
 // a hand takes over: a press anywhere on the mixer or the library, or anything from the MIDI controller
 document.addEventListener('pointerdown', (e) => {
   if (!auto.on || !e.isTrusted || e.target.closest('header, #auto-panel, .tempo, .sound, #fit-panel, #mod-pop, #lightshow')) return;
@@ -1115,6 +1213,7 @@ try { if (localStorage.getItem(LIGHTS_KEY)) setLights(true); } catch { /* privat
 const BAR_KEY = 'vj-elato-bar-off';
 function setBar(off) {
   document.body.classList.toggle('bar-off', off);
+  if (typeof autoPanel !== 'undefined') placePanels();
   $('#bar-toggle').innerHTML = off ? 'info <kbd>I</kbd>' : 'hide <kbd>I</kbd>';
   $('#bar-toggle').title = off ? 'Show the top bar. Key: I' : 'Hide this bar; warnings and blackout stay visible. Key: I';
   try { localStorage.setItem(BAR_KEY, off ? '1' : ''); } catch { /* storage blocked */ }
@@ -1141,9 +1240,11 @@ function setTab(tab) {
   if (browseLevel && browseLevel !== 'tabs') { browseLevel = 'tabs'; $('#library').dataset.browse = 'tabs'; for (const el of $$('#library .kfocus, #library .kopen')) el.classList.remove('kfocus', 'kopen'); $('#filter-list').classList.add('hidden'); midi.refreshLeds(); }    // a tab picked by mouse: the knob is on the tabs again
   for (const t of tabs) { t.classList.toggle('active', t.dataset.tab === tab); if (t.dataset.tab === tab) t.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
   $('#url-panel').classList.toggle('hidden', tab !== 'url');
-  for (const el of $$('.yt-only')) el.classList.toggle('hidden', tab !== 'youtube');
+  for (const el of $$('.yt-only')) el.classList.toggle('hidden', tab !== 'youtube' && !(tab === 'beeple' && el.id === 'yt-status'));
+  if (tab === 'beeple') beepleRefresh();
+  if (tab === 'pfa') pfaBrowse();
   $('.lib-controls').classList.toggle('hidden', tab === 'url');
-  search.placeholder = tab === 'youtube' ? 'Search YouTube or paste a playlist link, Enter' : 'Search…';
+  search.placeholder = tab === 'youtube' ? 'Search YouTube, or paste a YouTube or Vimeo link, Enter' : tab === 'pfa' ? 'Filter these, or describe a shot and press Enter to search all of it' : 'Search…';
   fillFilter();
   if (memo.f && [...filter.options].some((o) => o.value === memo.f)) filter.value = memo.f;
   render();
@@ -1166,6 +1267,12 @@ function fillFilter() {
     for (const c of m.collections) add('col:' + c.slug, `${c.name} (${c.clips.length})`);
     add('all', `Every shot (${m.clips.length.toLocaleString()})`);
     if (state.proxy && !state.serverLost) add('describe', 'Describe a shot (their search)');
+  } else if (state.tab === 'beeple' && state.catalogs && state.catalogs.beeple) {
+    const all = [...state.beepleNew, ...state.catalogs.beeple.items], short = all.filter((i) => i.d && i.d <= BEEPLE_SHORT).length;
+    add('all', `All clips (${all.length})`); add('short', `Loops up to ${BEEPLE_SHORT} s (${short})`); add('long', `Longer pieces (${all.length - short})`);
+  } else if (state.tab === 'pfa') {
+    const n = (k) => (state.pfaShown ? ` (${state.pfaShown.filter((c) => !k || c.collection === k).length})` : '');
+    add('', 'All films' + n('')); add('stock-shots', 'Stock shots' + n('stock-shots')); add('spies', 'Spies' + n('spies')); add('iron-curtain', 'Iron Curtain' + n('iron-curtain'));
   } else if (state.tab === 'spelunkr' && state.catalogs) {
     add('all', 'All channels');
     for (const c of state.catalogs.spelunkr.channels) add('ch:' + c.id, `${c.emoji} ${c.name} (${c.items.length})`);
@@ -1187,7 +1294,7 @@ function fillFilter() {
   if (was && [...filter.options].some((o) => o.value === was)) filter.value = was;
 }
 search.addEventListener('input', debounce(render, 120));
-filter.addEventListener('change', render);
+filter.addEventListener('change', () => { if (state.tab === 'pfa' && pfaSearched()) pfaSearch(search.value.trim()); else render(); });      // a search on show is asked again within the collection picked
 
 function currentClips() {
   const q = search.value.trim().toLowerCase();
@@ -1228,8 +1335,18 @@ function currentClips() {
       if (!state.online && !localEntry(c)) continue;
       if (!terms.length || match(`${c.title} ${c.year || ''} ${c.channelName}`.toLowerCase())) { out.push(c); if (out.length >= 600) break; }
     }
+  } else if (state.tab === 'beeple' && cat && cat.beeple) {
+    for (const c of beepleAll(cat.beeple, state.beepleNew)) {
+      if (f === 'short' ? !(c.duration && c.duration <= BEEPLE_SHORT) : f === 'long' ? c.duration && c.duration <= BEEPLE_SHORT : false) continue;
+      if (!state.online && !localEntry(c)) continue;
+      if (!terms.length || match(`${c.title} ${c.year || ''}`.toLowerCase())) out.push(c);
+    }
+  } else if (state.tab === 'pfa') {
+    // what the site shows for each film, narrowed as you type like any stored list; Enter sends the words to its search
+    if (pfaSearched()) { for (const c of state.pfaResults) out.push(c); }
+    else for (const c of state.pfaShown || []) { if ((!f || c.collection === f) && (!terms.length || match(`${c.title} ${c.sub}`.toLowerCase()))) out.push(c); }
   } else if (state.tab === 'youtube') {
-    for (const e of state.ytResults) out.push({ key: 'yt:' + e.id, source: 'youtube', youtube: true, title: e.title, url: `https://www.youtube.com/watch?v=${e.id}`, thumb: e.thumb || '', duration: e.duration, sub: `${e.channel || ''}${e.duration ? ' · ' + fmtTime(e.duration) : ''}`, blocked: e.blocked || state.ytBlocked[e.id] || '' });
+    for (const e of state.ytResults) out.push({ key: (e.site === 'vimeo' ? 'vimeo:' : 'yt:') + e.id, source: e.site || 'youtube', youtube: true, title: e.title, url: e.url || `https://www.youtube.com/watch?v=${e.id}`, thumb: e.thumb || '', duration: e.duration, sub: `${e.channel || ''}${e.duration ? ' · ' + fmtTime(e.duration) : ''}`, blocked: e.blocked || state.ytBlocked[e.id] || '' });
   } else if (state.tab === 'cam') {
     for (const c of state.cameras || []) if (!terms.length || match(c.title.toLowerCase())) out.push(c);
   } else if (state.tab === 'gen') {
@@ -1257,13 +1374,19 @@ function currentClips() {
 // Generators as library entries. Their card pictures are stills the preview's renderer draws,
 // one per turn of the event loop so the first visit to the tab does not stall on ten shaders.
 const genThumbs = {};
-const genClip = (g) => ({ key: 'gen:' + g.id, source: 'gen', gen: g.id, title: g.title, sub: g.sub, thumb: '' });
+const genClip = (g) => ({ key: 'gen:' + g.id, source: 'gen', gen: g.id, title: g.title, sub: g.sub, thumb: g.thumb ? new URL(g.thumb, location.href).href : '' });          // thumb: a picture file, for a generator too heavy to draw for its card
 // A MilkDrop preset as a library card: its picture was drawn ahead of time (tests/milk_thumbs.py), since drawing it here would take the whole library
 const milkClip = (i) => ({ key: 'gen:milkdrop:' + i, source: 'gen', gen: 'milkdrop', preset: i, title: MILK_PRESETS[i], sub: 'MilkDrop preset', thumb: new URL(`vendor/butterchurn/thumbs/${i}.jpg`, location.href).href });
 function setMilkPreset(name, i) {
   const input = $('[data-param=g_mPreset]', deckEls[name]);
   if (input) setInput(input, i);
   setParam(name, 'g_mPreset', i); state.decks[name].milkAt = Date.now();
+  showTitle(name);
+}
+// A deck's title: the clip's; for MilkDrop the preset that is on, since the deck has no list of them (the library has)
+function showTitle(name) {
+  const d = state.decks[name];
+  $('.title', deckEls[name]).textContent = !d.clip ? 'empty' : milkOn(name) ? MILK_PRESETS[Number(d.params.g_mPreset ?? 5)] || d.clip.title : d.clip.title;
 }
 function genThumb(id) {
   if (!(id in genThumbs)) { try { genThumbs[id] = preview.genThumb(id); } catch (e) { console.warn('generator thumbnail failed', id, e); genThumbs[id] = ''; } }
@@ -1273,7 +1396,7 @@ let genThumbsQueued = false;
 function queueGenThumbs() {
   if (genThumbsQueued) return;
   genThumbsQueued = true;
-  const todo = GENERATORS.map((g) => g.id);
+  const todo = GENERATORS.filter((g) => !g.thumb).map((g) => g.id);
   const next = () => {
     const id = todo.shift();
     if (!id) return;
@@ -1331,7 +1454,7 @@ function localEntry(c) {
 // Thumbnail URL for a clip: from the stick when the clip is there (works
 // offline), else the catalog's hotlinked image.
 async function thumbFor(c) {
-  if (c.gen) return genThumb(c.gen);
+  if (c.gen) return c.thumb || genThumb(c.gen);
   const e = localEntry(c);
   if (e) { try { const u = await localThumb(state.library, e); if (u) return u; } catch { /* fall through */ } }
   return c.thumb && !c.thumb.startsWith('blob:') ? c.thumb : '';
@@ -1367,10 +1490,11 @@ function render() {
     return;
   }
   if (state.tab === 'mia' && filter.value === 'describe' && !clips.length) { results.innerHTML = `<div class="notice">${state.miaStatus || 'Describe a shot in the search box and press Enter: "a crowd cheering", "neon sign at night", "hands on a keyboard".'}</div>`; return; }
-  if (state.tab === 'url') { results.innerHTML = '<div class="notice">Paste a direct link to a video, a picture or an animated GIF, or a YouTube link when running from the stick (resolved by yt-dlp). Through the local server streams get the WebGL effects; on the web they play as a plain layer with the basic filters.</div>'; return; }
+  if (state.tab === 'pfa' && !clips.length) { results.innerHTML = `<div class="notice">${escapeHtml(pfaSearched() ? state.pfaStatus || 'No matches.' : !state.online ? 'Offline: Public Footage is not reachable. Clips of it that were cached or kept are in the Library tab.' : !state.pfaShown ? state.pfaNote || 'asking Public Footage for its films…' : 'None of the shots listed here match. Press Enter to send these words to publicfootagearchive.com\'s own search, which looks through all of its shots by what is in the picture.')}</div>`; return; }
+  if (state.tab === 'url') { results.innerHTML = '<div class="notice">Paste a direct link to a video, a picture or an animated GIF, or a YouTube or Vimeo link when running from the stick (resolved by yt-dlp). Through the local server streams get the WebGL effects; on the web they play as a plain layer with the basic filters.</div>'; return; }
   if (state.tab === 'youtube' && !clips.length) { results.innerHTML = `<div class="notice">${!state.online ? 'Offline: YouTube is not reachable. Cached YouTube clips are in the Library tab.' : state.proxy && state.proxy.youtube ? 'Type a search above and press Enter, or take a Random IMG. Results come from yt-dlp, no account needed. A click resolves the video for the current link speed and plays it through the proxy; it is cached on the stick with fetch on play.' : 'YouTube needs the local server with yt-dlp (run from the stick).'}</div>`; return; }
   if (state.tab === 'cam' && !clips.length) { results.innerHTML = `<div class="notice">${escapeHtml(state.camNote || (state.cameras ? 'No camera found. Plug one in (a webcam, a capture stick, or a phone running a webcam app) and it shows up here.' : 'Looking for cameras…'))}</div>`; return; }
-  if (!clips.length) { results.innerHTML = `<div class="notice">${!state.online && (state.tab === 'destockd' || state.tab === 'spelunkr') ? 'Offline: showing only clips that are on the stick, and none match.' : 'Nothing matches.'}</div>`; return; }
+  if (!clips.length) { results.innerHTML = `<div class="notice">${!state.online && (state.tab === 'destockd' || state.tab === 'spelunkr' || state.tab === 'beeple') ? 'Offline: showing only clips that are on the stick, and none match.' : 'Nothing matches.'}</div>`; return; }
   const frag = document.createDocumentFragment();
   for (const c of clips) frag.appendChild(card(c));
   results.appendChild(frag);
@@ -1396,13 +1520,15 @@ function card(c) {
     <img loading="lazy" src="${local ? '' : ((c.gen && !c.thumb ? genThumbs[c.gen] : c.thumb) || '')}" alt="">
     ${local ? '<span class="local">stick</span>' : ''}${c.blocked ? `<span class="blocked-note">${escapeHtml(c.blocked)} · cannot play</span>` : ''}
     <div class="actions"><div class="decks"><button data-deck="A" ${off || 'title="Load to deck A"'}>A</button><button data-deck="B" ${off || 'title="Load to deck B"'}>B</button></div><div class="extra">${local ? `<button class="star${starred ? ' on' : ''}" title="Starred collection on the stick">${ICON_STAR}</button>` : ''}${keepBtn}</div></div>
-    <div class="meta"><div class="name">${escapeHtml(c.source === 'destockd' ? c.film : c.title)}</div><div class="sub">${escapeHtml(sub)}</div></div>`;
+    <div class="meta"><div class="name"${c.caption ? ` title="${escapeHtml(c.caption)}"` : ''}>${escapeHtml(c.source === 'destockd' ? c.film : c.title)}</div><div class="sub">${escapeHtml(sub)}</div></div>`;
   if (local) {
     const img = $('img', el);
     // stick thumbnails are loaded when the card scrolls into view
     thumbObserver.observe(img);
     img._load = () => thumbFor(c).then((u) => { if (u) img.src = u; });
   }
+  el._clip = c;
+  if (c.youtube) { el.addEventListener('mouseenter', () => warmSoon(c)); el.addEventListener('mouseleave', () => clearTimeout(warmTimer)); }
   el.addEventListener('click', async (e) => {
     const keep = e.target.closest('button.keep');
     if (keep) { keepClip(c, keep); return; }
@@ -1410,7 +1536,7 @@ function card(c) {
     if (star) { await toggleOwn('Starred', local.path); star.classList.toggle('on', inOwn('Starred', local.path)); return; }
     const b = e.target.closest('button[data-deck]');
     // a click beside the buttons only opens the card (what a mouse over it shows anyway) and puts the knob's cursor on it
-    if (!b || c.blocked) { cursor = cards().indexOf(el); setLevel(c.blocked ? 'cards' : 'actions'); return; }
+    if (!b || c.blocked) { cursor = cards().indexOf(el); setLevel(c.blocked ? 'cards' : 'actions'); warm(c); return; }
     if (c.youtube && !c.segments) loadYoutube(b.dataset.deck, c.url, $('#yt-status')); else loadClip(b.dataset.deck, c);
     if (browseLevel === 'actions') setLevel('cards');
   });
@@ -1449,7 +1575,7 @@ const thumbObserver = new IntersectionObserver((entries) => {
 function loadUrl(deck) {
   const url = $('#url-input').value.trim();
   if (!url) return;
-  const yt = YT_RE.exec(url);
+  const yt = YT_RE.exec(url) || VIMEO_RE.exec(url);
   // a link to a picture loads as a still, a one-frame clip; the picture is its own thumbnail
   const image = !yt && IMAGE_RE.test(url);
   if (!yt) { loadClip(deck, { key: 'url:' + url, source: 'url', title: url.split(/[?#]/)[0].split('/').pop() || url, url, thumb: image ? url : '', image }); return; }
@@ -1460,25 +1586,26 @@ for (const b of $$('#url-panel button[data-deck]')) b.addEventListener('click', 
 // YouTube: the local proxy resolves it with yt-dlp (title, thumbnail, rendition for the link,
 // SponsorBlock segments), then the clip loads through the proxy like any stream.
 async function loadYoutube(deck, url, status) {
-  if (!state.proxy || !state.proxy.youtube) { status.textContent = 'YouTube needs the local server with yt-dlp (run from the stick).'; return; }
+  const site = VIMEO_RE.test(url) ? 'Vimeo' : 'YouTube';
+  if (!state.proxy || !state.proxy.youtube) { status.textContent = site + ' needs the local server with yt-dlp (run from the stick).'; return; }
   status.textContent = 'resolving with yt-dlp…';
   try {
     const r = await fetch(new URL('proxy/resolve?url=' + encodeURIComponent(url), location.href));
     const info = await r.json();
     if (info.error) {
-      status.textContent = 'YouTube: ' + info.error;
+      status.textContent = site + ': ' + info.error;
       if (info.blocked) {              // it will never play here: grey its card out instead of offering it again
         const id = (url.match(/(?:[?&]v=|youtu\.be\/|\/shorts\/)([\w-]{11})/) || [])[1];
         if (id) state.ytBlocked[id] = info.blocked;
         log.warn('youtube.blocked', info.error, { url });
         if (state.tab === 'youtube') render();
-      } else log.error('youtube.resolve', info.error, { url });
+      } else log.error(site.toLowerCase() + '.resolve', info.error, { url });
       return;
     }
     const segs = info.segments || [];
-    status.textContent = `${info.title} · ${info.height}p${info.fps > 30 ? info.fps : ''}${info.speedMbps ? ` · link ${info.speedMbps} Mbps` : ''}${info.stall ? ' · may stall, lowest rendition' : ''}${segs.length ? ` · ${segs.length} skip${segs.length > 1 ? 's' : ''}` : ''}`;
-    loadClip(deck, { key: 'yt:' + info.id, source: 'youtube', youtube: true, title: info.title, url: info.key, thumb: info.thumbnail || '', duration: info.duration, bytes: info.tbr && info.duration ? info.tbr * 125 * info.duration : null, stall: info.stall, segments: segs });
-  } catch (e) { status.textContent = 'YouTube: ' + e.message; }
+    status.textContent = `${info.title} · ${info.height}p${info.fps > 30 ? info.fps : ''}${info.speedMbps ? ` · link ${info.speedMbps} Mbps` : ''}${info.stall ? ' · may stall, lowest rendition' : ''}${info.whole ? ' · comes in pieces, plays while it arrives' : ''}${segs.length ? ` · ${segs.length} skip${segs.length > 1 ? 's' : ''}` : ''}`;
+    loadClip(deck, { key: (info.site === 'vimeo' ? 'vimeo:' : 'yt:') + info.id, source: info.site || 'youtube', youtube: true, title: info.title, url: info.key, thumb: info.thumbnail || '', duration: info.duration, bytes: info.tbr && info.duration ? info.tbr * 125 * info.duration : null, stall: info.stall, segments: segs });
+  } catch (e) { status.textContent = site + ': ' + e.message; }
 }
 
 // ---------- YouTube search tab ----------
@@ -1487,16 +1614,31 @@ async function youtubeSearch(q) {
   if (!state.proxy || !state.proxy.youtube) { status.textContent = 'YouTube needs the local server with yt-dlp (run from the stick).'; return; }
   if (!q) return;
   state.ytQuery = q;
-  status.textContent = 'searching…';
+  status.textContent = /^(https?:\/\/)?(www\.)?vimeo\.com\//.test(q) ? 'listing from Vimeo, a long channel takes a while…' : 'searching…';
   if (state.tab === 'youtube') results.innerHTML = '';
   try {
     const r = await fetch(new URL('proxy/search?q=' + encodeURIComponent(q), location.href));
     const d = await r.json();
-    if (d.error) { status.textContent = 'YouTube: ' + d.error; return; }
+    if (d.error) { status.textContent = (/vimeo\.com\//.test(q) ? 'Vimeo: ' : 'YouTube: ') + d.error; return; }
     state.ytResults = d.entries || [];
     status.textContent = state.ytResults.length ? `${state.ytResults.length} results` : 'nothing found for these words: try others, or paste the video\'s address';
     render();
-  } catch (e) { status.textContent = 'YouTube: ' + e.message; }
+  } catch (e) { status.textContent = (/vimeo\.com\//.test(q) ? 'Vimeo: ' : 'YouTube: ') + e.message; }
+}
+// beeple's clips: the stored list (catalog/beeple.json) is what the tab shows; once a session the channel itself is
+// asked through the local server, and a video it lists that the stored list does not know is put at the head.
+const BEEPLE_SHORT = 30;
+state.beepleNew = [];
+async function beepleRefresh() {
+  const cat = state.catalogs && state.catalogs.beeple;
+  if (!cat || state.beepleAsked || !state.online || !state.proxy || !state.proxy.youtube || state.serverLost) return;
+  state.beepleAsked = true;
+  try {
+    const d = await (await fetch(new URL('proxy/search?q=' + encodeURIComponent(cat.source), location.href))).json();
+    const known = new Set(cat.items.map((i) => i.id));
+    state.beepleNew = (d.entries || []).filter((e) => !known.has(e.id)).map((e) => ({ id: e.id, t: e.title }));
+    if (state.beepleNew.length) { log.info('beeple.new', `${state.beepleNew.length} videos on the channel that the stored list does not have`); if (state.tab === 'beeple') { fillFilter(); render(); } }
+  } catch { state.beepleAsked = false; }
 }
 // Moving Image Archive: their search matches words against the picture content; through the local server
 async function miaSearch(q) {
@@ -1513,6 +1655,54 @@ async function miaSearch(q) {
   } catch (e) { state.miaStatus = 'Search failed: ' + e.message; render(); }
 }
 state.miaResults = []; state.miaStatus = '';
+// Public Footage: the same kind of search on publicfootagearchive.com, within all of it or one of its collections.
+// What a search brought is kept for the session, so going back to one asks nobody.
+const pfaSeen = new Map();
+async function pfaSearch(q) {
+  if (!q) return;
+  const within = state.tab === 'pfa' ? filter.value : state.pfaIn || '', key = within + '|' + q.toLowerCase();
+  state.pfaQuery = q; state.pfaIn = within;
+  if (pfaSeen.has(key)) { state.pfaResults = pfaSeen.get(key); state.pfaStatus = state.pfaResults.length ? '' : 'No matches.'; render(); return; }
+  state.pfaStatus = 'searching Public Footage…'; state.pfaResults = []; render();
+  try {
+    const r = await fetch(new URL(`proxy/pfa-search?in=${encodeURIComponent(within)}&q=${encodeURIComponent(q)}`, location.href));
+    const d = await r.json();
+    if (state.pfaQuery !== q || state.pfaIn !== within) return;          // a newer search went out meanwhile
+    if (d.error) { state.pfaStatus = d.error; render(); return; }
+    state.pfaResults = (d.clips || []).map(pfaFromApi);
+    pfaSeen.set(key, state.pfaResults);
+    state.pfaStatus = state.pfaResults.length ? '' : 'No matches.';
+    render();
+  } catch (e) { state.pfaStatus = 'Search failed: ' + e.message; render(); }
+}
+state.pfaResults = []; state.pfaStatus = '';
+// the words in the box are the ones last sent off: the cards are that search's (another collection picked asks again)
+const pfaSearched = () => { const q = search.value.trim(); return !!q && q === state.pfaQuery; };
+// the tab's own list: the shots the site shows for each of its films, asked for once a session
+state.pfaShown = null;
+async function pfaBrowse() {
+  if (state.pfaShown || state.pfaAsking || !state.online || !state.proxy || state.serverLost) return;
+  state.pfaAsking = true; state.pfaNote = '';
+  try {
+    const d = await (await fetch(new URL('proxy/pfa-browse', location.href))).json();
+    if (d.error) state.pfaNote = d.error; else state.pfaShown = (d.clips || []).map(pfaFromApi);
+  } catch (e) { state.pfaNote = 'Public Footage did not answer: ' + e.message; }
+  state.pfaAsking = false;
+  if (state.tab === 'pfa') { fillFilter(); render(); }
+}
+// yt-dlp takes ten seconds and more to start before a YouTube or Vimeo video can play. A card that is opened (the mouse
+// resting on it, a click, the knob's press) has its video resolved ahead, so that A / B find the answer waiting. One at
+// a time, and of the cards opened meanwhile only the last: each run keeps a processor busy for those seconds.
+const warmed = new Set();
+let warmBusy = false, warmNext = null, warmTimer = 0;
+function warm(c) {
+  if (!c || !c.youtube || c.blocked || warmed.has(c.key) || !state.online || !state.proxy || !state.proxy.youtube || state.serverLost || localEntry(c)) return;
+  if (warmBusy) { warmNext = c; return; }
+  warmBusy = true; warmed.add(c.key);
+  fetch(new URL('proxy/resolve?url=' + encodeURIComponent(c.url), location.href)).then((r) => r.json()).then((d) => { if (d.error) warmed.delete(c.key); }, () => warmed.delete(c.key))
+    .finally(() => { warmBusy = false; const n = warmNext; warmNext = null; if (n) warm(n); });
+}
+const warmSoon = (c) => { clearTimeout(warmTimer); warmTimer = setTimeout(() => warm(c), 600); };
 // The name an iPhone gave a video sent straight to YouTube (2009-2012): searching one at random
 // brings up raw, unedited clips of everyday life. The results are shown to pick from, not played blind.
 $('#yt-random').addEventListener('click', () => {
@@ -1523,6 +1713,7 @@ search.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   if (state.tab === 'youtube') youtubeSearch(search.value.trim());
   if (state.tab === 'mia' && filter.value === 'describe') miaSearch(search.value.trim());
+  if (state.tab === 'pfa') pfaSearch(search.value.trim());
 });
 $('#skip-segments').addEventListener('change', (e) => { state.skipSegments = e.target.checked; persist(); });
 
@@ -1619,6 +1810,8 @@ async function recoverStick() {
 function renderProxy() {
   const p = state.proxy;
   $('.tabs button[data-tab=youtube]').classList.toggle('hidden', !(p && p.youtube));
+  $('.tabs button[data-tab=beeple]').classList.toggle('hidden', !(p && p.youtube));          // Vimeo plays only through the local server with yt-dlp
+  $('.tabs button[data-tab=pfa]').classList.toggle('hidden', !p);                             // their search and files send no CORS headers: local server only
   $('#server-status').classList.toggle('hidden', !state.serverLost);
   $('#stick-status').classList.toggle('hidden', state.serverLost || !p || p.stickPresent !== false);
   if (p && p.stickPath) $('#stick-status').title = `${p.stickPath} is not reachable. Plug the stick back in: the library and any stalled stick clips recover on their own.`;
@@ -1627,8 +1820,10 @@ function renderProxy() {
   const c = p.cache || {};
   $('#proxy-cache', proxyBox).textContent = (c.enabled ? `cache ${fmtBytes(c.used)} / ${fmtBytes(c.cap)} · ${c.count} clips${c.fetching ? ` · fetching ${c.fetching}` : ''}` : 'cache off') + (p.youtube ? ' · youtube' : '');
   const sp = Object.entries(p.speed || {});
-  $('#link-speed', proxyBox).textContent = sp.length ? 'link ' + sp.map(([h, m]) => `${h} ${m} Mbps`).join(' · ') : '';
-  $('#link-speed', proxyBox).title = 'Throughput the local server measured from each host; a stream whose bitrate exceeds half of it may stall';
+  // short in the bar (the slowest and the fastest host), every host in the tooltip: spelt out, the hosts' names broke the bar into two lines
+  const mb = sp.map(([, m]) => Number(m)).filter((m) => m >= 0), lo = Math.min(...mb), hi = Math.max(...mb);
+  $('#link-speed', proxyBox).textContent = !mb.length ? '' : lo === hi ? `link ${lo} Mbps` : `link ${lo} to ${hi} Mbps`;
+  $('#link-speed', proxyBox).title = (sp.length ? sp.map(([h, m]) => `${h}: ${m} Mbps`).join('\n') + '\n\n' : '') + 'Throughput the local server measured from each host; a stream whose bitrate exceeds half of it may stall';
   $('#fetch-on-play', proxyBox).checked = !!p.fetchOnPlay;
 }
 $('#fetch-on-play').addEventListener('change', async (e) => {
@@ -1790,6 +1985,7 @@ function pendingSearch() {
   const q = search.value.trim();
   if (state.tab === 'youtube') return q && q !== state.ytQuery ? q : null;
   if (state.tab === 'mia' && filter.value === 'describe') return q && q !== state.miaQuery ? q : null;
+  if (state.tab === 'pfa') return q && q !== state.pfaQuery ? q : null;
   return null;
 }
 function browseEnter() {
@@ -1797,11 +1993,11 @@ function browseEnter() {
   if (browseLevel === 'tabs') { setLevel('cards'); return; }
   if (browseLevel === 'filter') { pickFilter(pickAt); return; }
   if (browseLevel === 'actions') { const b = cardButtons(cards()[cursor])[actionAt]; if (b) b.click(); return; }
-  if (cursor >= 0) { if (!cards()[cursor].classList.contains('blocked')) setLevel('actions'); return; }      // a clip that cannot play does not open
+  if (cursor >= 0) { if (!cards()[cursor].classList.contains('blocked')) { setLevel('actions'); warm(cards()[cursor]._clip); } return; }      // a clip that cannot play does not open
   const el = rowItems()[rowAt];
   if (el.tagName === 'BUTTON') el.click();
   else if (el === filter) setLevel('filter');
-  else if (el === search && pendingSearch()) { if (state.tab === 'youtube') youtubeSearch(pendingSearch()); else miaSearch(pendingSearch()); }
+  else if (el === search && pendingSearch()) { if (state.tab === 'youtube') youtubeSearch(pendingSearch()); else if (state.tab === 'pfa') pfaSearch(pendingSearch()); else miaSearch(pendingSearch()); }
 }
 function browseBack() {
   if (browseLevel === 'actions' || browseLevel === 'filter') setLevel('cards');
@@ -1816,8 +2012,11 @@ function loadSelected(deck) {
 // the tab strip scrolls sideways when the tabs do not fit; the arrows show while some are out of view
 const tabStrip = $('.tabs'), tabsLeft = $('#tabs-left'), tabsRight = $('#tabs-right');
 function updateTabNav() {
-  tabsLeft.classList.toggle('hidden', tabStrip.scrollLeft < 2);
-  tabsRight.classList.toggle('hidden', tabStrip.scrollLeft + tabStrip.clientWidth > tabStrip.scrollWidth - 2);
+  // both arrows show whenever the tabs do not fit; the one that has reached its end is greyed out, not taken away (that made the strip jump)
+  const fits = tabStrip.scrollWidth <= tabStrip.clientWidth + 2;
+  tabsLeft.classList.toggle('hidden', fits); tabsRight.classList.toggle('hidden', fits);
+  tabsLeft.disabled = tabStrip.scrollLeft < 2;
+  tabsRight.disabled = tabStrip.scrollLeft + tabStrip.clientWidth > tabStrip.scrollWidth - 2;
 }
 tabsLeft.addEventListener('click', () => tabStrip.scrollBy({ left: -tabStrip.clientWidth * 0.6, behavior: 'smooth' }));
 tabsRight.addEventListener('click', () => tabStrip.scrollBy({ left: tabStrip.clientWidth * 0.6, behavior: 'smooth' }));
@@ -2038,60 +2237,19 @@ const midi = createMidi({
   browseZone,
   nextTab: () => { const t = tabs.filter((b) => !b.classList.contains('hidden')); const i = t.findIndex((b) => b.classList.contains('active')); setTab(t[(i + 1) % t.length].dataset.tab); },
   pickup: null,
-  claim: (id, role, v, rel) => flightClaim(role, v, rel) || gameClaim(role, v, rel),
+  claim: (id, role, v, rel) => gameClaim(role, v, rel),
   onIdleEnd: (by) => stopShow(by),
 });
 window.vjMidi = midi;            // for tests and the LED self-test
 
-// ---------- flight ----------
-// A deck with the flight generator flies a plane (flight.js), here, and tells the player and the
-// preview where it is sixty times a second. While it is loaded the deck's pitch fader, mid and bass
-// knobs and jog wheel fly it instead of doing their own jobs (found by their jobs, so any device file
-// will do): pitch fader = the nose, like a stick (towards you, the + end: climb; middle: level),
-// mid = bank and turn, bass = throttle, jog = roll. With its "controls" slider on realistic the fader and
-// the mid knob are the elevator and a roll rate on a plane flown by its forces, which can land (see flight.js). Everything else, the treble knob, the volume
-// fader and the shift layer among it, is left as it was.
-const flights = {};          // deck -> { plane, clip }
-const flyingClip = (d) => { const c = state.decks[d].clip; return c && c.gen === 'flight' ? c : null; };
-const centred = (x) => { const n = (x - 63.5) / 63.5; return Math.abs(n) < 0.04 ? 0 : Math.max(-1, Math.min(1, n)); };          // a knob or fader as -1..1, a dead zone in the middle
-function flightClaim(role, v, rel) {
-  const f = role.deck && flights[role.deck];
-  if (!f || !flyingClip(role.deck)) return false;
-  const inp = f.plane.input;
-  if (rel) { if (role.do !== 'seek') return false; f.plane.roll(v); return true; }
-  if (role.do !== 'param') return false;
-  const val = role.invert ? 127 - v : v;
-  if (role.param === 'speed') inp.pitch = centred(val);
-  else if (role.param === 'saturate') inp.turn = centred(val);
-  else if (role.param === 'contrast') inp.throttle = val / 127;
-  else return false;
-  return true;
-}
-let flightAt = performance.now();
-setInterval(() => {
-  const now = performance.now(), dt = (now - flightAt) / 1000;
-  flightAt = now;
-  for (const d of ['A', 'B']) {
-    const clip = flyingClip(d);
-    if (!clip) { if (flights[d]) { delete flights[d]; midi.disengage(d); } continue; }          // the knobs go back to their jobs, picking their values up again
-    if (!flights[d] || flights[d].clip !== clip) flights[d] = { plane: createFlight(), clip };
-    const f = flights[d];
-    f.plane.input.real = !!state.decks[d].params.flightReal;          // realistic or arcade controls
-    f.plane.setHills(hillShape(state.decks[d].params));          // what the terrain sliders make of the hills, as the stages draw them
-    if (state.decks[d].playing) f.plane.step(dt);
-    const pose = f.plane.pose();
-    bus.send('flight', { deck: d, ...pose }); preview.setFlight(d, pose);
-  }
-  stepGames(dt);
-}, 1000 / 60);
-window.vjFlight = flights;       // for tests
-
 // ---------- games ----------
-// A deck with a game generator (games.js) runs the game here, as flight flies its plane here: its
-// sim module is loaded when the game is, stepped sixty times a second while the deck plays, and its
-// state sent to the player and handed to the preview, which both draw it. The same controls as
-// flight's are the game's: pitch fader = stickY (towards you, the + end: +), mid knob = stickX, bass
-// knob = throttle, jog = ticks. Everything else keeps its job.
+// A deck with a game generator (games.js) runs the game here, where the MIDI arrives: its sim module
+// is loaded when the game is, stepped sixty times a second while the deck plays, and its state sent
+// to the player and handed to the preview, which both draw it. While a game is loaded its deck's
+// pitch fader, mid and bass knobs and jog wheel play it instead of doing their own jobs (found by
+// their jobs, so any device file will do): pitch fader = stickY (towards you, the + end: +), mid
+// knob = stickX, bass knob = throttle, jog = ticks. Everything else keeps its job.
+const centred = (x) => { const n = (x - 63.5) / 63.5; return Math.abs(n) < 0.04 ? 0 : Math.max(-1, Math.min(1, n)); };          // a knob or fader as -1..1, a dead zone in the middle
 const gameClip = (d) => { const c = state.decks[d].clip, g = c && c.gen && GEN_BY_ID[c.gen]; return g && g.game ? c : null; };
 function gameClaim(role, v, rel) {
   const k = role.deck && games[role.deck];
@@ -2108,7 +2266,7 @@ function gameClaim(role, v, rel) {
 function stepGames(dt) {
   for (const d of ['A', 'B']) {
     const clip = gameClip(d);
-    if (!clip) { if (games[d]) { delete games[d]; midi.disengage(d); } continue; }
+    if (!clip) { if (games[d]) { delete games[d]; midi.disengage(d); } continue; }          // the knobs go back to their jobs, picking their values up again
     if (!games[d] || games[d].clip !== clip) {
       const k = games[d] = { clip, sim: null, input: { stickX: 0, stickY: 0, throttle: 0.5, jog: 0 } }, id = GEN_BY_ID[clip.gen].game;
       import(gameUrl(id, 'sim.js')).then((m) => { if (games[d] === k) k.sim = m.createSim(state.decks[d].params); })
@@ -2129,7 +2287,10 @@ function stepGames(dt) {
     bus.send('game', { deck: d, state: s }); preview.setGame(d, s);
   }
 }
+let gamesAt = performance.now();
+setInterval(() => { const now = performance.now(); stepGames((now - gamesAt) / 1000); gamesAt = now; }, 1000 / 60);
 window.vjGames = games;          // for tests
+
 const midiPill = $('#midi-status');
 midi.onChange((s) => {
   if (s.status === 'unknown' || s.status === 'connected') fromCatalog();          // a device file for what is plugged in, if there is one and it is not loaded yet
@@ -2302,6 +2463,7 @@ function escapeHtml(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&am
     state.skipSegments = saved.skipSegments !== false;
     if (saved.show) state.show = { ...state.show, ...saved.show };
     if (saved.mods) state.mods = saved.mods;
+    if (saved.lfos) state.lfos = cleanLfos(saved.lfos);
     if (saved.auto) state.auto = { ...state.auto, ...saved.auto };
     if (saved.scenes) state.scenes = cleanScenes(saved.scenes);
     if (saved.sceneScope) state.sceneScope = { ...state.sceneScope, ...saved.sceneScope };

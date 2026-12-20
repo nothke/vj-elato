@@ -162,7 +162,7 @@ export function hudSegments(h, aspect) {
   if (h.agl != null && h.agl < 500) text('R ' + Math.max(0, Math.round(h.agl)), AX + 0.13, -0.16, 0.035, 'r');
   if (h.real) text('AOA ' + Math.round((h.alpha || 0) / DEG), SX + 0.13, -0.1, 0.035, 'r');
 
-  // control inputs, lower left: the pitch fader (P), the mid knob (R) and the throttle (T)
+  // control inputs, lower left: the pitch setting (P), the bank (R) and the throttle (T)
   const inp = h.input || {}, CX = -aspect + 0.16, CY = -0.66, CL = 0.12;
   seg(CX, CY - CL, CX, CY + CL); tri(CX + 0.004, CY + (inp.pitch || 0) * CL, -1, 0, 0.022); text('P', CX, CY - CL - 0.06, 0.035, 'c');
   seg(CX + 0.12, CY, CX + 0.12 + 2 * CL, CY); tri(CX + 0.12 + CL + (inp.turn || 0) * CL, CY - 0.004, 0, 1, 0.022); text('R', CX + 0.12 + CL, CY - CL - 0.06, 0.035, 'c');

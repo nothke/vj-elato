@@ -38,12 +38,9 @@ PICK = {
     "Sine Warp Gradient":  ("Sine warp", "bands of two colours bent by sine waves"),
     "Random Lines":        ("Random lines", "a scribble of coloured lines"),
     "Poly Star":           ("Star", "a star with as many points as asked"),
-    "Lines":               ("Lines", "parallel lines at any angle"),
-    "Noise":               ("Static", "blocks of random noise"),
     "Random Checkerboard": ("Random checks", "a chequerboard with every square its own shade"),
     "Brick Pattern":       ("Bricks", "a brick wall"),
     "Grid Warp":           ("Warped grid", "graph paper bulging round a point"),
-    "Color Bars":          ("ISF colour bars", "plain test bars"),
 }
 
 ORDER = json.load(open(os.path.join(SRC, "order.json"), encoding="utf-8")) if os.path.exists(os.path.join(SRC, "order.json")) else {}

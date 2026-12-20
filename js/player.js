@@ -73,7 +73,7 @@ bus.on('load', (m) => { log.info('deck.load', `deck ${m.deck} <- ${m.meta && m.m
 let lowSince = 0;
 setInterval(() => {
   if (!stage.renderer) return;
-  if (stage.fps && stage.fps < 20) { lowSince = lowSince || Date.now(); if (Date.now() - lowSince > 5000) { log.warn('player.fps', `${stage.fps} fps`, { gpu: stage.info }); lowSince = Date.now(); } }
+  if (stage.fps && stage.fps < 20) { lowSince = lowSince || Date.now(); if (Date.now() - lowSince > 5000) { log.warn('player.fps', `${stage.fps} fps`, { gpu: stage.info, visible: document.visibilityState === 'visible', focused: document.hasFocus(), fullscreen: !!document.fullscreenElement, decks: ['A', 'B'].map((n) => { const d = stage.decks[n]; return d && d.source ? (d.source.kind === 'gen' ? 'gen:' + d.source.gen : d.source.kind) : 'empty'; }) }); lowSince = Date.now(); } }          // visible and the rest: a hidden or covered window is slowed by the browser itself, and the line has to say which it was
   else lowSince = 0;
 }, 2000);
 bus.on('log?', () => bus.send('log', { entries: log.entries() }));
@@ -84,8 +84,7 @@ bus.on('seek', (m) => stage.seek(m.deck, m.time));
 bus.on('deck', (m) => stage.setParams(m.deck, m.params));
 bus.on('master', (m) => { stage.setMaster(m.params); applyBlackout(); });
 bus.on('audio', (m) => stage.setAudio(m.levels, m.wave));          // what the controller hears, thirty times a second
-bus.on('mods', (m) => stage.setMods(m.mods));
-bus.on('flight', (m) => stage.setFlight(m.deck, m));          // the plane of a flight generator, flown in the controller
+bus.on('mods', (m) => stage.setMods(m.mods, m.lfos));
 bus.on('game', (m) => stage.setGame(m.deck, m.state));          // a game generator's state, the game run in the controller (games.js)
 bus.on('fit', (m) => setFit(m.fit));
 bus.on('sync', (m) => {
@@ -96,7 +95,7 @@ bus.on('sync', (m) => {
     if (s.source) stage.load(name, s.source, { ...s.meta, time: s.time, paused: s.playing === false });
   }
   stage.setMaster(m.master || {});
-  stage.setMods(m.mods || {});
+  stage.setMods(m.mods || {}, m.lfos);
   setFit(m.fit);
   applyBlackout();
 });
@@ -156,6 +155,7 @@ function toggleFullscreen() {
 // a click anywhere in the window goes full screen; it never leaves it (Esc or F does), so a stray click mid-show does nothing
 document.addEventListener('click', () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); });
 window.vjFit = { get: () => fit };          // for tests
+window.vjFlight = { plane: (d) => stage.decks[d].gen && stage.decks[d].gen.plane, auto: (d) => stage.decks[d].gen && stage.decks[d].gen.auto };          // for tests: the plane of a deck's flight generator
 import('./milk.js').then((m) => { window.vjMilk = { live: m.milkLive }; });
 import('./three-host.js').then((m) => { window.vjThree = { live: m.threeLive }; });
 document.addEventListener('keydown', (e) => {

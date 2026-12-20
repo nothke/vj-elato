@@ -2,7 +2,7 @@
 // and drawn in the look of the first PlayStation (ps1.js). Each lives in a folder of its own,
 // games/<id>/, with its assets beside two modules:
 //
-//   sim.js   the game itself, run in the controller, where the MIDI arrives (as flight is), and
+//   sim.js   the game itself, run in the controller, where the MIDI arrives, and
 //            never importing three:
 //              export function createSim(params) -> { step(dt, input, params), state(), restart() }
 //            input: { stickX, stickY, throttle, jog }: the deck's mid knob and pitch fader (-1..1,
